@@ -7,6 +7,15 @@ A merged Claude Code marketplace of 15 mods.
 
 Where both packs had the same mod (cache-clock, handoff, mods) the newer benai version is used.
 
+## Quick install on another machine (PowerShell)
+
+```
+git clone https://github.com/<owner>/claude-mods.git
+.\claude-mods\install-all.ps1 -Repo <owner>/claude-mods
+```
+
+(input-router and model-router are in the marketplace but not in this list; install them by hand if wanted.)
+
 ## Install on another machine
 
 Put this folder in a GitHub repo (private is fine), then on the new machine, in Claude Code:
