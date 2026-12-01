@@ -415,7 +415,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
   const rightText = `${compact(now.used)} of ${compact(shot.max)}${
     compactsAt === null ? ' · auto-compact off' : ` · compacts at ${compact(compactsAt)}`
   }  ${percent(now.used, shot.max)} `
-  const room = width - '◆ context'.length - rightText.length - 3
+  const room = width - '◆ context'.length - rightText.length - (isTerminal ? 3 : 7)
   const widthOf = (w: (typeof windows)[number], form: 'bar' | 'text' | 'pct'): number =>
     w.label.length + 1 + w.pct.length + (form === 'bar' ? LIMIT_CELLS + 1 : 0) + (form !== 'pct' && w.reset ? 2 + w.reset.length : 0)
   const form = (['bar', 'text', 'pct'] as const).find(
@@ -449,13 +449,13 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
         ))
 
   const head = (
-    <Box key="head" justifyContent="space-between">
+    <Box key="head" justifyContent="space-between" marginBottom={isTerminal ? 0 : 1}>
       <Box>
         <Text color="claude">◆ </Text>
         <Text bold>context</Text>
       </Box>
       {limitBoxes.length > 0 ? (
-        <Box columnGap={1}>
+        <Box columnGap={isTerminal ? 1 : 2}>
           {limitBoxes.flatMap((box, i) => (i === 0 ? [box] : [<Text dimColor>·</Text>, box]))}
         </Box>
       ) : null}
@@ -493,15 +493,43 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
   // its font does with block characters; the terminal keeps its half-cell characters.
   // flexGrow takes at most 10000: the share of the window, in thousandths.
   const grow = (tokens: number): number => (shot.max > 0 ? Math.round((tokens / shot.max) * 1000 * 100) / 100 : 0)
+  // Hovering a segment reveals a card above it (in the gap the header leaves): its category, tokens
+  // and share of the window. The card is hidden until hovered, so it moves nothing.
+  const tipBg = shot.isLight ? '#ffffff' : '#1f2330'
+  const parts = [
+    ...shot.categories.map((c, i) => ({ name: c.name.toLowerCase(), tokens: drawn[i] ?? 0, color: tint(c) })),
+    { name: 'free', tokens: open, color: track.free },
+    ...(shot.buffer > 0 ? [{ name: 'autocompact buffer', tokens: shot.buffer, color: track.buffer }] : []),
+  ].filter(part => part.tokens > 0)
+  let before = 0
+  const segments = parts.map(part => {
+    const isRight = before / shot.max > 0.6
+    before += part.tokens
+
+    return (
+      <Box key={`seg-${part.name}`} flexGrow={grow(part.tokens)} height={1} backgroundColor={part.color}>
+        <Box
+          position="absolute"
+          top={-1}
+          {...(isRight ? { right: 0 } : { left: 0 })}
+          display="none"
+          hover={{ display: 'flex' }}
+          backgroundColor={tipBg}
+          paddingX={1}
+        >
+          <Text color={part.color}>■</Text>
+          <Text bold> {part.name} </Text>
+          <Text>{compact(part.tokens)}</Text>
+          <Text dimColor> · {percent(part.tokens, shot.max)} of window</Text>
+        </Box>
+      </Box>
+    )
+  })
   const bar = isTerminal ? (
     textBar
   ) : (
-    <Box key="bar" width="100%" overflow="hidden">
-      {shot.categories.map((c, i) =>
-        (drawn[i] ?? 0) > 0 ? <Box key={c.name} flexGrow={grow(drawn[i] ?? 0)} height={1} backgroundColor={tint(c)} /> : null,
-      )}
-      {open > 0 ? <Box key="free" flexGrow={grow(open)} height={1} backgroundColor={track.free} /> : null}
-      {shot.buffer > 0 ? <Box key="buffer" flexGrow={grow(shot.buffer)} height={1} backgroundColor={track.buffer} /> : null}
+    <Box key="bar" width="100%" marginBottom={1}>
+      {segments}
     </Box>
   )
 
@@ -519,11 +547,11 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
 
   return (
     <Box flexDirection="column">
-      <Box flexDirection="column" width={outer} borderStyle="round" borderColor="subtle" paddingX={1}>
+      <Box flexDirection="column" width={outer} borderStyle="round" borderColor="subtle" paddingX={isTerminal ? 1 : 2} paddingY={isTerminal ? 0 : 1}>
         {head}
         {bar}
         {shape === 'full' ? (
-          <Box key="legend" flexWrap="wrap" columnGap={GAP}>
+          <Box key="legend" flexWrap="wrap" columnGap={isTerminal ? GAP : GAP + 2} rowGap={isTerminal ? 0 : 1}>
             {entries.map(entry => (
               <Box>
                 <Text color={entry.color}>■</Text>
