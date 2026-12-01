@@ -491,15 +491,17 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
 
   // A graphical surface draws the bar as boxes sized by flex, so it fills the width it is given whatever
   // its font does with block characters; the terminal keeps its half-cell characters.
+  // flexGrow takes at most 10000: the share of the window, in thousandths.
+  const grow = (tokens: number): number => (shot.max > 0 ? Math.round((tokens / shot.max) * 1000 * 100) / 100 : 0)
   const bar = isTerminal ? (
     textBar
   ) : (
     <Box key="bar" width="100%" overflow="hidden">
       {shot.categories.map((c, i) =>
-        (drawn[i] ?? 0) > 0 ? <Box key={c.name} flexGrow={drawn[i]} height={1} backgroundColor={tint(c)} /> : null,
+        (drawn[i] ?? 0) > 0 ? <Box key={c.name} flexGrow={grow(drawn[i] ?? 0)} height={1} backgroundColor={tint(c)} /> : null,
       )}
-      {open > 0 ? <Box key="free" flexGrow={open} height={1} backgroundColor={track.free} /> : null}
-      {shot.buffer > 0 ? <Box key="buffer" flexGrow={shot.buffer} height={1} backgroundColor={track.buffer} /> : null}
+      {open > 0 ? <Box key="free" flexGrow={grow(open)} height={1} backgroundColor={track.free} /> : null}
+      {shot.buffer > 0 ? <Box key="buffer" flexGrow={grow(shot.buffer)} height={1} backgroundColor={track.buffer} /> : null}
     </Box>
   )
 
