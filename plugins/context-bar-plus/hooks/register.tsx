@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, SessionContextBreakdown, Timer } from 'claude-code'
+import type { EngineInterface, Register, RenderChildren, RenderElement, SessionContextBreakdown, Timer } from 'claude-code'
 
 import type { Category, Frame, Limit, Snapshot } from '../types'
 import { allocate, blend, compact, easeOut, fit, paint, percent, wrapRows } from './cells'
@@ -12,6 +12,20 @@ const SWITCH_MS = 3000
 let isOff = false
 let isHidden = false
 let booted = false
+let hintSeen = false
+
+// A short trace for finding out why nothing draws: the last lines, rewritten each time.
+const lines: string[] = []
+
+async function trace($: EngineInterface, what: string) {
+  try {
+    lines.push(`${new Date(await $.clock.now()).toISOString()} ${what}`)
+    lines.splice(0, Math.max(0, lines.length - 30))
+    await $.fs.write(`${claudeDirOf($)}/mods-logs/context-bar-plus.log`, lines.join('\n') + '\n')
+  } catch {
+    // Nowhere left to report it.
+  }
+}
 
 const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
 
@@ -289,6 +303,8 @@ async function boot($: EngineInterface) {
 
   booted = true
   await findPaths($)
+  await $.process.run(['powershell', '-NoProfile', '-Command', `New-Item -ItemType Directory -Force '${claudeDirOf($)}/mods-logs' | Out-Null`], { timeoutMs: 10_000 }).catch(() => undefined)
+  await trace($, 'boot')
   await $.command.register({
     name: COMMAND,
     description: 'Show or hide the context bar',
@@ -306,7 +322,198 @@ async function boot($: EngineInterface) {
   $.clock.every(SWITCH_MS, () => {
     void readSwitch($)
   })
-  await refresh($, 'grow')
+  await refresh($, 'grow').catch(err => trace($, `refresh failed: ${String(err)}`))
+  await trace($, `booted, snapshot ${(await read($, snapshot)) === null ? 'null' : 'set'}`)
+}
+
+// Draws the bar, with `hint` (the engine's own line, or the other mods' rows) after it.
+// `columns` and `rows` are the room the surface gives it.
+async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], hint: RenderChildren, columns: number, rows: number): Promise<RenderElement | undefined> {
+  const shot = await read($, snapshot)
+
+  if (isOff || isHidden || shot === null || !(await read($, isShown))) {
+    return undefined
+  }
+
+  const { Box, Text } = $.ui.resolve(e)
+  const now = (await read($, frame)) ?? toFrame(shot, 0)
+  const track = shot.isLight ? TRACK.light : TRACK.dark
+  const tint = (c: Category): string =>
+    c.name.toLowerCase() === 'messages' ? blend(c.color, track.free, (now.dim ?? 0) * DIM) : c.color
+  const outer = Math.max(24, columns - MARGIN)
+
+  const entries = [
+    ...shot.categories.map(c => ({
+      color: tint(c),
+      name: LABEL[c.name.toLowerCase()] ?? c.name.toLowerCase(),
+      tokens: compact(c.tokens),
+      share: ` ${percent(c.tokens, shot.max)}`,
+    })),
+    { color: track.free, name: 'free', tokens: compact(shot.free), share: '' },
+    ...(shot.buffer > 0
+      ? [
+          {
+            color: track.buffer,
+            name: 'autocompact buffer',
+            tokens: compact(shot.buffer),
+            share: ` ${percent(shot.buffer, shot.max)}`,
+          },
+        ]
+      : []),
+  ]
+  // A short terminal clips what is drawn under the prompt from the bottom, so
+  // the drawing gives up its legend, then its box, before that happens.
+  const legendRows = wrapRows(
+    entries.map(entry => `■ ${entry.name} ${entry.tokens}${entry.share}`.length),
+    GAP,
+    outer - CHROME,
+  )
+  const shape = fit(rows, legendRows)
+  const width = shape === 'bare' ? outer : outer - CHROME
+
+  // The buffer takes whole cells at the right end, so the mark that opens it
+  // has a cell of its own; the categories and the free space share the rest
+  // in half cells.
+  const reserve = shot.buffer > 0 ? Math.max(1, Math.round((shot.buffer / shot.max) * width)) : 0
+  const drawn = shot.categories.map(c => now.tokens[c.name] ?? 0)
+  const open = Math.max(0, shot.max - shot.buffer - drawn.reduce((sum, t) => sum + t, 0))
+  const halves = allocate([...drawn, open], (width - reserve) * 2)
+  const colors = [...shot.categories.map(tint), track.free]
+  const runs = paint(halves.flatMap((n, i) => Array<string>(n).fill(colors[i] ?? track.free)))
+
+  const limit = shot.max - shot.buffer
+  const compactsAt = shot.compactsAt === undefined ? (shot.buffer > 0 ? limit : null) : shot.compactsAt
+  const load = limit > 0 ? shot.used / limit : 0
+  const badge = load < 0.6 ? 'success' : load < 0.85 ? 'warning' : 'error'
+
+  // Plan limits (5-hour, weekly) go in the header's middle, in the richest form that fits:
+  // a bar and a countdown, then the countdown alone, then the percent alone, then nothing.
+  const clock = await $.clock.now()
+  const windows = LIMITS.flatMap(([kind, label]) => {
+    const row = (shot.limits ?? []).find(l => l.kind === kind)
+
+    if (!row) {
+      return []
+    }
+
+    const pct = `${Math.round(row.percentUsed)}%`
+    const left = row.resetsAt ? Date.parse(row.resetsAt) - clock : Number.NaN
+
+    return [
+      {
+        kind,
+        label,
+        pct,
+        color: limitColor(row.percentUsed),
+        filled: Math.min(LIMIT_CELLS, Math.round((row.percentUsed / 100) * LIMIT_CELLS)),
+        reset: Number.isFinite(left) ? until(left) : '',
+      },
+    ]
+  })
+  const rightText = `${compact(now.used)} of ${compact(shot.max)}${
+    compactsAt === null ? ' · auto-compact off' : ` · compacts at ${compact(compactsAt)}`
+  }  ${percent(now.used, shot.max)} `
+  const room = width - '◆ context'.length - rightText.length - 3
+  const widthOf = (w: (typeof windows)[number], form: 'bar' | 'text' | 'pct'): number =>
+    w.label.length + 1 + w.pct.length + (form === 'bar' ? LIMIT_CELLS + 1 : 0) + (form !== 'pct' && w.reset ? 2 + w.reset.length : 0)
+  const form = (['bar', 'text', 'pct'] as const).find(
+    f => windows.length > 0 && windows.reduce((n, w) => n + widthOf(w, f), 0) + (windows.length - 1) * 3 <= room,
+  )
+  const limitBoxes =
+    form === undefined
+      ? []
+      : windows.map(w => (
+          <Box key={w.kind}>
+            <Text dimColor>{w.label} </Text>
+            {form === 'bar' ? (
+              <Box>
+                <Text color={w.color}>{'█'.repeat(w.filled)}</Text>
+                <Text color={track.free}>{'█'.repeat(LIMIT_CELLS - w.filled)}</Text>
+                <Text> </Text>
+              </Box>
+            ) : null}
+            <Text bold color={w.color}>
+              {w.pct}
+            </Text>
+            {form !== 'pct' && w.reset ? <Text dimColor> ⏱{w.reset}</Text> : null}
+          </Box>
+        ))
+
+  const head = (
+    <Box key="head" justifyContent="space-between">
+      <Box>
+        <Text color="claude">◆ </Text>
+        <Text bold>context</Text>
+      </Box>
+      {limitBoxes.length > 0 ? (
+        <Box columnGap={1}>
+          {limitBoxes.flatMap((box, i) => (i === 0 ? [box] : [<Text dimColor>·</Text>, box]))}
+        </Box>
+      ) : null}
+      <Box>
+        <Text bold>{compact(now.used)}</Text>
+        <Text dimColor>
+          {' '}
+          of {compact(shot.max)}
+          {compactsAt === null ? ' · auto-compact off' : ` · compacts at ${compact(compactsAt)}`}{' '}
+        </Text>
+        <Text bold color="inverseText" backgroundColor={badge}>
+          {' '}
+          {percent(now.used, shot.max)}{' '}
+        </Text>
+      </Box>
+    </Box>
+  )
+  const bar = (
+    <Box key="bar">
+      {runs.map(run => (
+        <Text color={run.color} backgroundColor={run.backgroundColor}>
+          {run.text}
+        </Text>
+      ))}
+      {reserve > 0 ? (
+        <Text color={MARK} backgroundColor={track.buffer}>
+          ▏
+        </Text>
+      ) : null}
+      {reserve > 1 ? <Text color={track.buffer}>{'█'.repeat(reserve - 1)}</Text> : null}
+    </Box>
+  )
+
+  if (shape === 'bare') {
+    return (
+      <Box flexDirection="column">
+        <Box flexDirection="column" width={outer}>
+          {head}
+          {bar}
+        </Box>
+        {hint}
+      </Box>
+    )
+  }
+
+  return (
+    <Box flexDirection="column">
+      <Box flexDirection="column" width={outer} borderStyle="round" borderColor="subtle" paddingX={1}>
+        {head}
+        {bar}
+        {shape === 'full' ? (
+          <Box key="legend" flexWrap="wrap" columnGap={GAP}>
+            {entries.map(entry => (
+              <Box>
+                <Text color={entry.color}>■</Text>
+                <Text dimColor={entry.name === 'free'}> {entry.name} </Text>
+                <Text bold>{entry.tokens}</Text>
+                <Text dimColor>{entry.share}</Text>
+              </Box>
+            ))}
+          </Box>
+        ) : null}
+      </Box>
+      {hint}
+    </Box>
+  )
+
 }
 
 export const register: Register = on => {
@@ -383,198 +590,32 @@ export const register: Register = on => {
     }
   }).catch((_, e, next) => next(e))
 
-  // The hint line is the one site under the prompt box: the bar goes above the
+  // The hint line is the one site under the prompt box: on the terminal the bar goes above the
   // engine's own line, which `next(e)` still draws.
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const hint = await next(e)
+    hintSeen = true
 
     if (!booted) {
       void boot($)
     }
 
-    const shot = await read($, snapshot)
+    return (await drawBar($, e, hint, e.viewport?.columns ?? 80, e.viewport?.rows ?? 24)) ?? hint
+  })
 
-    if (isOff || isHidden || shot === null || !(await read($, isShown))) {
-      return hint
+  // A surface that never raises PromptHint (the desktop app) gets the bar in the band above the prompt.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const others = await next(e)
+
+    if (!booted) {
+      void boot($)
     }
 
-    const { Box, Text } = $.ui.resolve(e)
-    const now = (await read($, frame)) ?? toFrame(shot, 0)
-    const track = shot.isLight ? TRACK.light : TRACK.dark
-    const tint = (c: Category): string =>
-      c.name.toLowerCase() === 'messages' ? blend(c.color, track.free, (now.dim ?? 0) * DIM) : c.color
-    const outer = Math.max(24, (e.viewport?.columns ?? 80) - MARGIN)
-
-    const entries = [
-      ...shot.categories.map(c => ({
-        color: tint(c),
-        name: LABEL[c.name.toLowerCase()] ?? c.name.toLowerCase(),
-        tokens: compact(c.tokens),
-        share: ` ${percent(c.tokens, shot.max)}`,
-      })),
-      { color: track.free, name: 'free', tokens: compact(shot.free), share: '' },
-      ...(shot.buffer > 0
-        ? [
-            {
-              color: track.buffer,
-              name: 'autocompact buffer',
-              tokens: compact(shot.buffer),
-              share: ` ${percent(shot.buffer, shot.max)}`,
-            },
-          ]
-        : []),
-    ]
-    // A short terminal clips what is drawn under the prompt from the bottom, so
-    // the drawing gives up its legend, then its box, before that happens.
-    const legendRows = wrapRows(
-      entries.map(entry => `■ ${entry.name} ${entry.tokens}${entry.share}`.length),
-      GAP,
-      outer - CHROME,
-    )
-    const shape = fit(e.viewport?.rows ?? 24, legendRows)
-    const width = shape === 'bare' ? outer : outer - CHROME
-
-    // The buffer takes whole cells at the right end, so the mark that opens it
-    // has a cell of its own; the categories and the free space share the rest
-    // in half cells.
-    const reserve = shot.buffer > 0 ? Math.max(1, Math.round((shot.buffer / shot.max) * width)) : 0
-    const drawn = shot.categories.map(c => now.tokens[c.name] ?? 0)
-    const open = Math.max(0, shot.max - shot.buffer - drawn.reduce((sum, t) => sum + t, 0))
-    const halves = allocate([...drawn, open], (width - reserve) * 2)
-    const colors = [...shot.categories.map(tint), track.free]
-    const runs = paint(halves.flatMap((n, i) => Array<string>(n).fill(colors[i] ?? track.free)))
-
-    const limit = shot.max - shot.buffer
-    const compactsAt = shot.compactsAt === undefined ? (shot.buffer > 0 ? limit : null) : shot.compactsAt
-    const load = limit > 0 ? shot.used / limit : 0
-    const badge = load < 0.6 ? 'success' : load < 0.85 ? 'warning' : 'error'
-
-    // Plan limits (5-hour, weekly) go in the header's middle, in the richest form that fits:
-    // a bar and a countdown, then the countdown alone, then the percent alone, then nothing.
-    const clock = await $.clock.now()
-    const windows = LIMITS.flatMap(([kind, label]) => {
-      const row = (shot.limits ?? []).find(l => l.kind === kind)
-
-      if (!row) {
-        return []
-      }
-
-      const pct = `${Math.round(row.percentUsed)}%`
-      const left = row.resetsAt ? Date.parse(row.resetsAt) - clock : Number.NaN
-
-      return [
-        {
-          kind,
-          label,
-          pct,
-          color: limitColor(row.percentUsed),
-          filled: Math.min(LIMIT_CELLS, Math.round((row.percentUsed / 100) * LIMIT_CELLS)),
-          reset: Number.isFinite(left) ? until(left) : '',
-        },
-      ]
-    })
-    const rightText = `${compact(now.used)} of ${compact(shot.max)}${
-      compactsAt === null ? ' · auto-compact off' : ` · compacts at ${compact(compactsAt)}`
-    }  ${percent(now.used, shot.max)} `
-    const room = width - '◆ context'.length - rightText.length - 3
-    const widthOf = (w: (typeof windows)[number], form: 'bar' | 'text' | 'pct'): number =>
-      w.label.length + 1 + w.pct.length + (form === 'bar' ? LIMIT_CELLS + 1 : 0) + (form !== 'pct' && w.reset ? 2 + w.reset.length : 0)
-    const form = (['bar', 'text', 'pct'] as const).find(
-      f => windows.length > 0 && windows.reduce((n, w) => n + widthOf(w, f), 0) + (windows.length - 1) * 3 <= room,
-    )
-    const limitBoxes =
-      form === undefined
-        ? []
-        : windows.map(w => (
-            <Box key={w.kind}>
-              <Text dimColor>{w.label} </Text>
-              {form === 'bar' ? (
-                <Box>
-                  <Text color={w.color}>{'█'.repeat(w.filled)}</Text>
-                  <Text color={track.free}>{'█'.repeat(LIMIT_CELLS - w.filled)}</Text>
-                  <Text> </Text>
-                </Box>
-              ) : null}
-              <Text bold color={w.color}>
-                {w.pct}
-              </Text>
-              {form !== 'pct' && w.reset ? <Text dimColor> ⏱{w.reset}</Text> : null}
-            </Box>
-          ))
-
-    const head = (
-      <Box key="head" justifyContent="space-between">
-        <Box>
-          <Text color="claude">◆ </Text>
-          <Text bold>context</Text>
-        </Box>
-        {limitBoxes.length > 0 ? (
-          <Box columnGap={1}>
-            {limitBoxes.flatMap((box, i) => (i === 0 ? [box] : [<Text dimColor>·</Text>, box]))}
-          </Box>
-        ) : null}
-        <Box>
-          <Text bold>{compact(now.used)}</Text>
-          <Text dimColor>
-            {' '}
-            of {compact(shot.max)}
-            {compactsAt === null ? ' · auto-compact off' : ` · compacts at ${compact(compactsAt)}`}{' '}
-          </Text>
-          <Text bold color="inverseText" backgroundColor={badge}>
-            {' '}
-            {percent(now.used, shot.max)}{' '}
-          </Text>
-        </Box>
-      </Box>
-    )
-    const bar = (
-      <Box key="bar">
-        {runs.map(run => (
-          <Text color={run.color} backgroundColor={run.backgroundColor}>
-            {run.text}
-          </Text>
-        ))}
-        {reserve > 0 ? (
-          <Text color={MARK} backgroundColor={track.buffer}>
-            ▏
-          </Text>
-        ) : null}
-        {reserve > 1 ? <Text color={track.buffer}>{'█'.repeat(reserve - 1)}</Text> : null}
-      </Box>
-    )
-
-    if (shape === 'bare') {
-      return (
-        <Box flexDirection="column">
-          <Box flexDirection="column" width={outer}>
-            {head}
-            {bar}
-          </Box>
-          {hint}
-        </Box>
-      )
+    if (e.surface === 'terminal' || hintSeen || e.props.hasSurvey) {
+      return others
     }
 
-    return (
-      <Box flexDirection="column">
-        <Box flexDirection="column" width={outer} borderStyle="round" borderColor="subtle" paddingX={1}>
-          {head}
-          {bar}
-          {shape === 'full' ? (
-            <Box key="legend" flexWrap="wrap" columnGap={GAP}>
-              {entries.map(entry => (
-                <Box>
-                  <Text color={entry.color}>■</Text>
-                  <Text dimColor={entry.name === 'free'}> {entry.name} </Text>
-                  <Text bold>{entry.tokens}</Text>
-                  <Text dimColor>{entry.share}</Text>
-                </Box>
-              ))}
-            </Box>
-          ) : null}
-        </Box>
-        {hint}
-      </Box>
-    )
+    const rest = others && others.type !== 'engine' ? others : null
+    return (await drawBar($, e, rest, e.props.bodyColumns + MARGIN, 40)) ?? others
   })
 }
