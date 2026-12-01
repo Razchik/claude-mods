@@ -94,6 +94,12 @@
                         "source":  "./plugins/screen-share",
                         "description":  "/screen-share draws emails, phone numbers, money amounts and names as shaded bars on screen for recording, while Claude still reads the real data",
                         "version":  "0.3.0"
+                    },
+                    {
+                        "name":  "context-bar-plus",
+                        "source":  "./plugins/context-bar-plus",
+                        "description":  "Context bar under the prompt (ContextLab style) with 5-hour and weekly plan limits in the header",
+                        "version":  "0.1.0"
                     }
                 ]
 }

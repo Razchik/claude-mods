@@ -2,7 +2,7 @@
 # Usage: .\install-all.ps1 -Repo <github-user>/claude-mods
 param([Parameter(Mandatory = $true)][string]$Repo)
 
-$mods = 'brain-dump','cache-clock','chat-inventory','efficient-browser-use','effort-optimizer',
+$mods = 'brain-dump','cache-clock','chat-inventory','context-bar-plus','efficient-browser-use','effort-optimizer',
         'handoff','helper-desk','mods','reflect','replay-theater','research-router',
         'savings-proof','screen-share'
 
