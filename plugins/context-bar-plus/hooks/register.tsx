@@ -3,6 +3,38 @@ import type { EngineInterface, Register, SessionContextBreakdown, Timer } from '
 
 import type { Category, Frame, Limit, Snapshot } from '../types'
 import { allocate, blend, compact, easeOut, fit, paint, percent, wrapRows } from './cells'
+import { claudeDirOf, findPaths } from './platform'
+
+// The /mods switchboard turns this mod off in every chat with switches.json:
+// "context-bar-plus": false is Off, "context-bar-plus:hidden": true is Hidden.
+const NAME = 'context-bar-plus'
+const SWITCH_MS = 3000
+let isOff = false
+let isHidden = false
+let booted = false
+
+const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
+
+const readSwitch = async ($: EngineInterface) => {
+  let off = isOff
+  let hidden = isHidden
+
+  try {
+    const path = switchesPath($)
+    const json: unknown = (await $.fs.exists(path)) ? JSON.parse(String(await $.fs.read(path))) : {}
+    const table = json !== null && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : {}
+    off = table[NAME] === false
+    hidden = table[`${NAME}:hidden`] === true
+  } catch {
+    // A broken or missing file changes nothing.
+  }
+
+  if (off !== isOff || hidden !== isHidden) {
+    isOff = off
+    isHidden = hidden
+    $.ui.invalidate('ui.render')
+  }
+}
 
 const COMMAND = 'context-bar-plus'
 // Plan-limit windows, in the order the header shows them, with their short labels.
@@ -248,21 +280,38 @@ const watchLimits = async ($: EngineInterface) => {
   watching = mine
 }
 
+// Runs at session.start, and again at the first draw or measurement when the mod was installed
+// or reloaded mid-session and no session.start came: once per load.
+async function boot($: EngineInterface) {
+  if (booted) {
+    return
+  }
+
+  booted = true
+  await findPaths($)
+  await $.command.register({
+    name: COMMAND,
+    description: 'Show or hide the context bar',
+  })
+  // The reset countdowns move with the clock, not with the context: redraw once a minute while shown.
+  $.clock.every(TICK_MS, () => {
+    void (async () => {
+      if (await read($, isShown)) {
+        $.ui.invalidate('ui.render')
+      }
+    })()
+  })
+  // The /mods switchboard: another chat, or the pane, flips switches.json.
+  await readSwitch($)
+  $.clock.every(SWITCH_MS, () => {
+    void readSwitch($)
+  })
+  await refresh($, 'grow')
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({
-      name: COMMAND,
-      description: 'Show or hide the context bar',
-    })
-    // The reset countdowns move with the clock, not with the context: redraw once a minute while shown.
-    $.clock.every(TICK_MS, () => {
-      void (async () => {
-        if (await read($, isShown)) {
-          $.ui.invalidate('ui.render')
-        }
-      })()
-    })
-    await refresh($, 'grow')
+    await boot($)
 
     return next(e)
   })
@@ -279,6 +328,8 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
+    await boot($)
+
     if ((e.changed.includes('context') || e.changed.includes('rateLimits')) && (await read($, isShown))) {
       await refresh($, 'slide')
     }
@@ -336,9 +387,14 @@ export const register: Register = on => {
   // engine's own line, which `next(e)` still draws.
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const hint = await next(e)
+
+    if (!booted) {
+      void boot($)
+    }
+
     const shot = await read($, snapshot)
 
-    if (shot === null || !(await read($, isShown))) {
+    if (isOff || isHidden || shot === null || !(await read($, isShown))) {
       return hint
     }
 
