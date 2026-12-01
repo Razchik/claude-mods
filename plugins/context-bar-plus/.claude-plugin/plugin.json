@@ -1,6 +1,6 @@
 {
   "name": "context-bar-plus",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "ContextLab's stacked context bar under the prompt, with the 5-hour and weekly plan limits (and their reset countdowns) in the header; /context-bar-plus toggles it",
   "author": { "name": "Razchik" },
   "types": "./types/index.d.ts"

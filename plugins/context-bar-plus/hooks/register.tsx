@@ -336,6 +336,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
   }
 
   const { Box, Text } = $.ui.resolve(e)
+  const isTerminal = e.surface === 'terminal'
   const now = (await read($, frame)) ?? toFrame(shot, 0)
   const track = shot.isLight ? TRACK.light : TRACK.dark
   const tint = (c: Category): string =>
@@ -404,6 +405,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
         kind,
         label,
         pct,
+        used: row.percentUsed,
         color: limitColor(row.percentUsed),
         filled: Math.min(LIMIT_CELLS, Math.round((row.percentUsed / 100) * LIMIT_CELLS)),
         reset: Number.isFinite(left) ? until(left) : '',
@@ -426,11 +428,18 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
           <Box key={w.kind}>
             <Text dimColor>{w.label} </Text>
             {form === 'bar' ? (
-              <Box>
-                <Text color={w.color}>{'█'.repeat(w.filled)}</Text>
-                <Text color={track.free}>{'█'.repeat(LIMIT_CELLS - w.filled)}</Text>
-                <Text> </Text>
-              </Box>
+              isTerminal ? (
+                <Box>
+                  <Text color={w.color}>{'█'.repeat(w.filled)}</Text>
+                  <Text color={track.free}>{'█'.repeat(LIMIT_CELLS - w.filled)}</Text>
+                  <Text> </Text>
+                </Box>
+              ) : (
+                <Box width={LIMIT_CELLS + 1} paddingRight={1}>
+                  <Box flexGrow={Math.min(100, w.used)} height={1} backgroundColor={w.color} />
+                  <Box flexGrow={Math.max(0, 100 - w.used)} height={1} backgroundColor={track.free} />
+                </Box>
+              )
             ) : null}
             <Text bold color={w.color}>
               {w.pct}
@@ -464,7 +473,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
       </Box>
     </Box>
   )
-  const bar = (
+  const textBar = (
     <Box key="bar">
       {runs.map(run => (
         <Text color={run.color} backgroundColor={run.backgroundColor}>
@@ -477,6 +486,20 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
         </Text>
       ) : null}
       {reserve > 1 ? <Text color={track.buffer}>{'█'.repeat(reserve - 1)}</Text> : null}
+    </Box>
+  )
+
+  // A graphical surface draws the bar as boxes sized by flex, so it fills the width it is given whatever
+  // its font does with block characters; the terminal keeps its half-cell characters.
+  const bar = isTerminal ? (
+    textBar
+  ) : (
+    <Box key="bar" width="100%" overflow="hidden">
+      {shot.categories.map((c, i) =>
+        (drawn[i] ?? 0) > 0 ? <Box key={c.name} flexGrow={drawn[i]} height={1} backgroundColor={tint(c)} /> : null,
+      )}
+      {open > 0 ? <Box key="free" flexGrow={open} height={1} backgroundColor={track.free} /> : null}
+      {shot.buffer > 0 ? <Box key="buffer" flexGrow={shot.buffer} height={1} backgroundColor={track.buffer} /> : null}
     </Box>
   )
 
