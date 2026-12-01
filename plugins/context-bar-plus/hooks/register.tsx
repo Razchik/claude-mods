@@ -507,7 +507,13 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
     before += part.tokens
 
     return (
-      <Box key={`seg-${part.name}`} flexGrow={grow(part.tokens)} height={1} backgroundColor={part.color}>
+      <Box key={`seg-${part.name}`} flexGrow={grow(part.tokens)} height={1}>
+        {/* Block characters, not a background fill: the desktop rounds the ends of a filled box into pills. */}
+        <Box width="100%" height={1} overflow="hidden">
+          <Text color={part.color} wrap="truncate">
+            {'█'.repeat(400)}
+          </Text>
+        </Box>
         <Box
           position="absolute"
           top={-1}
@@ -551,7 +557,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
         {head}
         {bar}
         {shape === 'full' ? (
-          <Box key="legend" flexWrap="wrap" columnGap={isTerminal ? GAP : GAP + 2} rowGap={isTerminal ? 0 : 1}>
+          <Box key="legend" flexWrap="wrap" columnGap={isTerminal ? GAP : GAP + 1}>
             {entries.map(entry => (
               <Box>
                 <Text color={entry.color}>■</Text>
