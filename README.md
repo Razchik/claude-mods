@@ -1,43 +1,69 @@
 # my-mods
 
-A merged Claude Code marketplace of 15 mods.
+My Claude Code mods, as one plugin marketplace called `my-mods`. Each mod works in the terminal and in the Claude desktop app.
 
-- From benai-mods: brain-dump, cache-clock (0.4.0), chat-inventory, handoff (0.2.0), helper-desk, mods (0.4.0), reflect, replay-theater, screen-share
-- From token-saving-mods: effort-optimizer, efficient-browser-use, input-router, model-router, research-router, savings-proof
+## Install on a new machine
 
-Where both packs had the same mod (cache-clock, handoff, mods) the newer benai version is used.
+You need Claude Code installed, and Git signed in to GitHub, because this repo is private. On Windows, Git for Windows signs you in the first time it asks. On macOS or Linux, use `gh auth login` or an SSH key.
 
-## Quick install on another machine (PowerShell)
+**Windows (PowerShell):**
 
-```
-git clone https://github.com/<owner>/claude-mods.git
-.\claude-mods\install-all.ps1 -Repo <owner>/claude-mods
-```
-
-(input-router and model-router are in the marketplace but not in this list; install them by hand if wanted.)
-
-## Install on another machine
-
-Put this folder in a GitHub repo (private is fine), then on the new machine, in Claude Code:
-
-```
-/plugin marketplace add <owner>/<repo>
-/plugin install brain-dump@my-mods
-/plugin install cache-clock@my-mods
-/plugin install chat-inventory@my-mods
-/plugin install efficient-browser-use@my-mods
-/plugin install effort-optimizer@my-mods
-/plugin install handoff@my-mods
-/plugin install helper-desk@my-mods
-/plugin install input-router@my-mods
-/plugin install model-router@my-mods
-/plugin install mods@my-mods
-/plugin install reflect@my-mods
-/plugin install replay-theater@my-mods
-/plugin install research-router@my-mods
-/plugin install savings-proof@my-mods
-/plugin install screen-share@my-mods
-/reload-plugins
+```powershell
+claude plugin marketplace add Razchik/claude-mods
+& "$HOME\.claude\plugins\marketplaces\my-mods\install-all.ps1"
 ```
 
-Or from a shell, per plugin: `claude plugin install <name>@my-mods --scope user`.
+**macOS / Linux:**
+
+```bash
+claude plugin marketplace add Razchik/claude-mods
+bash ~/.claude/plugins/marketplaces/my-mods/install-all.sh
+```
+
+Then restart Claude Code, or run `/reload-plugins` in an open chat.
+
+The first line downloads the marketplace, and the second installs every mod in it except the optional ones (see the table). To include those too, add `-All` on Windows or `--all` on macOS and Linux.
+
+You can run the script again at any time. It updates the marketplace, installs any new mods, and updates the ones you already have.
+
+## Keep mods up to date
+
+On a machine that already has them, run the same script again, or:
+
+```
+claude plugin marketplace update my-mods
+claude plugin update <mod>@my-mods --scope user
+```
+
+## The mods
+
+| Mod | What it does |
+| --- | --- |
+| `brain-dump` | Offers to turn a long, loose prompt into a four-part brief (the job, the why, the guardrails, what done means). It asks up to three questions about real gaps first. |
+| `cache-clock` | Counts down above the prompt until the chat's prompt cache goes cold. When a big chat goes cold, it offers a handoff to a fresh chat. "Keep warm" pings the cache in the background. |
+| `chat-inventory` | A side pane, "In this chat", listing the to-do list, connectors, context files and skills this chat used. |
+| `context-bar-plus` | A context bar showing what fills the window, with 5-hour and weekly plan limits. It sits under the prompt in the terminal and above it in the desktop app. `/context-bar-plus` shows or hides it. |
+| `efficient-browser-use` | Makes browser tasks cheaper: it shrinks the screenshots Claude takes, or has Haiku describe them in words. `/efficient-browser full` lets one full-size screenshot through. |
+| `effort-optimizer` | Reads each prompt, picks the effort level it needs, and offers to switch to it. In auto mode it switches on its own. |
+| `handoff` | At 250k tokens, offers Refresh: writes a handoff of the whole chat, then copies it or starts a new chat with it. |
+| `helper-desk` | A progress bar above the prompt that moves as each to-do item is done, and a side pane with one live card per subagent. |
+| `mods` | `/mods` opens a pane that finds every mod on this computer, turns each one on or off in every chat, and opens the ones that have a side pane. |
+| `reflect` | When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose. |
+| `replay-theater` | Steps through the file edits Claude made in the last turn, one diff at a time. |
+| `research-router` | Keeps web research out of the main chat: Haiku shortens big search results, and `/research-router` has a cheap worker read pages and return a short brief with sources. |
+| `savings-proof` | `/savings` opens a pane showing the tokens the other mods saved, today and in this chat. |
+| `screen-share` | `/screen-share` covers emails, phone numbers, money amounts and names with shaded bars on screen for recording, while Claude still reads the real data. |
+| `input-router` *(optional)* | Haiku reads big files and connector results first, and Claude gets short notes plus a path to the full thing. |
+| `model-router` *(optional)* | Haiku picks a cheaper model for subagent tasks when it is confident the task allows it. |
+
+## Adding or changing a mod
+
+1. Put the mod in `plugins/<name>/`, with its own `.claude-plugin/plugin.json`.
+2. Add an entry for it to `.claude-plugin/marketplace.json`. The `source` is `./plugins/<name>`.
+3. For a change, raise the `version` in both files. Claude only updates a mod when its version goes up.
+4. Check it with `claude plugin validate plugins/<name>`, then commit and push.
+5. On each machine, run the install script again to pick up the change.
+
+## Where the mods came from
+
+Most of these mods come from two packs, benai-mods and token-saving-mods. Where both packs had the same mod (cache-clock, handoff, mods), the newer version is used. `context-bar-plus` merges two community context bars: ContextLab's bar and layout, plus kakwok's plan limits. Neither of those repos has a licence file, so this repo is for personal use only.

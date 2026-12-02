@@ -1,11 +1,59 @@
-# Installs the my-mods marketplace and all its mods on this machine (user scope).
-# Usage: .\install-all.ps1 -Repo <github-user>/claude-mods
-param([Parameter(Mandatory = $true)][string]$Repo)
+# Installs (or updates) the my-mods marketplace and its mods for this user.
+# Safe to run again: it updates the marketplace and skips mods already installed.
+#
+# Usage:
+#   .\install-all.ps1                  # the default set
+#   .\install-all.ps1 -All             # also the optional mods
+#   .\install-all.ps1 -Repo owner/repo # a fork or another copy of this repo
+param(
+    [string]$Repo = 'Razchik/claude-mods',
+    [switch]$All
+)
 
-$mods = 'brain-dump','cache-clock','chat-inventory','context-bar-plus','efficient-browser-use','effort-optimizer',
-        'handoff','helper-desk','mods','reflect','replay-theater','research-router',
-        'savings-proof','screen-share'
+$ErrorActionPreference = 'Continue'
+$Marketplace = 'my-mods'
+# In the marketplace, but not installed unless -All is given.
+$Optional = @('input-router', 'model-router')
 
-claude plugin marketplace add $Repo --scope user
-foreach ($m in $mods) { claude plugin install "$m@my-mods" --scope user }
-Write-Host "Done. Run /reload-plugins in any open Claude Code chat."
+if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+    Write-Host "Claude Code's 'claude' command was not found. Install Claude Code first." -ForegroundColor Red
+    exit 1
+}
+
+# Add the marketplace, or refresh it if it is already here.
+$known = (claude plugin marketplace list 2>&1) -join "`n"
+if ($known -match "(?m)^\s*\S*\s*$([regex]::Escape($Marketplace))\s*$") {
+    Write-Host "Updating marketplace $Marketplace..."
+    claude plugin marketplace update $Marketplace
+} else {
+    Write-Host "Adding marketplace $Repo..."
+    claude plugin marketplace add $Repo --scope user
+}
+
+# The mod list comes from the marketplace itself: this folder's copy, or the one Claude just downloaded.
+$manifest = Join-Path $PSScriptRoot '.claude-plugin\marketplace.json'
+if (-not (Test-Path $manifest)) {
+    $manifest = Join-Path $HOME ".claude\plugins\marketplaces\$Marketplace\.claude-plugin\marketplace.json"
+}
+if (-not (Test-Path $manifest)) {
+    Write-Host "Could not find marketplace.json. Did 'claude plugin marketplace add $Repo' succeed?" -ForegroundColor Red
+    exit 1
+}
+
+$names = (Get-Content $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).plugins | ForEach-Object { $_.name }
+$failed = @()
+foreach ($name in $names) {
+    if (-not $All -and $Optional -contains $name) {
+        Write-Host "Skipping optional mod $name (use -All to include it)"
+        continue
+    }
+    claude plugin install "$name@$Marketplace" --scope user
+    if ($LASTEXITCODE -ne 0) { $failed += $name }
+    # Brings an already-installed mod up to the newest version.
+    claude plugin update "$name@$Marketplace" --scope user | Out-Null
+}
+
+if ($failed.Count -gt 0) {
+    Write-Host "These mods did not install: $($failed -join ', ')" -ForegroundColor Yellow
+}
+Write-Host "Done. Restart Claude Code, or run /reload-plugins in an open chat."

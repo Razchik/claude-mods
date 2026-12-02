@@ -1,105 +1,105 @@
 {
-    "name":  "my-mods",
-    "owner":  {
-                  "name":  "Ilay"
-              },
-    "description":  "Merged Claude Code mods: benai-mods (9) + token-saving-mods (6 unique). Duplicates resolved to the newest version.",
-    "plugins":  [
-                    {
-                        "name":  "brain-dump",
-                        "source":  "./plugins/brain-dump",
-                        "description":  "Offers to shape a long, loose prompt into a four-part brief (the job, the why, the guardrails, done means), asking up to three questions about real gaps first",
-                        "version":  "0.3.0"
-                    },
-                    {
-                        "name":  "cache-clock",
-                        "source":  "./plugins/cache-clock",
-                        "description":  "Counts down until the chat\u0027s prompt cache goes cold, above the prompt. When a big chat goes cold, offers a handoff to a fresh chat. Keep warm pings the cache in the background so it does not go cold",
-                        "version":  "0.4.0"
-                    },
-                    {
-                        "name":  "chat-inventory",
-                        "source":  "./plugins/chat-inventory",
-                        "description":  "A side pane, In this chat, that lists the to-do list, connectors, context files and skills this chat used",
-                        "version":  "0.3.0"
-                    },
-                    {
-                        "name":  "efficient-browser-use",
-                        "source":  "./plugins/efficient-browser-use",
-                        "description":  "Cheaper browser tasks: shrinks every screenshot Claude takes while it drives a browser, or has Haiku describe it in words. /efficient-browser full lets one full-size screenshot through",
-                        "version":  "0.2.0"
-                    },
-                    {
-                        "name":  "effort-optimizer",
-                        "source":  "./plugins/effort-optimizer",
-                        "description":  "Reads each prompt, picks the effort level it needs with Ben\u0027s four-question framework, and offers Switch to that level, or sets it by itself in auto mode",
-                        "version":  "0.2.0"
-                    },
-                    {
-                        "name":  "handoff",
-                        "source":  "./plugins/handoff",
-                        "description":  "At 250k tokens, offers Refresh: writes a handoff of the whole chat, shows the steps with progress bars, then copies it or starts a new chat with it. Logs every run to ~/.claude/handoffs/handoff.log and saves a draft first",
-                        "version":  "0.2.0"
-                    },
-                    {
-                        "name":  "helper-desk",
-                        "source":  "./plugins/helper-desk",
-                        "description":  "Helper Desk: a purple task progress bar above the prompt that moves as each to-do item is done, and a side pane with one live card per subagent",
-                        "version":  "0.5.0"
-                    },
-                    {
-                        "name":  "input-router",
-                        "source":  "./plugins/input-router",
-                        "description":  "Big files and connector results are read by Haiku first; Claude gets short notes and a path to the full thing. A side pane shows each hand-off to Haiku live. /input-router full lets the next one through whole",
-                        "version":  "0.3.1"
-                    },
-                    {
-                        "name":  "model-router",
-                        "source":  "./plugins/model-router",
-                        "description":  "BenAI copy of claude-code-templates\u0027 Jev Model Router (MIT), changed to use Haiku in place of Jev. Haiku reads each subagent task at agent.spawn and answers in JSON with a tier and a confidence from 0 to 1; a task moves to a cheaper model only when that confidence is at least minDowngradeConfidence. Logs every pick, the model it replaced and the estimated cost difference to ~/.claude/mods-logs/savings.jsonl. No API key and no network call of its own. Never changes the main chat\u0027s model; main-chat effort routing is off by default.",
-                        "version":  "0.6.0"
-                    },
-                    {
-                        "name":  "mods",
-                        "source":  "./plugins/mods",
-                        "description":  "A Mods pane that finds every mod on this Mac by itself, also the ones installed from a marketplace, turns each one on or off in every chat, and opens the side-pane ones",
-                        "version":  "0.4.0"
-                    },
-                    {
-                        "name":  "reflect",
-                        "source":  "./plugins/reflect",
-                        "description":  "When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose",
-                        "version":  "0.2.0"
-                    },
-                    {
-                        "name":  "replay-theater",
-                        "source":  "./plugins/replay-theater",
-                        "description":  "Replay Theater: step through the file edits Claude made in the last turn, one diff at a time.",
-                        "version":  "0.2.0"
-                    },
-                    {
-                        "name":  "research-router",
-                        "source":  "./plugins/research-router",
-                        "description":  "Keeps web research out of the main chat: Haiku shortens Claude\u0027s own big search results, and /research-router has a cheap worker or subagents read real pages and give Claude a short brief with sources",
-                        "version":  "0.3.0"
-                    },
-                    {
-                        "name":  "savings-proof",
-                        "source":  "./plugins/savings-proof",
-                        "description":  "/savings opens the Savings Proof pane: every token the other mods saved, with today\u0027s and this chat\u0027s totals",
-                        "version":  "0.2.0"
-                    },
-                    {
-                        "name":  "screen-share",
-                        "source":  "./plugins/screen-share",
-                        "description":  "/screen-share draws emails, phone numbers, money amounts and names as shaded bars on screen for recording, while Claude still reads the real data",
-                        "version":  "0.3.0"
-                    },
-                    {
-                        "name":  "context-bar-plus",
-                        "source":  "./plugins/context-bar-plus",
-                        "description":  "Context bar under the prompt (ContextLab style) with 5-hour and weekly plan limits in the header",
-                        "version":  "0.1.7"
-                    }
-                ]
+  "name": "my-mods",
+  "owner": {
+    "name": "Ilay"
+  },
+  "description": "Ilay's Claude Code mods: panes, bands, a context bar with plan limits, and token-saving helpers.",
+  "plugins": [
+    {
+      "name": "brain-dump",
+      "source": "./plugins/brain-dump",
+      "description": "Offers to shape a long, loose prompt into a four-part brief (the job, the why, the guardrails, done means), asking up to three questions about real gaps first",
+      "version": "0.3.0"
+    },
+    {
+      "name": "cache-clock",
+      "source": "./plugins/cache-clock",
+      "description": "Counts down until the chat's prompt cache goes cold, above the prompt. When a big chat goes cold, offers a handoff to a fresh chat. Keep warm pings the cache in the background so it does not go cold",
+      "version": "0.4.0"
+    },
+    {
+      "name": "chat-inventory",
+      "source": "./plugins/chat-inventory",
+      "description": "A side pane, In this chat, that lists the to-do list, connectors, context files and skills this chat used",
+      "version": "0.3.0"
+    },
+    {
+      "name": "context-bar-plus",
+      "source": "./plugins/context-bar-plus",
+      "description": "Context bar with a coloured breakdown of what fills the window, plus 5-hour and weekly plan limits. Under the prompt in the terminal, above it in the desktop app. /context-bar-plus shows or hides it",
+      "version": "0.1.7"
+    },
+    {
+      "name": "efficient-browser-use",
+      "source": "./plugins/efficient-browser-use",
+      "description": "Cheaper browser tasks: shrinks every screenshot Claude takes while it drives a browser, or has Haiku describe it in words. /efficient-browser full lets one full-size screenshot through",
+      "version": "0.2.0"
+    },
+    {
+      "name": "effort-optimizer",
+      "source": "./plugins/effort-optimizer",
+      "description": "Reads each prompt, picks the effort level it needs with Ben's four-question framework, and offers Switch to that level, or sets it by itself in auto mode",
+      "version": "0.2.0"
+    },
+    {
+      "name": "handoff",
+      "source": "./plugins/handoff",
+      "description": "At 250k tokens, offers Refresh: writes a handoff of the whole chat, shows the steps with progress bars, then copies it or starts a new chat with it. Logs every run to ~/.claude/handoffs/handoff.log and saves a draft first",
+      "version": "0.2.0"
+    },
+    {
+      "name": "helper-desk",
+      "source": "./plugins/helper-desk",
+      "description": "Helper Desk: a purple task progress bar above the prompt that moves as each to-do item is done, and a side pane with one live card per subagent",
+      "version": "0.5.0"
+    },
+    {
+      "name": "input-router",
+      "source": "./plugins/input-router",
+      "description": "Big files and connector results are read by Haiku first; Claude gets short notes and a path to the full thing. A side pane shows each hand-off to Haiku live. /input-router full lets the next one through whole",
+      "version": "0.3.1"
+    },
+    {
+      "name": "model-router",
+      "source": "./plugins/model-router",
+      "description": "BenAI copy of claude-code-templates' Jev Model Router (MIT), changed to use Haiku in place of Jev. Haiku reads each subagent task at agent.spawn and answers in JSON with a tier and a confidence from 0 to 1; a task moves to a cheaper model only when that confidence is at least minDowngradeConfidence. Logs every pick, the model it replaced and the estimated cost difference to ~/.claude/mods-logs/savings.jsonl. No API key and no network call of its own. Never changes the main chat's model; main-chat effort routing is off by default.",
+      "version": "0.6.0"
+    },
+    {
+      "name": "mods",
+      "source": "./plugins/mods",
+      "description": "A Mods pane that finds every mod on this computer by itself, also the ones installed from a marketplace, turns each one on or off in every chat, and opens the side-pane ones",
+      "version": "0.4.0"
+    },
+    {
+      "name": "reflect",
+      "source": "./plugins/reflect",
+      "description": "When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose",
+      "version": "0.2.0"
+    },
+    {
+      "name": "replay-theater",
+      "source": "./plugins/replay-theater",
+      "description": "Replay Theater: step through the file edits Claude made in the last turn, one diff at a time.",
+      "version": "0.2.0"
+    },
+    {
+      "name": "research-router",
+      "source": "./plugins/research-router",
+      "description": "Keeps web research out of the main chat: Haiku shortens Claude's own big search results, and /research-router has a cheap worker or subagents read real pages and give Claude a short brief with sources",
+      "version": "0.3.0"
+    },
+    {
+      "name": "savings-proof",
+      "source": "./plugins/savings-proof",
+      "description": "/savings opens the Savings Proof pane: every token the other mods saved, with today's and this chat's totals",
+      "version": "0.2.0"
+    },
+    {
+      "name": "screen-share",
+      "source": "./plugins/screen-share",
+      "description": "/screen-share draws emails, phone numbers, money amounts and names as shaded bars on screen for recording, while Claude still reads the real data",
+      "version": "0.3.0"
+    }
+  ]
 }
