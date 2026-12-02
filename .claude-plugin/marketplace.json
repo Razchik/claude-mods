@@ -99,7 +99,7 @@
                         "name":  "context-bar-plus",
                         "source":  "./plugins/context-bar-plus",
                         "description":  "Context bar under the prompt (ContextLab style) with 5-hour and weekly plan limits in the header",
-                        "version":  "0.1.0"
+                        "version":  "0.1.7"
                     }
                 ]
 }

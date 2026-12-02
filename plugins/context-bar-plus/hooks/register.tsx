@@ -12,7 +12,6 @@ const SWITCH_MS = 3000
 let isOff = false
 let isHidden = false
 let booted = false
-let hintSeen = false
 
 // A short trace for finding out why nothing draws: the last lines, rewritten each time.
 const lines: string[] = []
@@ -407,7 +406,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
         pct,
         used: row.percentUsed,
         color: limitColor(row.percentUsed),
-        filled: Math.min(LIMIT_CELLS, Math.round((row.percentUsed / 100) * LIMIT_CELLS)),
+        filled: row.percentUsed > 0 ? Math.min(LIMIT_CELLS, Math.max(1, Math.round((row.percentUsed / 100) * LIMIT_CELLS))) : 0,
         reset: Number.isFinite(left) ? until(left) : '',
       },
     ]
@@ -430,8 +429,9 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
             {form === 'bar' ? (
               isTerminal ? (
                 <Box>
-                  <Text color={w.color}>{'█'.repeat(w.filled)}</Text>
-                  <Text color={track.free}>{'█'.repeat(LIMIT_CELLS - w.filled)}</Text>
+                  {/* Thin lines, not blocks, so these read apart from the context bar below. */}
+                  <Text color={w.color}>{'━'.repeat(w.filled)}</Text>
+                  <Text dimColor>{'─'.repeat(LIMIT_CELLS - w.filled)}</Text>
                   <Text> </Text>
                 </Box>
               ) : (
@@ -493,49 +493,15 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
   // its font does with block characters; the terminal keeps its half-cell characters.
   // flexGrow takes at most 10000: the share of the window, in thousandths.
   const grow = (tokens: number): number => (shot.max > 0 ? Math.round((tokens / shot.max) * 1000 * 100) / 100 : 0)
-  // Hovering a segment reveals a card above it (in the gap the header leaves): its category, tokens
-  // and share of the window. The card is hidden until hovered, so it moves nothing.
-  const tipBg = shot.isLight ? '#ffffff' : '#1f2330'
-  const parts = [
-    ...shot.categories.map((c, i) => ({ name: c.name.toLowerCase(), tokens: drawn[i] ?? 0, color: tint(c) })),
-    { name: 'free', tokens: open, color: track.free },
-    ...(shot.buffer > 0 ? [{ name: 'autocompact buffer', tokens: shot.buffer, color: track.buffer }] : []),
-  ].filter(part => part.tokens > 0)
-  let before = 0
-  const segments = parts.map(part => {
-    const isRight = before / shot.max > 0.6
-    before += part.tokens
-
-    return (
-      <Box key={`seg-${part.name}`} flexGrow={grow(part.tokens)} height={1}>
-        {/* Block characters, not a background fill: the desktop rounds the ends of a filled box into pills. */}
-        <Box width="100%" height={1} overflow="hidden">
-          <Text color={part.color} wrap="truncate">
-            {'█'.repeat(400)}
-          </Text>
-        </Box>
-        <Box
-          position="absolute"
-          top={-1}
-          {...(isRight ? { right: 0 } : { left: 0 })}
-          display="none"
-          hover={{ display: 'flex' }}
-          backgroundColor={tipBg}
-          paddingX={1}
-        >
-          <Text color={part.color}>■</Text>
-          <Text bold> {part.name} </Text>
-          <Text>{compact(part.tokens)}</Text>
-          <Text dimColor> · {percent(part.tokens, shot.max)} of window</Text>
-        </Box>
-      </Box>
-    )
-  })
   const bar = isTerminal ? (
     textBar
   ) : (
-    <Box key="bar" width="100%" marginBottom={1}>
-      {segments}
+    <Box key="bar" width="100%" overflow="hidden">
+      {shot.categories.map((c, i) =>
+        (drawn[i] ?? 0) > 0 ? <Box key={c.name} flexGrow={grow(drawn[i] ?? 0)} height={1} backgroundColor={tint(c)} /> : null,
+      )}
+      {open > 0 ? <Box key="free" flexGrow={grow(open)} height={1} backgroundColor={track.free} /> : null}
+      {shot.buffer > 0 ? <Box key="buffer" flexGrow={grow(shot.buffer)} height={1} backgroundColor={track.buffer} /> : null}
     </Box>
   )
 
@@ -557,7 +523,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
         {head}
         {bar}
         {shape === 'full' ? (
-          <Box key="legend" flexWrap="wrap" columnGap={isTerminal ? GAP : GAP + 1}>
+          <Box key="legend" flexWrap="wrap" columnGap={isTerminal ? GAP : GAP + 1} marginTop={isTerminal ? 0 : 1}>
             {entries.map(entry => (
               <Box>
                 <Text color={entry.color}>■</Text>
@@ -653,16 +619,20 @@ export const register: Register = on => {
   // engine's own line, which `next(e)` still draws.
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const hint = await next(e)
-    hintSeen = true
 
     if (!booted) {
       void boot($)
     }
 
+    // Only the terminal draws the bar under the prompt; the desktop app has it above.
+    if (e.surface !== 'terminal') {
+      return hint
+    }
+
     return (await drawBar($, e, hint, e.viewport?.columns ?? 80, e.viewport?.rows ?? 24)) ?? hint
   })
 
-  // A surface that never raises PromptHint (the desktop app) gets the bar in the band above the prompt.
+  // Every graphical surface (the desktop app) gets the bar in the band above the prompt.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const others = await next(e)
 
@@ -670,7 +640,7 @@ export const register: Register = on => {
       void boot($)
     }
 
-    if (e.surface === 'terminal' || hintSeen || e.props.hasSurvey) {
+    if (e.surface === 'terminal' || e.props.hasSurvey) {
       return others
     }
 
