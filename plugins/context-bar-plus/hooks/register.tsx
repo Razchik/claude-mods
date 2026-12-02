@@ -416,7 +416,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
   }  ${percent(now.used, shot.max)} `
   const room = width - '◆ context'.length - rightText.length - (isTerminal ? 3 : 7)
   const widthOf = (w: (typeof windows)[number], form: 'bar' | 'text' | 'pct'): number =>
-    w.label.length + 1 + w.pct.length + (form === 'bar' ? LIMIT_CELLS + 1 : 0) + (form !== 'pct' && w.reset ? 2 + w.reset.length : 0)
+    w.label.length + 1 + w.pct.length + (form === 'bar' ? LIMIT_CELLS + 1 : 0) + (form !== 'pct' && w.reset ? (isTerminal ? 3 : 2) + w.reset.length : 0)
   const form = (['bar', 'text', 'pct'] as const).find(
     f => windows.length > 0 && windows.reduce((n, w) => n + widthOf(w, f), 0) + (windows.length - 1) * 3 <= room,
   )
@@ -444,7 +444,8 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
             <Text bold color={w.color}>
               {w.pct}
             </Text>
-            {form !== 'pct' && w.reset ? <Text dimColor> ⏱{w.reset}</Text> : null}
+            {/* The terminal gives the ⏱ emoji one cell but draws it two wide, over the time: plain brackets there. */}
+            {form !== 'pct' && w.reset ? <Text dimColor>{isTerminal ? ` (${w.reset})` : ` ⏱${w.reset}`}</Text> : null}
           </Box>
         ))
 
