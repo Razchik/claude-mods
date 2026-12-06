@@ -53,7 +53,7 @@ export type BandPlan = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'helper-desk': {
+    'hq': {
       helpers: Helper[]
       /** Tick count (spinner and pet frames) and the clock time of the last tick, for elapsed times. */
       clock: { tick: number; now: number }
@@ -63,7 +63,7 @@ declare module 'claude-code' {
       cost: { usd: number | null }
       /** True while switches.json turns the mod off. */
       off: boolean
-      /** True while switches.json hides the band and the pane ("helper-desk:hidden"). */
+      /** True while switches.json hides the band and the pane ("hq:hidden"). */
       hidden: boolean
       /** The plan the band draws; null before the first plan. */
       plan: BandPlan | null

@@ -25,14 +25,17 @@ type Mod = { name: string; title: string; what: string; pane: boolean; hide: boo
 type Row = Mod & { switchable: boolean; chatOnly: boolean }
 
 const MODS: readonly Mod[] = [
-  { name: 'cache-clock', title: 'Cache Clock', what: 'Counts down until the cache goes cold', pane: false, hide: true, ask: false, tip: '/cacheclock to show or hide' },
+  { name: 'cache-manager', title: 'Cache Manager', what: 'Counts down until the cache goes cold', pane: false, hide: true, ask: false, tip: '/cache-manager to show or hide' },
   { name: 'handoff', title: 'Handoff (Refresh)', what: 'Moves a long chat to a fresh one', pane: false, hide: true, ask: true, tip: '/refresh to show it' },
   { name: 'screen-share', title: 'Screen-Share Mode', what: 'Hides emails, phones and amounts on screen', pane: false, hide: false, ask: false, tip: '/screen-share to hide private data' },
   { name: 'brain-dump', title: 'Brain-Dump Shaper', what: 'Turns long rambling prompts into clear briefs', pane: false, hide: false, ask: false, tip: '' },
   { name: 'reflect', title: 'Reflect', what: 'Saves your corrections as lasting rules', pane: false, hide: false, ask: false, tip: '' },
-  { name: 'helper-desk', title: 'Helper Desk', what: 'Task progress bar above the prompt, plus a card per subagent', pane: true, hide: true, ask: true, tip: '/helpers to open' },
+  { name: 'hq', title: 'HQ', what: 'Task progress bar above the prompt, plus a card per subagent', pane: true, hide: true, ask: true, tip: '/hq to open' },
   { name: 'chat-inventory', title: 'Chat Inventory', what: 'Connectors, files and skills this chat used', pane: true, hide: true, ask: true, tip: '/inventory to open' },
 ]
+
+// Names a mod no longer goes by: a leftover copy of one on disk gets no row.
+const RETIRED: ReadonlySet<string> = new Set(['helper-desk', 'cache-clock'])
 
 // Module variables reset on a reload; the switches themselves live in the file.
 let sid = ''
@@ -268,7 +271,7 @@ async function inspect($: EngineInterface, dir: string, chatOnly: boolean): Prom
   const plugin = parse(pluginRaw)
   const folder = dir.split('/').pop() ?? ''
   const name = typeof plugin.name === 'string' && plugin.name ? plugin.name : folder
-  if (!name || name === 'mods') return null
+  if (!name || name === 'mods' || RETIRED.has(name)) return null
   const source = await hooksSource($, dir)
   const known = MODS.find(m => m.name === name)
   const commands = commandsIn(source).map(c => `/${c}`)

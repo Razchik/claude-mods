@@ -1,4 +1,4 @@
-/** A short line under the list after a press: "Cache Clock is off in every chat." */
+/** A short line under the list after a press: "Cache Manager is off in every chat." */
 export type Note = string
 
 declare module 'claude-code' {

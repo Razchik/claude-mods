@@ -12,7 +12,9 @@ REPO="Razchik/claude-mods"
 ALL=0
 MARKETPLACE="my-mods"
 # In the marketplace, but not installed unless --all is given.
-OPTIONAL=" input-router model-router "
+OPTIONAL=" input-router model-router research-router replay-theater "
+# Renamed mods, old:new. The old copy goes first, so no mod runs twice.
+RENAMED="helper-desk:hq cache-clock:cache-manager"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -47,9 +49,27 @@ if [ ! -f "$MANIFEST" ]; then
 fi
 
 FAILED=""
+
+# New names whose old copy could not be removed.
+BLOCKED=" "
+for pair in $RENAMED; do
+  old="${pair%%:*}"
+  new="${pair#*:}"
+  # Says "not installed" on a machine that never had it, so the output is dropped and the list is checked instead.
+  claude plugin uninstall "$old@$MARKETPLACE" --scope user --keep-data >/dev/null 2>&1
+  if claude plugin list --json 2>/dev/null | grep -Fq "\"$old@$MARKETPLACE\""; then
+    echo "The old mod $old is still installed, so $new is skipped. Run: claude plugin uninstall $old@$MARKETPLACE"
+    BLOCKED="$BLOCKED$new "
+  fi
+done
+
 for name in $(grep -o '"source": *"\./plugins/[^"]*"' "$MANIFEST" | sed 's#.*/plugins/##; s#"$##'); do
   if [ "$ALL" -eq 0 ] && [[ "$OPTIONAL" == *" $name "* ]]; then
     echo "Skipping optional mod $name (use --all to include it)"
+    continue
+  fi
+  if [[ "$BLOCKED" == *" $name "* ]]; then
+    FAILED="$FAILED $name"
     continue
   fi
   claude plugin install "$name@$MARKETPLACE" --scope user || FAILED="$FAILED $name"

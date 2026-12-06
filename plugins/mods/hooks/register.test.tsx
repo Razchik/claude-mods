@@ -41,44 +41,44 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(opened, '/mods opens the pane').toContain('mods')
 
     const v = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props })
-    expect(await v.find({ text: 'Cache Clock' }), 'first row').toBeDefined()
+    expect(await v.find({ text: 'Cache Manager' }), 'first row').toBeDefined()
     expect(await v.find({ text: 'Chat Inventory' }), 'last row').toBeDefined()
     expect(await v.find({ text: /Off means off in every chat\. Hidden keeps it on but out of sight\. Changes apply within 3 seconds\./ }), 'footer').toBeDefined()
     expect(await v.find({ text: 'New mods appear here by themselves.' }), 'footer line on new mods').toBeDefined()
-    expect(await v.find({ text: 'Helper Desk' }), 'Helper Desk keeps its name').toBeDefined()
+    expect(await v.find({ text: 'HQ' }), 'HQ keeps its name').toBeDefined()
     expect(await v.find({ key: 'show-brain-dump' }), 'no Shown/Hidden on brain-dump').toBeUndefined()
-    expect(await v.find({ text: '/cacheclock to show or hide' }), 'tip under Cache Clock').toBeDefined()
+    expect(await v.find({ text: '/cache-manager to show or hide' }), 'tip under Cache Manager').toBeDefined()
     expect(await v.find({ text: '/screen-share to hide private data' }), 'tip under Screen-Share').toBeDefined()
 
-    // Cache Clock: On to Off writes the whole file with its key set to false.
-    await v.press({ key: 'toggle-cache-clock' })
+    // Cache Manager: On to Off writes the whole file with its key set to false.
+    await v.press({ key: 'toggle-cache-manager' })
     const sw = find('/.claude/mods/switches.json') ?? ''
     expect(sw, 'switches.json written under the home folder').not.toBe('')
-    expect(JSON.parse(files[sw] ?? '{}'), 'cache-clock off').toEqual({ 'cache-clock': false })
-    expect(await v.find({ text: 'Cache Clock is off in every chat.' }), 'note after the press').toBeDefined()
+    expect(JSON.parse(files[sw] ?? '{}'), 'cache-manager off').toEqual({ 'cache-manager': false })
+    expect(await v.find({ text: 'Cache Manager is off in every chat.' }), 'note after the press').toBeDefined()
 
-    // Helper Desk: Hide, then Show, which clears the flag and leaves the empty request file for this chat.
-    await v.press({ key: 'show-helper-desk' })
-    expect(JSON.parse(files[sw] ?? '{}'), 'desk hidden').toEqual({ 'cache-clock': false, 'helper-desk:hidden': true })
-    expect(find('/.claude/mods/.open-helper-desk-sid-123'), 'no request on Hide').toBeUndefined()
-    await v.press({ key: 'show-helper-desk' })
-    expect(JSON.parse(files[sw] ?? '{}'), 'desk shown').toEqual({ 'cache-clock': false })
-    const ask = find('/.claude/mods/.open-helper-desk-sid-123') ?? ''
+    // HQ: Hide, then Show, which clears the flag and leaves the empty request file for this chat.
+    await v.press({ key: 'show-hq' })
+    expect(JSON.parse(files[sw] ?? '{}'), 'desk hidden').toEqual({ 'cache-manager': false, 'hq:hidden': true })
+    expect(find('/.claude/mods/.open-hq-sid-123'), 'no request on Hide').toBeUndefined()
+    await v.press({ key: 'show-hq' })
+    expect(JSON.parse(files[sw] ?? '{}'), 'desk shown').toEqual({ 'cache-manager': false })
+    const ask = find('/.claude/mods/.open-hq-sid-123') ?? ''
     expect(ask, 'request file has the session id').not.toBe('')
     expect(files[ask], 'request file is empty').toBe('')
 
     // Off: Shown/Hidden cannot be pressed for that mod, and On brings the key back out.
-    await v.press({ key: 'toggle-helper-desk' })
-    expect(await v.find({ key: 'show-helper-desk' }), 'no Shown/Hidden button while off').toBeUndefined()
-    expect(await v.find({ key: 'show-cache-clock' }), 'nor for Cache Clock, which is off').toBeUndefined()
-    expect(JSON.parse(files[sw] ?? '{}'), 'both off').toEqual({ 'cache-clock': false, 'helper-desk': false })
-    await v.press({ key: 'toggle-cache-clock' })
-    expect(JSON.parse(files[sw] ?? '{}'), 'cache-clock back on: key removed').toEqual({ 'helper-desk': false })
+    await v.press({ key: 'toggle-hq' })
+    expect(await v.find({ key: 'show-hq' }), 'no Shown/Hidden button while off').toBeUndefined()
+    expect(await v.find({ key: 'show-cache-manager' }), 'nor for Cache Manager, which is off').toBeUndefined()
+    expect(JSON.parse(files[sw] ?? '{}'), 'both off').toEqual({ 'cache-manager': false, 'hq': false })
+    await v.press({ key: 'toggle-cache-manager' })
+    expect(JSON.parse(files[sw] ?? '{}'), 'cache-manager back on: key removed').toEqual({ 'hq': false })
   })
 }
 
 for (const surface of ['desktop', 'terminal'] as const) {
-  test(`Shown/Hidden on Cache Clock flips its hidden key (${surface})`, { timeoutMs: 20000 }, async ($, on) => {
+  test(`Shown/Hidden on Cache Manager flips its hidden key (${surface})`, { timeoutMs: 20000 }, async ($, on) => {
     const files: Record<string, string> = {}
     const find = (end: string) => Object.keys(files).find(k => k.endsWith(end))
     on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
@@ -103,16 +103,16 @@ for (const surface of ['desktop', 'terminal'] as const) {
 
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     const v = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props })
-    await v.press({ key: 'show-cache-clock' })
+    await v.press({ key: 'show-cache-manager' })
     const sw = find('/.claude/mods/switches.json') ?? ''
-    expect(JSON.parse(files[sw] ?? '{}'), 'hidden key set').toEqual({ 'cache-clock:hidden': true })
-    expect(await v.find({ text: 'Cache Clock is hidden in every chat.' }), 'note says hidden').toBeDefined()
+    expect(JSON.parse(files[sw] ?? '{}'), 'hidden key set').toEqual({ 'cache-manager:hidden': true })
+    expect(await v.find({ text: 'Cache Manager is hidden in every chat.' }), 'note says hidden').toBeDefined()
     expect(await v.find({ text: 'Hidden' }), 'the row reads Hidden').toBeDefined()
-    expect(find('/.claude/mods/.open-cache-clock-sid-123'), 'a band mod needs no open request').toBeUndefined()
+    expect(find('/.claude/mods/.open-cache-manager-sid-123'), 'a band mod needs no open request').toBeUndefined()
 
-    await v.press({ key: 'show-cache-clock' })
+    await v.press({ key: 'show-cache-manager' })
     expect(JSON.parse(files[sw] ?? '{}'), 'hidden key removed').toEqual({})
-    expect(await v.find({ text: 'Cache Clock is shown in every chat.' }), 'note says shown').toBeDefined()
+    expect(await v.find({ text: 'Cache Manager is shown in every chat.' }), 'note says shown').toBeDefined()
   })
 }
 
@@ -142,23 +142,23 @@ for (const surface of ['desktop', 'terminal'] as const) {
 
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     const v = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props })
-    for (const name of ['helper-desk', 'chat-inventory']) {
+    for (const name of ['hq', 'chat-inventory']) {
       expect(await v.find({ key: `open-${name}` }), `Open on ${name}`).toBeDefined()
     }
-    expect(await v.find({ key: 'open-cache-clock' }), 'no Open on a band mod').toBeUndefined()
+    expect(await v.find({ key: 'open-cache-manager' }), 'no Open on a band mod').toBeUndefined()
 
-    await v.press({ key: 'open-helper-desk' })
-    const ask = find('/.claude/mods/.open-helper-desk-sid-123') ?? ''
+    await v.press({ key: 'open-hq' })
+    const ask = find('/.claude/mods/.open-hq-sid-123') ?? ''
     expect(ask, 'open request written').not.toBe('')
     expect(files[ask], 'request file is empty').toBe('')
-    expect(await v.find({ text: 'Helper Desk opens in this chat within 3 seconds.' }), 'note').toBeDefined()
+    expect(await v.find({ text: 'HQ opens in this chat within 3 seconds.' }), 'note').toBeDefined()
 
     // Hidden: Open cannot be pressed.
     await v.press({ key: 'show-chat-inventory' })
     expect(await v.find({ key: 'open-chat-inventory' }), 'no Open while hidden').toBeUndefined()
     // Off: Open cannot be pressed.
-    await v.press({ key: 'toggle-helper-desk' })
-    expect(await v.find({ key: 'open-helper-desk' }), 'no Open while off').toBeUndefined()
+    await v.press({ key: 'toggle-hq' })
+    expect(await v.find({ key: 'open-hq' }), 'no Open while off').toBeUndefined()
     await v.press({ key: 'show-chat-inventory' })
     expect(await v.find({ key: 'open-chat-inventory' }), 'Open again on an On and Shown mod').toBeDefined()
   })
@@ -176,12 +176,15 @@ const disk: Record<string, string> = {
   '/.claude/mods/not-a-mod/hooks/hooks.json': JSON.stringify({ hooks: {} }),
   '/.claude/mods/mods/.claude-plugin/plugin.json': JSON.stringify({ name: 'mods' }),
   '/.claude/mods/mods/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
-  '/.claude/mods/helper-desk/.claude-plugin/plugin.json': JSON.stringify({ name: 'helper-desk', description: 'long text' }),
-  '/.claude/mods/helper-desk/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
-  '/.claude/mods/helper-desk/hooks/register.tsx': "readSwitch('switches.json')",
+  '/.claude/mods/hq/.claude-plugin/plugin.json': JSON.stringify({ name: 'hq', description: 'long text' }),
+  '/.claude/mods/hq/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
+  '/.claude/mods/hq/hooks/register.tsx': "readSwitch('switches.json')",
   '/opt/extra/alpha-env/.claude-plugin/plugin.json': JSON.stringify({ name: 'alpha-env', description: 'Found through the env list' }),
   '/opt/extra/alpha-env/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
   '/opt/extra/alpha-env/hooks/register.tsx': "'switches.json'",
+  // A leftover cache folder of a mod that has since been renamed.
+  '/.claude/plugins/cache/anthropic/cache-clock/0.4.0/.claude-plugin/plugin.json': JSON.stringify({ name: 'cache-clock' }),
+  '/.claude/plugins/cache/anthropic/cache-clock/0.4.0/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
   '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/.claude-plugin/plugin.json': JSON.stringify({ name: 'replay-theater', description: 'Replays each edit' }),
   '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
   '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/hooks/register.tsx': "await $.command.register({ name: 'replay' })",
@@ -190,10 +193,11 @@ const disk: Record<string, string> = {
   '/.claude/dev-mods/sid-123/brand-new/hooks/register.tsx': "'switches.json'",
 }
 const dirs: Record<string, string[]> = {
-  '/.claude/mods': ['zeta-notes', 'plain-tool', 'not-a-mod', 'mods', 'helper-desk'],
+  '/.claude/mods': ['zeta-notes', 'plain-tool', 'not-a-mod', 'mods', 'hq'],
   '/.claude/dev-mods/sid-123': ['brand-new'],
   '/.claude/plugins/cache': ['anthropic'],
-  '/.claude/plugins/cache/anthropic': ['replay-theater'],
+  '/.claude/plugins/cache/anthropic': ['replay-theater', 'cache-clock'],
+  '/.claude/plugins/cache/anthropic/cache-clock': ['0.4.0'],
   '/.claude/plugins/cache/anthropic/replay-theater': ['0.1.0'],
 }
 const onDisk = (path: string) => Object.keys(disk).find(k => path.endsWith(k))
@@ -257,17 +261,19 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await v.find({ text: 'Not A Mod' }), 'no modules key, not a mod').toBeUndefined()
     expect(await v.find({ key: 'toggle-mods' }), 'the switchboard skips itself').toBeUndefined()
 
+    expect(await v.find({ key: 'toggle-cache-clock' }), 'a retired name gets no row').toBeUndefined()
+
     // Known ones keep their rows, names and extras.
-    expect(await v.find({ text: 'Helper Desk' }), 'helper-desk keeps its known name').toBeDefined()
+    expect(await v.find({ text: 'HQ' }), 'hq keeps its known name').toBeDefined()
     expect(await v.find({ text: 'long text' }), 'and its known description').toBeUndefined()
-    expect(await v.find({ key: 'open-helper-desk' }), 'and its Open button').toBeDefined()
-    expect(await v.find({ key: 'show-cache-clock' }), 'Cache Clock keeps Shown/Hidden').toBeDefined()
+    expect(await v.find({ key: 'open-hq' }), 'and its Open button').toBeDefined()
+    expect(await v.find({ key: 'show-cache-manager' }), 'Cache Manager keeps Shown/Hidden').toBeDefined()
     expect(await v.find({ key: 'toggle-brain-dump' }), 'Brain-Dump keeps On/Off').toBeDefined()
     expect(await v.find({ key: 'show-zeta-notes' }), 'a new mod has no Shown/Hidden').toBeUndefined()
 
     // Order: the old table, then new ones A to Z, then this chat's own.
     const order = (await v.findAll({ type: 'Box' })).map(b => b.key ?? '').filter(k => k.startsWith('row-')).map(k => k.slice(4))
-    expect(order.slice(0, 7), 'old table first').toEqual(['cache-clock', 'handoff', 'screen-share', 'brain-dump', 'reflect', 'helper-desk', 'chat-inventory'])
+    expect(order.slice(0, 7), 'old table first').toEqual(['cache-manager', 'handoff', 'screen-share', 'brain-dump', 'reflect', 'hq', 'chat-inventory'])
     expect(order.slice(7), 'then A to Z, then this chat only').toEqual(['alpha-env', 'plain-tool', 'replay-theater', 'zeta-notes', 'brand-new'])
 
     // A found mod switches like a known one.
@@ -316,12 +322,12 @@ for (const s of setups) {
     await $.command.run({ command: 'mods', args: '' } as never)
     await clock.settle()
     const v = await $.ui.mount({ plugin: 'mods', surface: 'terminal', component: 'Pane', requestId: 'mods', props })
-    await v.press({ key: 'toggle-cache-clock' })
+    await v.press({ key: 'toggle-cache-manager' })
     // The test host is a Mac, where a D:/ path is read against the plugin folder; on Windows it is the D: drive.
     // On a Windows test host a rooted path such as /home/tom comes through with a drive letter in front.
     const at = Object.keys(files).find(k => k === s.want || k.replace(/^[A-Z]:(?=\/)/, '') === s.want || k.endsWith(`/${s.want}`)) ?? ''
-    expect(JSON.parse(files[at] ?? '{}'), `switches.json at ${s.want}; written: ${Object.keys(files).join(', ')}`).toEqual({ 'cache-clock': false })
-    expect(await v.find({ text: 'Cache Clock is off in every chat.' }), 'no error note').toBeDefined()
+    expect(JSON.parse(files[at] ?? '{}'), `switches.json at ${s.want}; written: ${Object.keys(files).join(', ')}`).toEqual({ 'cache-manager': false })
+    expect(await v.find({ text: 'Cache Manager is off in every chat.' }), 'no error note').toBeDefined()
     if ('OS' in s.env) expect(ran.some(a => a[0] === 'mkdir'), 'no mkdir on Windows').toBe(false)
   })
 }

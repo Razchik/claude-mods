@@ -18,8 +18,8 @@ const FILE_STEP = 5
 const SECTIONS = ['todo', 'connectors', 'files', 'skills'] as const
 const OFF_LINE = 'Turned off. Open /mods to turn it on.'
 const NO_PLAN = 'No to-do list yet. Claude makes one for jobs with 3 or more steps.'
-// The plan tool helper-desk registers, and Claude's built-in list tools, all feed the To-do section.
-const PLAN_TOOL = 'mcp__helper-desk__plan'
+// The plan tool hq registers, and Claude's built-in list tools, all feed the To-do section.
+const PLAN_TOOL = 'mcp__hq__plan'
 const PLAN_TOOLS = new Set([PLAN_TOOL, 'TodoWrite', 'TaskCreate', 'TaskUpdate'])
 
 const ACCENT = '#d97757'
@@ -298,7 +298,7 @@ function planAfter(cur: Plan, tool: string, input: Record<string, unknown>, resu
   return null
 }
 
-/** Watches a plan tool call in the main chat, so the list works with helper-desk off. */
+/** Watches a plan tool call in the main chat, so the list works with hq off. */
 async function watchPlan($: EngineInterface, call: Record<string, unknown> & { tool: string }, result: unknown, time: number) {
   if (!PLAN_TOOLS.has(call.tool) || call.agentId) return false
   let changed = false

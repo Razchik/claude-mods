@@ -1,7 +1,7 @@
 // The pane's mascot: a pixel Claude dispatcher in a blue cap. It holds up a green signal
 // paddle and stands next to three doors, one per model (Haiku, Sonnet, Opus).
 // While Haiku judges a task the paddle waves and the doors light up one by one.
-// Helper Desk draws a crab; this silhouette is tall, with a paddle and doors.
+// HQ draws a crab; this silhouette is tall, with a paddle and doors.
 
 type Px = [x: number, y: number]
 type Layer = { cls?: string; color: string; px: Px[]; outline?: boolean }

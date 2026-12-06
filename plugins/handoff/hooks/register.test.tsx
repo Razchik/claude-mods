@@ -126,8 +126,8 @@ for (const surface of ['desktop', 'terminal'] as const) {
 }
 
 for (const surface of ['desktop', 'terminal'] as const) {
-  test(`Cache Clock request runs it; a failed model step keeps the draft and logs (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
-    // Cache Clock left a request file for this chat.
+  test(`Cache Manager request runs it; a failed model step keeps the draft and logs (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    // Cache Manager left a request file for this chat.
     let requested = true
     const files: Record<string, string> = {}
     on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
@@ -167,7 +167,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const props = { isWorking: false, hasSurvey: false } as never
     const v = await $.ui.mount({ plugin: 'handoff', surface, component: 'AbovePrompt', props })
     const log = Object.entries(files).find(([k]) => k.endsWith('/handoff.log'))?.[1] ?? ''
-    expect(log, 'the request is logged').toContain('asked by Cache Clock')
+    expect(log, 'the request is logged').toContain('asked by Cache Manager')
     expect(log, 'the failure is logged').toContain('failed at step 4')
     expect(requested, 'the request file is removed').toBe(false)
     expect(await v.find({ key: 'retry' }), 'failed: try again').toBeDefined()

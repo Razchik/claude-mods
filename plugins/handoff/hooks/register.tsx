@@ -506,11 +506,11 @@ async function startNew($: EngineInterface) {
 
 async function checkOffer($: EngineInterface) {
   if (busy || off) return
-  // Cache Clock (another mod) asks for a handoff by leaving this file.
+  // Cache Manager (another mod) asks for a handoff by leaving this file.
   const request = `${claudeDirOf($)}/handoffs/.request-${sid}`
   if (sid && (await $.fs.exists(request).catch(() => false))) {
     await removeFile($, request)
-    await log($, 'asked by Cache Clock')
+    await log($, 'asked by Cache Manager')
     void run($).catch(() => undefined)
     return
   }

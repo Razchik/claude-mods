@@ -13,7 +13,9 @@ param(
 $ErrorActionPreference = 'Continue'
 $Marketplace = 'my-mods'
 # In the marketplace, but not installed unless -All is given.
-$Optional = @('input-router', 'model-router')
+$Optional = @('input-router', 'model-router', 'research-router', 'replay-theater')
+# Renamed mods, old name = new name. The old copy goes first, so no mod runs twice.
+$Renamed = @{ 'helper-desk' = 'hq'; 'cache-clock' = 'cache-manager' }
 
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     Write-Host "Claude Code's 'claude' command was not found. Install Claude Code first." -ForegroundColor Red
@@ -42,9 +44,25 @@ if (-not (Test-Path $manifest)) {
 
 $names = (Get-Content $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).plugins | ForEach-Object { $_.name }
 $failed = @()
+
+# New names whose old copy could not be removed.
+$blocked = @()
+foreach ($old in $Renamed.Keys) {
+    # Says "not installed" on a machine that never had it, so the output is dropped and the list is checked instead.
+    claude plugin uninstall "$old@$Marketplace" --scope user --keep-data *> $null
+    if (((claude plugin list --json) -join "`n").Contains("`"$old@$Marketplace`"")) {
+        Write-Host "The old mod $old is still installed, so $($Renamed[$old]) is skipped. Run: claude plugin uninstall $old@$Marketplace" -ForegroundColor Yellow
+        $blocked += $Renamed[$old]
+    }
+}
+
 foreach ($name in $names) {
     if (-not $All -and $Optional -contains $name) {
         Write-Host "Skipping optional mod $name (use -All to include it)"
+        continue
+    }
+    if ($blocked -contains $name) {
+        $failed += $name
         continue
     }
     claude plugin install "$name@$Marketplace" --scope user

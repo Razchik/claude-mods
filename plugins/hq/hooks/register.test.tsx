@@ -31,7 +31,7 @@ function rig(on: On, files: Record<string, string>) {
   on('command.register', async () => ({ value: undefined }) as never)
   on('tool.register', async ($, e) => {
     specs.push(e as { isDeferred?: boolean })
-    return { value: { tool: 'mcp__helper-desk__plan' } } as never
+    return { value: { tool: 'mcp__hq__plan' } } as never
   })
   const clock = mock.clock(on, { now: 1_000_000 })
   on('agent.spawn', async ($, e) => {
@@ -123,7 +123,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await callTool({ tool: 'mcp__00000000-0000-0000-0000-00000000000a__search_threads', tool_use_id: 'c2', query: 'invoice', agentId: 'agent-a2' } as never)
     await clock.advance(5_000)
 
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props() })
     expect(await v.find({ text: /Read the research notes/ }), 'first description').toBeDefined()
     expect(await v.find({ text: /Find invoice threads/ }), 'second description').toBeDefined()
     expect(await v.find({ text: /Step 1 · Reading research\.md/ }), 'Read in words').toBeDefined()
@@ -161,7 +161,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.agent.spawn({ tool_use_id: 's1', prompt: 'x', description: 'Build the landing page', subagentType: 'general-purpose' } as never)
     await $.agent.spawn({ tool_use_id: 's2', prompt: 'x', description: 'Design the graphics', subagentType: 'general-purpose' } as never)
     await clock.settle()
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props() })
     if (surface === 'terminal') {
       const tops = await v.findAll({ type: 'Text', text: /^ (▟█▙|▜█▛)$/ })
       expect(tops, 'two glyph pets').toHaveLength(2)
@@ -211,7 +211,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.agent.spawn({ tool_use_id: 's2', prompt: 'x', description: 'Two', subagentType: 'general-purpose' } as never)
     await clock.settle()
     expect(agents, 'two spawned').toHaveLength(2)
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props() })
     const colours = async () =>
       surface === 'terminal'
         ? (await v.findAll({ type: 'Text', text: /^ (▟█▙|▜█▛)$/ })).map(t => String(t.props.color))
@@ -251,7 +251,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     for (const c of calls) await callTool({ ...c, tool_use_id: `c${(n += 1)}`, agentId: 'agent-a1' } as never)
     await clock.advance(1_000)
 
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props(70) })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props(70) })
     await v.press({ key: 'steps-agent-a1' })
     for (const label of [
       /^Kit · list landing pages/,
@@ -285,7 +285,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     for (const c of calls) await callTool({ ...c, tool_use_id: `c${(n += 1)}`, agentId: 'agent-a1' } as never)
     await clock.advance(1_000)
 
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props(70) })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props(70) })
     expect(await v.find({ text: /Step 6 · Writing research\.md/ }), 'live line').toBeDefined()
     expect(await v.find({ text: /Opening docs\.example\.com/ }), 'last steps under the live line').toBeDefined()
     expect(await v.find({ text: /pre-outline\.md/ }), 'collapsed hides older steps').toBeUndefined()
@@ -312,29 +312,29 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     await $.agent.spawn({ tool_use_id: 's1', prompt: 'x', description: 'Build the landing page', subagentType: 'general-purpose' } as never)
     await clock.settle()
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props() })
     expect(await v.find({ text: /Build the landing page/ }), 'drawn while on').toBeDefined()
 
     // The switchboard writes the file; the 3 s poll reads it.
-    files['*/.claude/mods/switches.json'] = JSON.stringify({ 'helper-desk': false })
+    files['*/.claude/mods/switches.json'] = JSON.stringify({ 'hq': false })
     await clock.advance(3_100)
     expect(closed, 'pane closed').toContain('helpers')
     expect(await v.find({ text: /Build the landing page/ }), 'no card').toBeUndefined()
     expect(await v.find({ text: /helper/i }), 'nothing of its own').toBeUndefined()
-    const r = await $.command.run({ command: 'helpers', args: '' } as never)
-    expect(String((r as { text?: string }).text), 'command says off').toContain('Helper Desk is off')
+    const r = await $.command.run({ command: 'hq', args: '' } as never)
+    expect(String((r as { text?: string }).text), 'command says off').toContain('HQ is off')
 
     // An open request is used up but opens nothing while off; on again, it opens.
     const before = opened.length
-    files['*/.claude/mods/.open-helper-desk-sess1'] = ''
+    files['*/.claude/mods/.open-hq-sess1'] = ''
     await clock.advance(3_100)
     expect(opened.length, 'no open while off').toBe(before)
-    expect('*/.claude/mods/.open-helper-desk-sess1' in files, 'request used up while off').toBe(false)
+    expect('*/.claude/mods/.open-hq-sess1' in files, 'request used up while off').toBe(false)
     files['*/.claude/mods/switches.json'] = '{}'
-    files['*/.claude/mods/.open-helper-desk-sess1'] = ''
+    files['*/.claude/mods/.open-hq-sess1'] = ''
     await clock.advance(3_100)
     expect(opened.length, 'open request answered').toBe(before + 1)
-    expect('*/.claude/mods/.open-helper-desk-sess1' in files, 'request file removed').toBe(false)
+    expect('*/.claude/mods/.open-hq-sess1' in files, 'request file removed').toBe(false)
   })
 
   test(`each card has one thick sparkle bar (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
@@ -342,7 +342,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     await $.agent.spawn({ tool_use_id: 's1', prompt: 'x', description: 'Build the landing page', subagentType: 'general-purpose' } as never)
     await clock.settle()
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props() })
     expect(await v.find({ text: /[─━]/ }), 'no thin two-line bar').toBeUndefined()
     if (surface === 'desktop') {
       const bars = (await v.findAll({ type: 'Svg' })).filter(b => b.props.alt === 'Working')
@@ -361,15 +361,15 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.agent.spawn({ tool_use_id: 's1', prompt: 'x', description: 'Build the landing page', subagentType: 'general-purpose' } as never)
     await clock.settle()
     expect(opened, 'opened by itself').toContain('helpers')
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props() })
     await v.press({ key: 'hide' })
     const sw = Object.keys(files).find(k => k.endsWith('/.claude/mods/switches.json')) ?? ''
-    expect(JSON.parse(files[sw] ?? '{}'), 'Hide writes the shared flag').toEqual({ 'helper-desk:hidden': true })
+    expect(JSON.parse(files[sw] ?? '{}'), 'Hide writes the shared flag').toEqual({ 'hq:hidden': true })
     expect(closed, 'the pane closes').toContain('helpers')
   })
 
   test(`hidden, it does not open by itself; cleared, Show opens it (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
-    const files: Record<string, string> = { '*/.claude/mods/switches.json': JSON.stringify({ 'helper-desk:hidden': true }) }
+    const files: Record<string, string> = { '*/.claude/mods/switches.json': JSON.stringify({ 'hq:hidden': true }) }
     const { opened, clock } = rig(on, files)
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     await $.agent.spawn({ tool_use_id: 's1', prompt: 'x', description: 'Build the landing page', subagentType: 'general-purpose' } as never)
@@ -377,10 +377,10 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(opened, 'no auto open while hidden').not.toContain('helpers')
 
     files['*/.claude/mods/switches.json'] = '{}'
-    files['*/.claude/mods/.open-helper-desk-sess1'] = ''
+    files['*/.claude/mods/.open-hq-sess1'] = ''
     await clock.advance(3_100)
     expect(opened, 'Show opens the pane').toContain('helpers')
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'Pane', requestId: 'helpers', props: props() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props() })
     expect(await v.find({ text: /Build the landing page/ }), 'the card draws').toBeDefined()
   })
 
@@ -389,7 +389,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const { clock, ran } = rig(on, files)
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     const callTool = $.tool.call as unknown as (input: unknown) => Promise<{ result?: unknown }>
-    const said = await callTool({ tool: 'mcp__helper-desk__plan', tool_use_id: 'p1', title: 'Make the deck', steps: steps4(2, true) })
+    const said = await callTool({ tool: 'mcp__hq__plan', tool_use_id: 'p1', title: 'Make the deck', steps: steps4(2, true) })
     await clock.settle()
     expect(String(said.result), 'tool answer').toBe('Plan saved: 2 of 4 steps done.')
     const path = planFile(files)
@@ -401,7 +401,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(typeof saved.steps[0]!.doneAt, 'done steps carry a time').toBe('string')
     expect(typeof saved.updatedAt, 'updatedAt').toBe('string')
 
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'AbovePrompt', props: bandProps(80) })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'AbovePrompt', props: bandProps(80) })
     const says = await bandSays(v, surface)
     expect(says, 'plan title').toContain('Make the deck')
     expect(says, 'count').toContain('Tasks 2/4')
@@ -431,7 +431,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     // The ✕ hides the bar; the next plan update brings it back.
     await v.press({ key: 'plan-dismiss' })
     expect(await v.find({ key: 'plan-band' }), 'dismissed').toBeUndefined()
-    await callTool({ tool: 'mcp__helper-desk__plan', tool_use_id: 'p2', title: 'Make the deck', steps: steps4(3, true) })
+    await callTool({ tool: 'mcp__hq__plan', tool_use_id: 'p2', title: 'Make the deck', steps: steps4(3, true) })
     await clock.settle()
     expect(await bandSays(v, surface), 'back on the next update').toContain('Tasks 3/4')
   })
@@ -455,7 +455,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await clock.settle()
     const saved = JSON.parse(files[planFile(files)!]!) as { steps: { text: string; status: string }[] }
     expect(saved.steps.map(st => st.text), 'todos mirrored').toEqual(['Pull the numbers', 'Write the summary', 'Send the link'])
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'AbovePrompt', props: bandProps() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'AbovePrompt', props: bandProps() })
     expect(await bandSays(v, surface), 'band from TodoWrite').toContain('Tasks 1/3')
     expect(await v.find({ type: 'Text', text: /^Now: Write the summary$/ }), 'current todo').toBeDefined()
   })
@@ -464,7 +464,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const { clock, toasts } = rig(on, {})
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     const callTool = $.tool.call as unknown as (input: unknown) => Promise<unknown>
-    const plan = (steps: unknown, n: number) => callTool({ tool: 'mcp__helper-desk__plan', tool_use_id: `p${n}`, title: 'Make the deck', steps })
+    const plan = (steps: unknown, n: number) => callTool({ tool: 'mcp__hq__plan', tool_use_id: `p${n}`, title: 'Make the deck', steps })
     await plan(steps4(1, true), 1)
     await clock.settle()
     expect(toasts, 'no toast for steps already done in a new plan').toHaveLength(0)
@@ -475,7 +475,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await plan(steps4(4, false), 3)
     await clock.settle()
     expect(toasts[toasts.length - 1], 'whole plan done').toBe('All 4 steps done.')
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'AbovePrompt', props: bandProps() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'AbovePrompt', props: bandProps() })
     expect(await bandSays(v, surface), 'held at 100%').toContain('100%')
     await clock.advance(19_000)
     expect(await v.find({ key: 'plan-band' }), 'still there before 20 s').toBeDefined()
@@ -493,20 +493,20 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const { clock } = rig(on, files)
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     const callTool = $.tool.call as unknown as (input: unknown) => Promise<{ result?: unknown }>
-    await callTool({ tool: 'mcp__helper-desk__plan', tool_use_id: 'p1', steps: steps4(1, true) })
+    await callTool({ tool: 'mcp__hq__plan', tool_use_id: 'p1', steps: steps4(1, true) })
     await clock.settle()
-    const v = await $.ui.mount({ plugin: 'helper-desk', surface, component: 'AbovePrompt', props: bandProps() })
+    const v = await $.ui.mount({ plugin: 'hq', surface, component: 'AbovePrompt', props: bandProps() })
     expect(await v.find({ key: 'plan-band' }), 'drawn while on').toBeDefined()
 
-    files['*/.claude/mods/switches.json'] = JSON.stringify({ 'helper-desk:hidden': true })
+    files['*/.claude/mods/switches.json'] = JSON.stringify({ 'hq:hidden': true })
     await clock.advance(3_100)
     expect(await v.find({ key: 'plan-band' }), 'hidden: no band').toBeUndefined()
 
-    files['*/.claude/mods/switches.json'] = JSON.stringify({ 'helper-desk': false })
+    files['*/.claude/mods/switches.json'] = JSON.stringify({ 'hq': false })
     await clock.advance(3_100)
     expect(await v.find({ key: 'plan-band' }), 'off: no band').toBeUndefined()
     expect(await v.find({ text: /Tasks|steps/ }), 'off: nothing of its own').toBeUndefined()
-    const said = await callTool({ tool: 'mcp__helper-desk__plan', tool_use_id: 'p2', steps: steps4(2, true) })
+    const said = await callTool({ tool: 'mcp__hq__plan', tool_use_id: 'p2', steps: steps4(2, true) })
     expect(String(said.result), 'the tool says it is off').toContain('off')
   })
 }
@@ -521,12 +521,49 @@ test('the plan tool sits in front, and work without a plan gets one nudge', { ti
 
   const callTool = $.tool.call as unknown as (input: unknown) => Promise<{ result?: unknown; context?: string[] }>
   const first = await callTool({ tool: 'Bash', tool_use_id: 'b1', command: 'ls' })
-  expect((first.context ?? []).join(' '), 'no plan yet: nudge').toContain('mcp__helper-desk__plan')
+  expect((first.context ?? []).join(' '), 'no plan yet: nudge').toContain('mcp__hq__plan')
   const second = await callTool({ tool: 'Bash', tool_use_id: 'b2', command: 'ls' })
   expect(second.context ?? [], 'only once a turn').toHaveLength(0)
 
-  await callTool({ tool: 'mcp__helper-desk__plan', tool_use_id: 'p1', steps: steps4(0, true) })
+  await callTool({ tool: 'mcp__hq__plan', tool_use_id: 'p1', steps: steps4(0, true) })
   const after = await callTool({ tool: 'Read', tool_use_id: 'r1', file_path: '/x' })
   expect(after.context ?? [], 'plan made: quiet').toHaveLength(0)
   expect(planFile(files), 'plan file written for Chat Inventory').toBeDefined()
+})
+
+// ---- Values saved under the old name, helper-desk ----
+const SWITCHES = '*/.claude/mods/switches.json'
+/** The switch file as last written: a write lands under its full path, not the star key. */
+const saved = (files: Record<string, string>) =>
+  JSON.parse(files[Object.keys(files).find(k => k !== SWITCHES && k.endsWith('/mods/switches.json')) ?? SWITCHES]!) as unknown
+const start = { source: 'startup', cwd: '/Users/test/vault', surface: 'terminal', isInteractive: true } as never
+
+test('a switch set to off under the old name is still off, and moves to the new name', { timeoutMs: 20000 }, async ($, on) => {
+  const files: Record<string, string> = { [SWITCHES]: JSON.stringify({ 'helper-desk': false, handoff: false }) }
+  const { clock } = rig(on, files)
+  await $.session.start(start)
+  await clock.settle()
+  const r = await $.command.run({ command: 'hq', args: '' } as never)
+  expect(String((r as { text?: string }).text), 'still off').toContain('HQ is off')
+  expect(saved(files), 'key renamed, others kept').toEqual({ handoff: false, hq: false })
+})
+
+test('hidden under the old name is still hidden under the new one', { timeoutMs: 20000 }, async ($, on) => {
+  const files: Record<string, string> = { [SWITCHES]: JSON.stringify({ 'helper-desk:hidden': true }) }
+  const { opened, clock } = rig(on, files)
+  await $.session.start(start)
+  await $.agent.spawn({ tool_use_id: 's1', prompt: 'x', description: 'Build the landing page', subagentType: 'general-purpose' } as never)
+  await clock.settle()
+  expect(opened, 'does not open by itself').not.toContain('helpers')
+  expect(saved(files)).toEqual({ 'hq:hidden': true })
+})
+
+test('a value already saved under the new name wins over the old one', { timeoutMs: 20000 }, async ($, on) => {
+  const files: Record<string, string> = { [SWITCHES]: JSON.stringify({ 'helper-desk': false, hq: true }) }
+  const { clock } = rig(on, files)
+  await $.session.start(start)
+  await clock.settle()
+  const r = await $.command.run({ command: 'hq', args: '' } as never)
+  expect(String((r as { text?: string }).text), 'on').toContain('HQ opened')
+  expect(saved(files)).toEqual({ hq: true })
 })

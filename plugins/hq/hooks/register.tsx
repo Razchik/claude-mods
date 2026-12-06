@@ -4,18 +4,18 @@ import { claudeDirOf, findPaths, mkdirs, removeFile } from './platform'
 import type { BandPlan, Helper, HelperPhase, PlanStatus, Step, StepKind } from '../types'
 import { connectorName, splitTool } from './connectors'
 
-const NAME = 'helper-desk'
+const NAME = 'hq'
 const PANE = 'helpers'
-// The name a person reads; the plugin and its /helpers command keep their old names.
-const TITLE = 'Helper Desk'
-const HELPERS = { plugin: 'helper-desk', key: 'helpers' } as const
-const CLOCK = { plugin: 'helper-desk', key: 'clock' } as const
-const VIEW = { plugin: 'helper-desk', key: 'view' } as const
-const COST = { plugin: 'helper-desk', key: 'cost' } as const
-const OFF = { plugin: 'helper-desk', key: 'off' } as const
-const HIDDEN = { plugin: 'helper-desk', key: 'hidden' } as const
-const PLAN = { plugin: 'helper-desk', key: 'plan' } as const
-const SHIM = { plugin: 'helper-desk', key: 'shimmer' } as const
+// The name a person reads.
+const TITLE = 'HQ'
+const HELPERS = { plugin: 'hq', key: 'helpers' } as const
+const CLOCK = { plugin: 'hq', key: 'clock' } as const
+const VIEW = { plugin: 'hq', key: 'view' } as const
+const COST = { plugin: 'hq', key: 'cost' } as const
+const OFF = { plugin: 'hq', key: 'off' } as const
+const HIDDEN = { plugin: 'hq', key: 'hidden' } as const
+const PLAN = { plugin: 'hq', key: 'plan' } as const
+const SHIM = { plugin: 'hq', key: 'shimmer' } as const
 
 const TICK_MS = 300
 const POLL_MS = 2000
@@ -144,7 +144,7 @@ let home = ''
 let claudeDir = ''
 let sessionId = ''
 let off = false
-// "helper-desk:hidden": true in switches.json closes the pane and stops it opening by itself.
+// "hq:hidden": true in switches.json closes the pane and stops it opening by itself.
 let hidden = false
 let ticker: { cancel: () => void } | null = null
 let poller: { cancel: () => void } | null = null
@@ -465,10 +465,25 @@ async function setOff($: EngineInterface, value: boolean) {
 const HIDE_KEY = `${NAME}:hidden`
 const switchesPath = () => `${claudeDir}/mods/switches.json`
 
+// Choices saved under the old name, helper-desk, move to the new keys. A value already
+// saved under a new key wins. If the file cannot be written, the moved copy still counts.
+async function carryOver($: EngineInterface, json: Record<string, unknown>) {
+  let moved = false
+  for (const [was, now] of [['helper-desk', NAME], ['helper-desk:hidden', HIDE_KEY]] as const) {
+    if (!(was in json)) continue
+    if (!(now in json)) json[now] = json[was]
+    delete json[was]
+    moved = true
+  }
+  if (moved) await $.fs.write(switchesPath(), `${JSON.stringify(json, null, 2)}
+`).catch(() => undefined)
+  return json
+}
+
 async function readSwitches($: EngineInterface): Promise<Record<string, unknown>> {
   if (!(await $.fs.exists(switchesPath()))) return {}
   const json = JSON.parse(String(await $.fs.read(switchesPath()))) as unknown
-  return json && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : {}
+  return json && typeof json === 'object' && !Array.isArray(json) ? carryOver($, json as Record<string, unknown>) : {}
 }
 
 async function readSwitch($: EngineInterface) {
@@ -524,10 +539,10 @@ async function switchPoll($: EngineInterface) {
 
 // ---------- The plan: one list per chat, shared with chat-inventory through a file ----------
 
-const PLAN_TOOL = 'mcp__helper-desk__plan'
+const PLAN_TOOL = 'mcp__hq__plan'
 const MIRRORED = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate'])
 const PLAN_PROMPT =
-  'Your to-do list is the mcp__helper-desk__plan tool (this app has no TodoWrite). The user watches it as a progress bar. ' +
+  'Your to-do list is the mcp__hq__plan tool (this app has no TodoWrite). The user watches it as a progress bar. ' +
   'For any task that needs 2 or more steps or tool calls, call it first, before other tools, with every step in order and the first one in_progress. ' +
   'Call it again with the full list each time a step finishes or a new one starts. Mark the last step completed before your final answer. ' +
   'When you write a plan for the user to approve, save its steps with the tool too, all pending, so the plan shows in the bar and the Chat Inventory to-do list. ' +
@@ -537,11 +552,11 @@ const NUDGE_AFTER = 1
 // Tool calls since the last plan update before the nudge to tick it.
 const STALE_AFTER = 8
 const NUDGE_NEW =
-  'Helper Desk: you have no plan for this task yet. Call mcp__helper-desk__plan now with every step in order, so the user sees your progress.'
+  'HQ: you have no plan for this task yet. Call mcp__hq__plan now with every step in order, so the user sees your progress.'
 const NUDGE_CONT =
-  'Helper Desk: the plan has not changed this turn. If this is a new task, call mcp__helper-desk__plan with its steps. If it carries on the last one, send the updated list.'
+  'HQ: the plan has not changed this turn. If this is a new task, call mcp__hq__plan with its steps. If it carries on the last one, send the updated list.'
 const NUDGE_STALE =
-  'Helper Desk: the plan has not changed in a while. If a step finished, call mcp__helper-desk__plan with the full list now.'
+  'HQ: the plan has not changed in a while. If a step finished, call mcp__hq__plan with the full list now.'
 const STATUSES: readonly PlanStatus[] = ['pending', 'in_progress', 'completed']
 const SHIMMER_MS = 350
 // How long a finished plan stays at 100% before the band goes away.
@@ -942,7 +957,7 @@ export const register: Register = on => {
     home = (await findPaths($)).home
     claudeDir = claudeDirOf($)
     sessionId = await $.session.id().catch(() => '')
-    await $.command.register({ name: 'helpers', description: 'Show the Helper Desk: the task progress bar and one live card per subagent', immediate: true })
+    await $.command.register({ name: 'hq', description: 'Open HQ: the task progress bar and one live card per subagent', immediate: true })
     await $.tool.register({
       name: 'plan',
       description:
@@ -989,7 +1004,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'helpers' }, async $ => {
+  on('command.run', { command: 'hq' }, async $ => {
     if (off) return { text: `${TITLE} is off. Turn it on with /mods.` }
     if (hidden) await setHidden($, false)
     await openPane($)
@@ -999,7 +1014,7 @@ export const register: Register = on => {
   on('ui.press', { plugin: NAME, element: 'hide' }, async ($, e) => {
     await setHidden($, true)
     try {
-      $.ui.toast(`${TITLE} hidden. Type /helpers or open /mods to show it.`)
+      $.ui.toast(`${TITLE} hidden. Type /hq or open /mods to show it.`)
     } catch {
       // The toast is only a hint.
     }
@@ -1089,7 +1104,7 @@ export const register: Register = on => {
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
     if (off || e.traits.includes('teammate') || e.traits.includes('bare')) return r
-    return { sections: [...r.sections, { id: 'helper-desk:plan', text: PLAN_PROMPT, scope: 'session' as const }] }
+    return { sections: [...r.sections, { id: 'hq:plan', text: PLAN_PROMPT, scope: 'session' as const }] }
   })
 
   // Each model request of a helper: its model, effort and token counts.

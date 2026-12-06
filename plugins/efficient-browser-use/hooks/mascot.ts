@@ -1,6 +1,6 @@
 // The pane's mascot: a small pixel Claude camera on two feet. A photo sits beside its lens.
 // While a picture is being shrunk the flash blinks and the photo squeezes to half its size.
-// Helper Desk draws a crab; this silhouette is a box with a flash, a lens and a photo.
+// HQ draws a crab; this silhouette is a box with a flash, a lens and a photo.
 
 type Px = [x: number, y: number]
 type Layer = { color: string; px: Px[]; outline?: boolean }

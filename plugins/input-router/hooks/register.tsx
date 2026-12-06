@@ -79,7 +79,7 @@ const FILE_READ_MAX = 4_000_000
 
 // Tools whose exact output the next step depends on (page refs, the app's own tools, other mods' tools).
 const SKIP_SERVER =
-  /^mcp__(ccd_[a-z_]+|helper-desk|chat-relay|handoff|plugin-authoring|mods|Claude_Browser|claude-in-chrome|Control_Chrome|computer-use|playwright|Claude_Code_iOS_Simulator|terminal|visualize|scheduled-tasks|mcp-registry)__/
+  /^mcp__(ccd_[a-z_]+|hq|chat-relay|handoff|plugin-authoring|mods|Claude_Browser|claude-in-chrome|Control_Chrome|computer-use|playwright|Claude_Code_iOS_Simulator|terminal|visualize|scheduled-tasks|mcp-registry)__/
 const SKIP_TOOL = /__(read_page|find|screenshot|show_widget|read_widget_context|render-ui|read_me|create_view|guide)$/i
 
 // Fields almost no task reads: pictures, styling, and html or rich-text copies of a plain field.
@@ -169,7 +169,7 @@ const claudeDirOf = ($: EngineInterface) => claudeDir || `${fromRoot($)}/.claude
 let off = false
 let polling = false
 // The chat id of the newest session.start: the 3-second poll checks that chat's /mods Open file, so after
-// /clear or a resume it looks for the new chat's file, as Helper Desk does.
+// /clear or a resume it looks for the new chat's file, as HQ does.
 let currentSid = ''
 // The chat's folder, for paths a shell command names from it.
 let cwd = ''
@@ -2178,7 +2178,7 @@ async function bashPart(
 const MASCOT_PX = 56
 
 // The Haiku reader: a round teal reader with glasses and a sprout, holding a page. Smooth shapes, not pixel
-// rects, so it never reads as Helper Desk's crab. It moves (eyes scan, page bobs, sprout sways) only while
+// rects, so it never reads as HQ's crab. It moves (eyes scan, page bobs, sprout sways) only while
 // Haiku is working; at rest it stands still.
 function mascotSvg(working: boolean) {
   const motion = working

@@ -36,6 +36,6 @@ export type Warm = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'cache-clock': { clock: Clock | null; warm: Warm | null }
+    'cache-manager': { clock: Clock | null; warm: Warm | null }
   }
 }

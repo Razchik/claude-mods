@@ -3,8 +3,8 @@ import { claudeDirOf, findPaths, isWin, mkdirs, ps } from './platform'
 
 import type { Clock, Warm } from '../types'
 
-const CLOCK = { plugin: 'cache-clock', key: 'clock' } as const
-const WARM = { plugin: 'cache-clock', key: 'warm' } as const
+const CLOCK = { plugin: 'cache-manager', key: 'clock' } as const
+const WARM = { plugin: 'cache-manager', key: 'warm' } as const
 
 const FIVE_MIN = 5 * 60_000
 const ONE_HOUR = 60 * 60_000
@@ -42,19 +42,34 @@ let working = false
 let pinging = false
 
 // The /mods switchboard turns this mod off in every chat with switches.json.
-// "cache-clock:hidden": true in the same file hides the clock in every chat.
-const NAME = 'cache-clock'
+// "cache-manager:hidden": true in the same file hides the clock in every chat.
+const NAME = 'cache-manager'
 const HIDE_KEY = `${NAME}:hidden`
 let off = false
 let hidden = false
 
 const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
 
+// Choices saved under the old name, cache-clock, move to the new keys. A value already
+// saved under a new key wins. If the file cannot be written, the moved copy still counts.
+async function carryOver($: EngineInterface, json: Record<string, unknown>) {
+  let moved = false
+  for (const [was, now] of [['cache-clock', NAME], ['cache-clock:hidden', HIDE_KEY]] as const) {
+    if (!(was in json)) continue
+    if (!(now in json)) json[now] = json[was]
+    delete json[was]
+    moved = true
+  }
+  if (moved) await $.fs.write(switchesPath($), `${JSON.stringify(json, null, 2)}
+`).catch(() => undefined)
+  return json
+}
+
 async function readSwitches($: EngineInterface): Promise<Record<string, unknown>> {
   const path = switchesPath($)
   if (!(await $.fs.exists(path))) return {}
   const json = JSON.parse(String(await $.fs.read(path))) as unknown
-  return json && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : {}
+  return json && typeof json === 'object' && !Array.isArray(json) ? carryOver($, json as Record<string, unknown>) : {}
 }
 
 async function readSwitch($: EngineInterface) {
@@ -70,8 +85,8 @@ async function readSwitch($: EngineInterface) {
   if (nowOff === off && nowHidden === hidden) return
   off = nowOff
   hidden = nowHidden
-  if (off) await stopWarm($, 'Keep warm stopped: Cache Clock was turned off in /mods.')
-  else if (hidden) await stopWarm($, 'Keep warm stopped: Cache Clock is hidden.')
+  if (off) await stopWarm($, 'Keep warm stopped: Cache Manager was turned off in /mods.')
+  else if (hidden) await stopWarm($, 'Keep warm stopped: Cache Manager is hidden.')
   await redraw($)
 }
 
@@ -97,7 +112,7 @@ async function setHidden($: EngineInterface, value: boolean) {
     await log($, `save hidden failed: ${String(err)}`)
   }
   hidden = value
-  if (value) await stopWarm($, 'Keep warm stopped: Cache Clock is hidden.')
+  if (value) await stopWarm($, 'Keep warm stopped: Cache Manager is hidden.')
   await redraw($)
 }
 
@@ -179,7 +194,7 @@ async function stopWarm($: EngineInterface, why: string, shout = true) {
 async function warmTick($: EngineInterface) {
   const w = await getWarm($)
   if (!w || pinging || working) return
-  if (off) return stopWarm($, 'Keep warm stopped: Cache Clock was turned off in /mods.')
+  if (off) return stopWarm($, 'Keep warm stopped: Cache Manager was turned off in /mods.')
   const now = await $.clock.now()
   if (now - w.startedAt >= MAX_MS) return stopWarm($, 'Keep warm stopped after 2 hours. Type /keepwarm to start it again.')
   if (w.pings >= MAX_PINGS) return stopWarm($, `Keep warm stopped after ${MAX_PINGS} pings. Type /keepwarm to start it again.`)
@@ -246,7 +261,7 @@ function warmLine(w: Warm, left: number): string {
 
 async function log($: EngineInterface, line: string) {
   try {
-    const path = `${claudeDirOf($)}/mods-logs/cache-clock.log`
+    const path = `${claudeDirOf($)}/mods-logs/cache-manager.log`
     const old = (await $.fs.exists(path)) ? String(await $.fs.read(path)) : ''
     const lines = old ? old.trimEnd().split('\n').slice(-200) : []
     lines.push(`${new Date(await $.clock.now()).toISOString()} ${sid.slice(0, 8)} ${line}`)
@@ -359,14 +374,14 @@ export const register: Register = on => {
       void readSwitch($).catch(() => undefined)
     })
     await $.command.register({
-      name: 'cacheclock',
-      description: 'Cache Clock: show or hide it. "/cacheclock hide" hides it, "/cacheclock demo" uses a 60 s cache for filming, "/cacheclock auto" goes back',
+      name: 'cache-manager',
+      description: 'Cache Manager: show or hide it. "/cache-manager hide" hides it, "/cache-manager demo" uses a 60 s cache for filming, "/cache-manager auto" goes back',
       argumentHint: '[hide|demo|auto]',
       immediate: true,
     })
     await $.command.register({
       name: 'keepwarm',
-      description: 'Cache Clock: keep the cache warm with a small background ping 45 s before it goes cold. "/keepwarm off" stops it',
+      description: 'Cache Manager: keep the cache warm with a small background ping 45 s before it goes cold. "/keepwarm off" stops it',
       argumentHint: '[off]',
       immediate: true,
     })
@@ -400,7 +415,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     if (off) return next(e)
     const text = e.text.trim().toLowerCase()
-    const own = text.startsWith('/keepwarm') || text.startsWith('/cacheclock') || text === PING_PROMPT.toLowerCase()
+    const own = text.startsWith('/keepwarm') || text.startsWith('/cache-manager') || text === PING_PROMPT.toLowerCase()
     if (!own && !BACKGROUND.has(e.origin?.kind ?? '')) {
       void stopWarm($, 'Keep warm stopped: you sent a message.').catch(() => undefined)
     }
@@ -408,7 +423,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'keepwarm' }, async ($, e) => {
-    if (off) return { text: 'Cache Clock is off. Turn it on with /mods.' }
+    if (off) return { text: 'Cache Manager is off. Turn it on with /mods.' }
     const arg = e.args.trim().toLowerCase()
     const w = await getWarm($)
     if (arg === 'off' || (arg !== 'on' && w)) {
@@ -420,15 +435,15 @@ export const register: Register = on => {
     return { text: 'Keep warm is on: one small background ping about 45 s before the cache goes cold. It stops after 2 hours, 30 pings, or when you send a message. Type /keepwarm off to stop it.' }
   })
 
-  on('ui.press', { plugin: 'cache-clock', element: 'keepwarm' }, async ($, e) => {
+  on('ui.press', { plugin: 'cache-manager', element: 'keepwarm' }, async ($, e) => {
     if (off) return { element: e.element }
     if (await getWarm($)) await stopWarm($, 'Keep warm is off.')
     else if ((await startWarm($)) === 'on') toast($, 'Keep warm is on. Type /keepwarm off to stop it.')
     return { element: e.element }
   })
 
-  on('command.run', { command: 'cacheclock' }, async ($, e) => {
-    if (off) return { text: 'Cache Clock is off. Turn it on with /mods.' }
+  on('command.run', { command: 'cache-manager' }, async ($, e) => {
+    if (off) return { text: 'Cache Manager is off. Turn it on with /mods.' }
     const arg = e.args.trim().toLowerCase()
     const hide = arg === 'hide' || (arg !== 'demo' && arg !== 'auto' && arg !== 'show' && !hidden)
     if (arg === 'demo' || arg === 'auto') {
@@ -438,22 +453,22 @@ export const register: Register = on => {
     await setHidden($, hide)
     const c = await getClock($)
     if (c) await setClock($, { ...c, ...ttl(), now: await $.clock.now() })
-    if (hide) return { text: 'Cache Clock hidden in every chat. Type /cacheclock or open /mods to show it.' }
+    if (hide) return { text: 'Cache Manager hidden in every chat. Type /cache-manager or open /mods to show it.' }
     const t = ttl()
     const how = lengthLabel({ ttlMs: t.ttlMs, ttlSource: t.ttlSource } as Clock)
-    return { text: `Cache Clock is on: ${how}. Type /cacheclock hide or open /mods to hide it.` }
+    return { text: `Cache Manager is on: ${how}. Type /cache-manager hide or open /mods to hide it.` }
   })
 
-  on('ui.press', { plugin: 'cache-clock', element: 'handoff' }, async ($, e) => {
+  on('ui.press', { plugin: 'cache-manager', element: 'handoff' }, async ($, e) => {
     if (off) return { element: e.element }
     await handoff($)
     return { element: e.element }
   })
-  on('ui.press', { plugin: 'cache-clock', element: 'hide' }, async ($, e) => {
+  on('ui.press', { plugin: 'cache-manager', element: 'hide' }, async ($, e) => {
     const wasWarm = (await getWarm($)) !== null
-    await stopWarm($, 'Keep warm stopped: Cache Clock is hidden.', false)
+    await stopWarm($, 'Keep warm stopped: Cache Manager is hidden.', false)
     await setHidden($, true)
-    toast($, `Cache Clock hidden${wasWarm ? ' and keep warm stopped' : ''}. Type /cacheclock or open /mods to show it.`)
+    toast($, `Cache Manager hidden${wasWarm ? ' and keep warm stopped' : ''}. Type /cache-manager or open /mods to show it.`)
     return { element: e.element }
   })
 

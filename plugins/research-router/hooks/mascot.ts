@@ -1,6 +1,6 @@
 // The pane's mascot: a pixel Claude explorer in a sun helmet, holding a big magnifying glass.
 // While a research run or an auto-mode search is working, the glass sweeps from side to side.
-// Helper Desk draws a crab; this silhouette is round, with a wide hat brim and a glass.
+// HQ draws a crab; this silhouette is round, with a wide hat brim and a glass.
 
 type Px = [x: number, y: number]
 type Layer = { color: string; px: Px[]; outline?: boolean }
