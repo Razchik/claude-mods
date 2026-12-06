@@ -3,6 +3,7 @@ import type { EngineInterface, Register, RenderChildren, RenderElement, SessionC
 
 import type { Category, Frame, Limit, Snapshot } from '../types'
 import { allocate, blend, compact, easeOut, fit, paint, percent, wrapRows } from './cells'
+import { barParts, barWidth, evenPace, markerCell } from './pace'
 import { claudeDirOf, findPaths } from './platform'
 import { publishStatus } from './status'
 
@@ -411,6 +412,8 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
         color: limitColor(row.percentUsed),
         filled: row.percentUsed > 0 ? Math.min(LIMIT_CELLS, Math.max(1, Math.round((row.percentUsed / 100) * LIMIT_CELLS))) : 0,
         reset: Number.isFinite(left) ? until(left) : '',
+        // Where the bar would stand if the window were spent evenly; null when the window's length or reset is unknown.
+        marker: markerCell(evenPace(kind, row.resetsAt, clock), LIMIT_CELLS),
       },
     ]
   })
@@ -419,7 +422,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
   }  ${percent(now.used, shot.max)} `
   const room = width - '◆ context'.length - rightText.length - (isTerminal ? 3 : 7)
   const widthOf = (w: (typeof windows)[number], form: 'bar' | 'text' | 'pct'): number =>
-    w.label.length + 1 + w.pct.length + (form === 'bar' ? LIMIT_CELLS + 1 : 0) + (form !== 'pct' && w.reset ? (isTerminal ? 3 : 2) + w.reset.length : 0)
+    w.label.length + 1 + w.pct.length + (form === 'bar' ? barWidth(LIMIT_CELLS, w.marker) + 1 : 0) + (form !== 'pct' && w.reset ? (isTerminal ? 3 : 2) + w.reset.length : 0)
   const form = (['bar', 'text', 'pct'] as const).find(
     f => windows.length > 0 && windows.reduce((n, w) => n + widthOf(w, f), 0) + (windows.length - 1) * 3 <= room,
   )
@@ -432,15 +435,35 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
             {form === 'bar' ? (
               isTerminal ? (
                 <Box>
-                  {/* Thin lines, not blocks, so these read apart from the context bar below. */}
-                  <Text color={w.color}>{'━'.repeat(w.filled)}</Text>
-                  <Text dimColor>{'─'.repeat(LIMIT_CELLS - w.filled)}</Text>
+                  {/* Thin lines, not blocks, so these read apart from the context bar below. The tick is the even pace. */}
+                  {barParts(w.filled, LIMIT_CELLS, w.marker).map((part, i) =>
+                    part.kind === 'marker' ? (
+                      <Text key={i} bold>
+                        │
+                      </Text>
+                    ) : part.kind === 'used' ? (
+                      <Text key={i} color={w.color}>
+                        {'━'.repeat(part.n)}
+                      </Text>
+                    ) : (
+                      <Text key={i} dimColor>
+                        {'─'.repeat(part.n)}
+                      </Text>
+                    ),
+                  )}
                   <Text> </Text>
                 </Box>
               ) : (
-                <Box width={LIMIT_CELLS + 1} paddingRight={1}>
-                  <Box flexGrow={Math.min(100, w.used)} height={1} backgroundColor={w.color} />
-                  <Box flexGrow={Math.max(0, 100 - w.used)} height={1} backgroundColor={track.free} />
+                <Box width={barWidth(LIMIT_CELLS, w.marker) + 1} paddingRight={1}>
+                  {barParts(w.filled, LIMIT_CELLS, w.marker).map((part, i) =>
+                    part.kind === 'marker' ? (
+                      <Box key={i} width={1} height={1}>
+                        <Text bold>│</Text>
+                      </Box>
+                    ) : (
+                      <Box key={i} width={part.n} height={1} backgroundColor={part.kind === 'used' ? w.color : track.free} />
+                    ),
+                  )}
                 </Box>
               )
             ) : null}

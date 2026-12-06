@@ -39,7 +39,7 @@
       "name": "context-bar-plus",
       "source": "./plugins/context-bar-plus",
       "description": "Context bar with a coloured breakdown of what fills the window, plus 5-hour and weekly plan limits. Under the prompt in the terminal, above it in the desktop app. /context-bar-plus shows or hides it",
-      "version": "0.1.9"
+      "version": "0.2.0"
     },
     {
       "name": "done-ping",

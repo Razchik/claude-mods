@@ -38,7 +38,7 @@
 
 Renamed: `helper-desk` → `hq` (shown as "HQ"), `cache-clock` → `cache-manager`. The new secrets mod, from `secret-box`, is `secret-vault`.
 
-**Optional mods** (not installed unless `-All` / `--all`): `input-router`, `model-router`, `research-router`, `replay-theater`, `terminal-browser`.
+**Optional mods** (not installed unless `-All` / `--all`): `context-distiller`, `model-router`, `research-router`, `replay-theater`, `terminal-browser`.
 
 Changed under the same name: `mods`, `replay-theater`, `context-bar-plus`, `effort-optimizer`, `handoff`, `reflect`.
 
@@ -60,7 +60,7 @@ Read from each mod's code on 2026-12-06. **Planned** marks commands that do not 
 | `filetree` | `/filetree [path\|open\|keys]` |
 | `handoff` | `/handoff`, `/refresh` |
 | `hq` | `/hq` (opens the merged pane; no separate `/agents-info`) |
-| `input-router` | `/input-router [full\|pane\|off <file\|connector>\|on <file\|connector>]` |
+| `context-distiller` | `/context-distiller [full\|pane\|off <file\|connector>\|on <file\|connector>]` |
 | `model-router` | `/model-router [pane]` |
 | `mods` | `/mods`; **planned** `/mods help` |
 | `reflect` | `/reflect [folder]`; **planned** `/reflect-undo` |
@@ -113,7 +113,7 @@ When a task adds or changes a command, update this table and check `/mods help` 
 - [ ] Rename `plugins/helper-desk` to `plugins/hq` and `plugins/cache-clock` to `plugins/cache-manager`: folder, `plugin.json`, `marketplace.json`, shown titles ("HQ", "Cache Manager"), state and store keys, tool names (`mcp__helper-desk__plan` becomes `mcp__hq__plan`), tests, README, and every other mod that refers to an old name.
 - [ ] Rename the commands: `/cacheclock` to `/cache-manager`, `/helpers` to `/hq`. `/keepwarm` stays. Update every message, description and test that names an old command.
 - [ ] Carry over `~/.claude/mods/switches.json` entries, stored values and options from the old names.
-- [ ] Both install scripts: set the optional list to `input-router`, `model-router`, `research-router`, `replay-theater`; uninstall the old names so no mod runs twice.
+- [ ] Both install scripts: set the optional list to `context-distiller`, `model-router`, `research-router`, `replay-theater`; uninstall the old names so no mod runs twice.
 - [ ] README: mark the optional mods.
 
 **Tests:** a switch set to off under an old name is still off under the new one; a default install skips all optional mods; old and new copies are never installed together.
@@ -218,6 +218,15 @@ Both ship a built `hooks/bundle.js` and MODZ showed no build script.
 | `reflect` | `/reflect-undo` | MODZ reflect-mod | removes only the last rule it added |
 
 A grep on 2026-12-06 found neither effort-optimizer behaviour; read the file to confirm first.
+
+### Task 8f: Rename `input-router` to `context-distiller`, with two ask steps
+
+Added 2026-12-07 at the user's request. One commit.
+
+- [ ] Rename the mod folder, `plugin.json` name, `marketplace.json` entry, README table and section, install scripts' optional list, and the mentions in `mods`, `savings-proof` (README, register, types). Adapt every command: `/input-router ...` becomes `/context-distiller [full|pane|off <file|connector>|on <file|connector>]`. Bump the version. Uninstall the old name in the install scripts so both never run together.
+- [ ] Step 1: before distilling a file, ask the user "Distill <file name>?" (yes/no), showing the file name. On no, the file is read as normal.
+- [ ] Step 2, only after a yes: ask which model to use, `haiku` or `sonnet`, with `haiku` the default (the first option and what Enter picks).
+- [ ] Tests: the question shows the file name; "no" skips distilling with no model call; "yes" asks for the model; the default choice is haiku; "sonnet" uses sonnet. Render tests on `terminal` and `desktop`, including a narrow width.
 
 ### Task 9: `terminal-browser` (optional, blocked)
 
