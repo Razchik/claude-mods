@@ -39,6 +39,7 @@ claude plugin update <mod>@my-mods --scope user
 
 | Mod | What it does |
 | --- | --- |
+| `blast-radius` | Holds a Bash or PowerShell command that could lose your work (`rm -rf`, `Remove-Item -Recurse -Force`, `git reset --hard`, `git clean`, a force push, writing over a file) and shows above the prompt exactly what would be lost; you pick Run anyway or Keep my work. If a check fails, the command is held. It also holds an edit to a file another chat just changed, and checks commands against your rules in `.claude/house-rules.md`. |
 | `brain-dump` | Offers to turn a long, loose prompt into a four-part brief (the job, the why, the guardrails, what done means). It asks up to three questions about real gaps first. |
 | `cache-manager` | Counts down above the prompt until the chat's prompt cache goes cold. When a big chat goes cold, it offers a handoff to a fresh chat. "Keep warm" pings the cache in the background. |
 | `chat-inventory` | A side pane, "In this chat", listing the to-do list, connectors, context files and skills this chat used. |
@@ -78,3 +79,5 @@ Most of these mods come from two packs, benai-mods and token-saving-mods. Where 
 `hq` (which was helper-desk) also carries code from three MIT-licensed mods, with their notices in `plugins/hq/LICENSE`: the progress bar and the agents pane from johnnyvizz's [savvy-progress](https://github.com/johnnyvizz/claude-kit/tree/main/plugins/savvy-progress), keeping the plan through `/clear` and compaction from partalemre's [plan-steps](https://github.com/partalemre/MODZ/tree/main/mods/plan-steps), and the needs-input and error states and their sounds from zycck's [plan-progress](https://github.com/zycck/claude-mods/tree/main/plugins/plan-progress).
 
 `secret-vault` is Ray Amjad's [secret-box](https://github.com/ray-amjad/claude-code-mods/tree/main/plugins/secret-box) (MIT), renamed, with the content scan of partalemre's [secret-guard](https://github.com/partalemre/MODZ/tree/main/mods/secret-guard) (MIT) ported in. Both notices are in `plugins/secret-vault/LICENSE`.
+
+`blast-radius` is Blast Radius from Anthropic's [claude-code-playground](https://github.com/anthropics/claude-code-playground) (Apache-2.0), as adapted in partalemre's [MODZ](https://github.com/partalemre/MODZ/tree/main/mods/blast-radius), with PowerShell support added and its `gh api user` push check removed. The licence is in `plugins/blast-radius/LICENSE` and the changes are listed in `plugins/blast-radius/NOTICE`.

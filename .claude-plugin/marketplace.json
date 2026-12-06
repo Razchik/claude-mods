@@ -6,6 +6,12 @@
   "description": "Ilay's Claude Code mods: panes, bands, a context bar with plan limits, and token-saving helpers.",
   "plugins": [
     {
+      "name": "blast-radius",
+      "source": "./plugins/blast-radius",
+      "description": "Blast Radius: holds a Bash or PowerShell command that could lose your work (rm -rf, Remove-Item -Recurse -Force, git reset --hard, git clean, a force push, writing over a file) and shows what would be lost; you pick Run anyway or Keep my work. Also holds an edit to a file another chat just changed",
+      "version": "0.1.0"
+    },
+    {
       "name": "brain-dump",
       "source": "./plugins/brain-dump",
       "description": "Offers to shape a long, loose prompt into a four-part brief (the job, the why, the guardrails, done means), asking up to three questions about real gaps first",

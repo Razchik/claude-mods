@@ -1,0 +1,60 @@
+// Changed for claude-mods (2026-12-06): a PowerShell line's deletes and writes are measured with PowerShell (measure-ps.ts).
+//
+// Measures a risky command's blast radius. Never throws: a failed read is said, not hidden.
+
+import { measureClean, measureFind, measureRm } from './measure-files'
+import { measureChanges, measureMigrations, measurePush, measureReset } from './measure-git'
+import { measureBranchDelete, measurePushDelete, measureStash, measureWorktree } from './measure-refs'
+import { measureRmPs, measureWritePs, psFilesScan } from './measure-ps'
+import { measureTool } from './measure-tools'
+import { measureWrite } from './measure-write'
+import { emptyReport } from './report'
+import type { Report, Run } from './report'
+import type { GitKind, GitRisk, Risk } from './classify'
+import { words } from './words'
+
+const ERROR_CHARS = 160
+
+type GitMeasure = (run: Run, risk: GitRisk, cwd: string) => Promise<Report>
+
+const GIT: Record<GitKind, GitMeasure> = {
+  'git-reset': measureReset,
+  'git-clean': measureClean,
+  'git-push-force': measurePush,
+  'git-checkout': measureChanges,
+  'git-stash': measureStash,
+  'git-branch-delete': measureBranchDelete,
+  'git-push-delete': measurePushDelete,
+  'git-worktree': measureWorktree,
+}
+
+// `exe`: the PowerShell that measures what a PowerShell line deletes or writes over (powershell.exe on Windows, else pwsh).
+export type MeasureOpts = { exe: string }
+
+function measureKind(run: Run, risk: Risk, cwd: string, opts: MeasureOpts): Promise<Report> {
+  if (risk.shell === 'powershell' && risk.kind === 'rm') return measureRmPs({ run, exe: opts.exe }, risk, cwd)
+  if (risk.shell === 'powershell' && risk.kind === 'overwrite') return measureWritePs({ run, exe: opts.exe }, risk, cwd)
+  if (risk.shell === 'powershell' && risk.kind === 'git-clean') return measureClean(run, risk, cwd, psFilesScan({ run, exe: opts.exe }))
+  if (risk.kind === 'rm') return measureRm(run, risk, cwd)
+  if (risk.kind === 'migrate') return measureMigrations(risk)
+  if (risk.kind === 'find') return measureFind(run, risk, cwd)
+  if (risk.kind === 'overwrite') return measureWrite(run, risk, cwd)
+  if (risk.kind === 'tool') return measureTool(run, risk, cwd)
+
+  return GIT[risk.kind](run, risk, cwd)
+}
+
+export async function measure(run: Run, risk: Risk, cwd: string, opts: MeasureOpts = { exe: 'powershell.exe' }): Promise<Report> {
+  // `… | xargs rm`: what it acts on is only known once its input runs.
+  if (risk.isFromInput === true) return emptyReport('unknown', `${risk.label} (on paths from its input)`, words().notes.fromInput(risk.label))
+  try {
+    return await measureKind(run, risk, cwd, opts)
+  } catch (error) {
+    const reason = String(error instanceof Error ? error.message : error).slice(0, ERROR_CHARS)
+
+    return emptyReport('unknown', `${risk.label} (could not measure it)`, words().notes.unmeasured(reason))
+  }
+}
+
+export const missingFolder = (risk: Risk): Report =>
+  emptyReport('unknown', `${risk.label} in ${risk.dir}`, words().notes.missingFolder(String(risk.dir)))

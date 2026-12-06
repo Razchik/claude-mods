@@ -1,0 +1,15 @@
+blast-radius (claude-mods)
+
+This mod is Blast Radius from anthropics/claude-code-playground (claude-code/mods/blast-radius),
+Copyright 2026 Anthropic PBC, licensed under the Apache License, Version 2.0 (see LICENSE),
+as adapted by Faik Emre Partal in partalemre/MODZ (mods/blast-radius).
+
+Changes made for claude-mods (2026-12-06), each marked in the changed files with
+"Changed for claude-mods":
+- PowerShell commands are held as Bash commands are (hooks/powershell.ts, hooks/pslex.ts),
+  and measured with PowerShell (hooks/measure-ps.ts).
+- The /mods switch (switches.json) turns the mod off (hooks/switch.ts).
+- The check that ran `gh api user` on a push (hooks/ship.tsx) is removed.
+- Windows paths are read with backslashes and drive letters.
+- hooks.json loads the readable source (hooks/register.tsx) in place of the built bundle.js,
+  and MODZ's tests are replaced by this repo's own (tests/).

@@ -1,0 +1,17 @@
+{
+  "name": "blast-radius",
+  "version": "0.1.0",
+  "description": "Blast Radius: stops a Bash or PowerShell command that could lose your work before it runs (rm -rf, Remove-Item -Recurse -Force, git reset --hard, git clean, a force push, writing over a file, dropping a database), shows exactly what would be lost, then you pick Run anyway or Keep my work. With nobody there to answer, the command is refused. It also holds an edit to a file another chat just changed, and checks other commands against your own rules in .claude/house-rules.md",
+  "author": {
+    "name": "Anthropic (claude-code-playground); adapted by Faik Emre Partal (MODZ)",
+    "url": "https://github.com/partalemre/MODZ"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "mods",
+    "safety",
+    "git",
+    "powershell"
+  ],
+  "types": "./types/index.d.ts"
+}
