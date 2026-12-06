@@ -135,7 +135,7 @@
       "name": "skins",
       "source": "./plugins/skins",
       "description": "Skins for Claude Code: tool rows with icons, diff, table and Mermaid cards, highlighted code and seventeen themes, including One Dark Pro Darker. /skin swaps them live. No network calls; the usage band is off by default",
-      "version": "0.6.0"
+      "version": "0.6.1"
     }
   ]
 }

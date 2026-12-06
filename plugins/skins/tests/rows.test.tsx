@@ -1247,6 +1247,25 @@ test('/skin gallery opens a pane with every element, numbered, on both surfaces'
   }
 })
 
+test('/skin settings groups the switches under labels, every one keeping its hotkey, at wide and narrow widths', async ($, on) => {
+  stubEngine(on)
+  await runSkin($, '')
+
+  for (const surface of SURFACES) {
+    for (const bodyColumns of [100, 50]) {
+      const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface })
+
+      for (const label of ['Skin', 'Messages', 'Tools', 'Chrome', 'Motion', 'Style', 'Colours']) {
+        expect(await ui.find({ type: 'Text', text: new RegExp(`^${label}$`) }), `${label} (${surface}, ${bodyColumns})`).toBeDefined()
+      }
+      // Every switch is still there with its hotkey.
+      const keys = ((await ui.findAll({ type: 'Button' })) as { props: { hotkey?: string } }[]).map(b => b.props.hotkey).filter(Boolean)
+      expect(new Set(keys).size).toBeGreaterThanOrEqual(27)
+      await ui.unmount()
+    }
+  }
+})
+
 test('on a light Claude Code theme the skin draws dark text for a light background', async ($, on) => {
   stubEngine(on)
   on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'enum', value: 'light', provider: { kind: 'engine' }, isLocked: false }] as never }))

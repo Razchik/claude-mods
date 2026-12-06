@@ -1,4 +1,4 @@
-import type { ElementTable } from 'claude-code'
+import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { SkinSlot } from '../types'
 import type { ToggleWord } from './command'
@@ -67,6 +67,9 @@ function preview(look: Look, width: number) {
   )
 }
 
+// Width of the label column, so every row's choices line up.
+const LABEL = 10
+
 const mark = (on: boolean): string => (on ? '●' : '○')
 
 export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actions: SettingsActions) {
@@ -84,11 +87,27 @@ export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actio
     />
   )
 
+  const cycle = (key: string, word: string, value: string, hotkey: string, onPress: () => void, dim = false) => (
+    <Button key={key} label={`${word} ${value}`} hotkey={hotkey} plain dimColor={dim} onPress={onPress} />
+  )
+  // One labelled row: the label in a fixed column, the choices wrapping beside it.
+  const group = (label: string, ...items: RenderElement[]) => (
+    <Box key={label} flexDirection="row" columnGap={2}>
+      <Box width={LABEL}>
+        <Text color={palette.muted}>{label}</Text>
+      </Box>
+      <Box flexDirection="row" flexWrap="wrap" columnGap={2} flexShrink={1}>
+        {items}
+      </Box>
+    </Box>
+  )
+  const rule = <Text color={palette.muted}>{'─'.repeat(Math.max(10, Math.min(model.width - 2, 72)))}</Text>
+
   return (
     <Box flexDirection="column" rowGap={1}>
-      <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-        <Text color={palette.muted}>Skin</Text>
-        {model.names.map((name, i) => (
+      {group(
+        'Skin',
+        ...model.names.map((name, i) => (
           <Button
             key={`skin-${name}`}
             label={name === prefs.skin ? `${name} ●` : name}
@@ -97,61 +116,72 @@ export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actio
             onPress={() => actions.pick(name)}
             {...(i < 9 ? { hotkey: String(i + 1) } : {})}
           />
-        ))}
-      </Box>
+        )),
+      )}
 
       {preview(look, model.width)}
 
-      <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-        <Text color={palette.muted}>Look</Text>
-        {toggle('rail', 'r', prefs.rail)}
-        <Button
-          key="tables"
-          label={`tables ${prefs.tables}`}
-          hotkey="t"
-          plain
-          dimColor={prefs.tables === 'off'}
-          onPress={() => actions.tables()}
-        />
-        {toggle('shimmer', 's', prefs.shimmer)}
-        {toggle('band', 'b', prefs.band)}
-        {toggle('countdown', 'w', prefs.countdown)}
-        {toggle('clip', 'c', prefs.clipOutput)}
-        {toggle('markdown', 'm', prefs.markdown)}
-        {toggle('quiet', 'q', prefs.quiet)}
-        {toggle('charts', 'g', prefs.charts)}
-        {toggle('math', 'x', prefs.math)}
-        {toggle('commands', 'o', prefs.commands)}
-        {toggle('shell', 'h', prefs.shell)}
-        {toggle('highlight', 'y', prefs.highlight)}
-        {toggle('hints', 'n', prefs.hints)}
-        {toggle('links', 'l', prefs.links)}
-        {toggle('copy', 'p', prefs.copy)}
-        {toggle('fold', 'f', prefs.fold)}
-        {toggle('expand', 'd', prefs.expand)}
-        {toggle('compact', 'u', prefs.compact)}
-        <Button key="calm" label={`calm ${mark(prefs.calm !== null)}`} hotkey="k" plain dimColor={prefs.calm === null} onPress={() => actions.calm()} />
-        <Button key="icons" label={`icons ${prefs.icons}`} hotkey="i" plain onPress={() => actions.icons()} />
-        <Button key="prompt" label={`prompt ${prefs.prompt}`} hotkey="a" plain onPress={() => actions.prompt()} />
-        <Button key="words" label={`words ${prefs.words}`} hotkey="e" plain onPress={() => actions.words()} />
-        <Button key="code" label={`code ${prefs.code}`} hotkey="j" plain onPress={() => actions.code()} />
-      </Box>
+      {rule}
 
-      <Box flexDirection="column">
-        <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-          {SLOTS.map(slot => (
-            <Text>
+      {group(
+        'Messages',
+        toggle('rail', 'r', prefs.rail),
+        cycle('tables', 'tables', prefs.tables, 't', actions.tables, prefs.tables === 'off'),
+        toggle('markdown', 'm', prefs.markdown),
+        toggle('highlight', 'y', prefs.highlight),
+        toggle('charts', 'g', prefs.charts),
+        toggle('math', 'x', prefs.math),
+        toggle('links', 'l', prefs.links),
+        toggle('copy', 'p', prefs.copy),
+      )}
+      {group(
+        'Tools',
+        toggle('commands', 'o', prefs.commands),
+        toggle('shell', 'h', prefs.shell),
+        toggle('clip', 'c', prefs.clipOutput),
+        toggle('fold', 'f', prefs.fold),
+        toggle('expand', 'd', prefs.expand),
+      )}
+      {group(
+        'Chrome',
+        toggle('band', 'b', prefs.band),
+        toggle('compact', 'u', prefs.compact),
+        toggle('countdown', 'w', prefs.countdown),
+        toggle('hints', 'n', prefs.hints),
+      )}
+      {group(
+        'Motion',
+        toggle('shimmer', 's', prefs.shimmer),
+        toggle('quiet', 'q', prefs.quiet),
+        <Button key="calm" label={`calm ${mark(prefs.calm !== null)}`} hotkey="k" plain dimColor={prefs.calm === null} onPress={() => actions.calm()} />,
+      )}
+      {group(
+        'Style',
+        cycle('icons', 'icons', prefs.icons, 'i', actions.icons),
+        cycle('prompt', 'prompt', prefs.prompt, 'a', actions.prompt),
+        cycle('words', 'words', prefs.words, 'e', actions.words),
+        cycle('code', 'code', prefs.code, 'j', actions.code),
+      )}
+
+      {rule}
+
+      <Box flexDirection="column" rowGap={1}>
+        {group(
+          'Colours',
+          ...SLOTS.map(slot => (
+            <Text key={slot}>
               <Text backgroundColor={colourOf(palette, slot)}>{'  '}</Text>
               <Text color={slot === model.editing ? palette.fg : palette.muted} bold={slot === model.editing}>
                 {` ${slot}`}
               </Text>
             </Text>
-          ))}
-        </Box>
-        <Box flexDirection="row" columnGap={2} marginTop={1}>
+          )),
+        )}
+        <Box flexDirection="row" columnGap={2}>
+          <Box width={LABEL} />
           <Select
             key="slot"
-            label="Colour"
+            label="Edit"
             value={model.editing}
             options={SLOTS.map(slot => ({ value: slot, label: slot }))}
             onSelect={(value: string) => actions.edit(value as SkinSlot)}
