@@ -54,6 +54,7 @@ claude plugin update <mod>@my-mods --scope user
 | `savings-proof` | `/savings` opens a pane showing the tokens the other mods saved, today and in this chat. |
 | `secret-vault` | Keeps API keys out of the chat and out of git. Claude asks for a key through a masked box that saves it to `.env`, and only ever sees placeholders; keys a tool prints come back hidden. A key written into a file other than `.env` is stopped, with an offer to move it to `.env`. A commit or push (Bash or PowerShell) that would carry a key or a `.env` file is refused. |
 | `screen-share` | `/screen-share` covers emails, phone numbers, money amounts and names with shaded bars on screen for recording, while Claude still reads the real data. |
+| `skins` | Redraws Claude Code: tool rows with icons and timings, diff, table, code, Mermaid and shell cards, and seventeen skins you swap with `/skin`, including One Dark Pro Darker. No network calls; the usage band is off by default (context-bar-plus covers it). |
 | `input-router` *(optional)* | Haiku reads big files and connector results first, and Claude gets short notes plus a path to the full thing. |
 | `model-router` *(optional)* | Haiku picks a cheaper model for subagent tasks when it is confident the task allows it. |
 | `research-router` *(optional)* | Keeps web research out of the main chat: Haiku shortens big search results, and `/research-router` has a cheap worker read pages and return a short brief with sources. |
@@ -84,3 +85,5 @@ Most of these mods come from two packs, benai-mods and token-saving-mods. Where 
 `blast-radius` is Blast Radius from Anthropic's [claude-code-playground](https://github.com/anthropics/claude-code-playground) (Apache-2.0), as adapted in partalemre's [MODZ](https://github.com/partalemre/MODZ/tree/main/mods/blast-radius), with PowerShell support added and its `gh api user` push check removed. The licence is in `plugins/blast-radius/LICENSE` and the changes are listed in `plugins/blast-radius/NOTICE`.
 
 `checkpoint` is partalemre's [checkpoint](https://github.com/partalemre/MODZ/tree/main/mods/checkpoint) (MIT), with PowerShell support, Windows file jobs and the `/mods` switch added. The licence is in `plugins/checkpoint/LICENSE`.
+
+`skins` is hellosverre's [claude-skins](https://github.com/hellosverre/claude-skins) (MIT) 0.5.16, with its update check and star toast removed, the usage band off by default, and the One Dark Pro Darker skin added. The licence is in `plugins/skins/LICENSE`. I read its process, network and file calls first: one network call (the update check, removed), three fixed system-theme probes, and reads of its own plugin folder. The bundled Mermaid layout code was checked the same way.

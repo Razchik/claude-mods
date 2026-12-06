@@ -41,7 +41,7 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T3a | blast-radius | 0.1.0 from MODZ, PowerShell forms | - | done (0deb2b4, 9947fba, fae7258); last fixes not independently re-checked |
 | T3b | checkpoint | 0.1.0 from MODZ, restructured to validate, PowerShell | - | done (ff3509c, 033484c); last fixes not independently re-checked |
 | T3c | blast-radius, checkpoint | Close out: run tests + validate + the real-PowerShell check script; spot-check the unreviewed fixes (below) | light | done (362ff95); validate + tests pass (blast-radius 60, checkpoint 23), real-PowerShell script passes, every T3c case already had a test, no code changed |
-| T4 | skins | Copy claude-skins, add One Dark Pro Darker | medium | todo |
+| T4 | skins | Copy claude-skins, add One Dark Pro Darker | medium | done (COMMIT); skins 0.6.0 (from 0.5.16): update check and star toast removed (no network), band off by default, One Dark Pro Darker + `Skin.syntax`; 271 tests pass, validate passes |
 | T5a | mods | Restyle the Mods pane (modz look, own code) | heavy | todo |
 | T5b | mods | `/mods help`: all installed mods' commands | medium | todo |
 | T5c | mods + hq, secret-vault, checkpoint, context-bar-plus, cache-manager | Live status line per mod | medium | todo |
@@ -94,4 +94,5 @@ Full plan sections for each task are in `2026-12-06-mod-upgrades.md`. Use the ma
 ## Notes for the user (collected as the work goes)
 
 - The pane and bars have not been seen on screen by anyone: each task's render tests cover layout only. Please look at hq, secret-vault's box, blast-radius's card, checkpoint's pane, skins, the Mods pane and done-ping in both the desktop app and the terminal.
+- skins (T4): please check in desktop and terminal: `/skin one-dark-pro-darker` (keyword purple, string green, number orange, function blue, type yellow, variable red; cards `#1e2227`), and that a light theme still looks right. Set your terminal's colour scheme to One Dark Pro Darker (`#23272e`) for the background; skins does not draw it. Shell-output colouring (paths, numbers) on the desktop card still comes from the palette, not `syntax`. The usage band is now off: turn it on with `/skin band on`, or use context-bar-plus. The original's update check and star toast are gone. I took the property colour `#e06c75` from the task, though the theme file colours JSON keys `#abb2bf`. The validator warns that the plugin has no icon, as for the other mods.
 - The PowerShell scan scripts of blast-radius and checkpoint were run against stubs and, for checkpoint, a real-PowerShell check script; blast-radius's measuring scripts were run in real `powershell.exe` only by a reviewer. T3c re-ran checkpoint's script on real `powershell.exe` (all pass; it writes only under a temp folder it makes and removes); blast-radius's measuring scripts still have no real-PowerShell run.
