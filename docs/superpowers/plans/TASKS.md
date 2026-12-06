@@ -40,7 +40,7 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T2 | secret-vault | secret-box + file guard + commit scan; PowerShell never gets real values | - | done (5ff4713, 50a8208, 1be1108) |
 | T3a | blast-radius | 0.1.0 from MODZ, PowerShell forms | - | done (0deb2b4, 9947fba, fae7258); last fixes not independently re-checked |
 | T3b | checkpoint | 0.1.0 from MODZ, restructured to validate, PowerShell | - | done (ff3509c, 033484c); last fixes not independently re-checked |
-| T3c | blast-radius, checkpoint | Close out: run tests + validate + the real-PowerShell check script; spot-check the unreviewed fixes (below) | light | todo |
+| T3c | blast-radius, checkpoint | Close out: run tests + validate + the real-PowerShell check script; spot-check the unreviewed fixes (below) | light | done (see git log); validate + tests pass (blast-radius 60, checkpoint 23), real-PowerShell script passes, every T3c case already had a test, no code changed |
 | T4 | skins | Copy claude-skins, add One Dark Pro Darker | medium | todo |
 | T5a | mods | Restyle the Mods pane (modz look, own code) | heavy | todo |
 | T5b | mods | `/mods help`: all installed mods' commands | medium | todo |
@@ -94,4 +94,4 @@ Full plan sections for each task are in `2026-12-06-mod-upgrades.md`. Use the ma
 ## Notes for the user (collected as the work goes)
 
 - The pane and bars have not been seen on screen by anyone: each task's render tests cover layout only. Please look at hq, secret-vault's box, blast-radius's card, checkpoint's pane, skins, the Mods pane and done-ping in both the desktop app and the terminal.
-- The PowerShell scan scripts of blast-radius and checkpoint were run against stubs and, for checkpoint, a real-PowerShell check script; blast-radius's measuring scripts were run in real `powershell.exe` only by a reviewer.
+- The PowerShell scan scripts of blast-radius and checkpoint were run against stubs and, for checkpoint, a real-PowerShell check script; blast-radius's measuring scripts were run in real `powershell.exe` only by a reviewer. T3c re-ran checkpoint's script on real `powershell.exe` (all pass; it writes only under a temp folder it makes and removes); blast-radius's measuring scripts still have no real-PowerShell run.
