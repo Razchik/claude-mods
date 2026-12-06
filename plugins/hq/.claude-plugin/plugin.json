@@ -1,10 +1,18 @@
 {
   "name": "hq",
-  "version": "0.6.0",
-  "description": "HQ: a purple task progress bar above the prompt that moves as each to-do item is done, and a side pane with one live card per subagent",
+  "version": "0.7.0",
+  "description": "HQ: Savvy's progress bar above the prompt for the chat's plan or to-do list (with needs-input and error states), and Savvy's agents pane with one crab per subagent",
   "author": {
     "name": "Ben AI",
     "url": "https://www.benai.co"
   },
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "sounds": {
+      "type": "boolean",
+      "title": "Sounds",
+      "description": "A short sound when the plan needs your input, hits an error, or is done. The desktop app and macOS play it; a Windows or Linux terminal plays nothing",
+      "default": true
+    }
+  }
 }

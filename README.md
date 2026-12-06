@@ -46,7 +46,7 @@ claude plugin update <mod>@my-mods --scope user
 | `efficient-browser-use` | Makes browser tasks cheaper: it shrinks the screenshots Claude takes, or has Haiku describe them in words. `/efficient-browser full` lets one full-size screenshot through. |
 | `effort-optimizer` | Reads each prompt, picks the effort level it needs, and offers to switch to it. In auto mode it switches on its own. |
 | `handoff` | At 250k tokens, offers Refresh: writes a handoff of the whole chat, then copies it or starts a new chat with it. |
-| `hq` | A progress bar above the prompt that moves as each to-do item is done, and a side pane with one live card per subagent. |
+| `hq` | Savvy's progress bar above the prompt for the chat's plan or to-do list (Claude's own list, TodoWrite, tasks, or the desktop app's plan). It turns amber when Claude waits on you and red when a step fails, keeps the plan through `/clear` and compaction, and plays a short sound for each (the `sounds` option turns them off; a Windows or Linux terminal plays nothing). `/hq` opens Savvy's agents pane: one crab per subagent, with model, context, estimated cost and time. |
 | `mods` | `/mods` opens a pane that finds every mod on this computer, turns each one on or off in every chat, and opens the ones that have a side pane. |
 | `reflect` | When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose. |
 | `savings-proof` | `/savings` opens a pane showing the tokens the other mods saved, today and in this chat. |
@@ -73,3 +73,5 @@ Mods marked *(optional)* are installed only with `-All` or `--all`.
 ## Where the mods came from
 
 Most of these mods come from two packs, benai-mods and token-saving-mods. Where both packs had the same mod (cache-manager, which was cache-clock, handoff, mods), the newer version is used. `context-bar-plus` merges two community context bars: ContextLab's bar and layout, plus kakwok's plan limits. Neither of those repos has a licence file, so this repo is for personal use only.
+
+`hq` (which was helper-desk) also carries code from three MIT-licensed mods, with their notices in `plugins/hq/LICENSE`: the progress bar and the agents pane from johnnyvizz's [savvy-progress](https://github.com/johnnyvizz/claude-kit/tree/main/plugins/savvy-progress), keeping the plan through `/clear` and compaction from partalemre's [plan-steps](https://github.com/partalemre/MODZ/tree/main/mods/plan-steps), and the needs-input and error states and their sounds from zycck's [plan-progress](https://github.com/zycck/claude-mods/tree/main/plugins/plan-progress).
