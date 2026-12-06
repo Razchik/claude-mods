@@ -69,6 +69,7 @@ const startedAtom = atom({ plugin: 'skins', key: 'startedAt' } as const, 0)
 const frameAtom = atom({ plugin: 'skins', key: 'frame' } as const, 0)
 const turnsAtom = atom({ plugin: 'skins', key: 'turns' } as const, {})
 const durationAtom = atom({ plugin: 'skins', key: 'duration' } as const, -1)
+const moreAtom = atom({ plugin: 'skins', key: 'more' } as const, false)
 const editingAtom = atom({ plugin: 'skins', key: 'editing' } as const, 'user' as SkinSlot)
 const lightAtom = atom({ plugin: 'skins', key: 'isLight' } as const, false)
 const imagesAtom = atom({ plugin: 'skins', key: 'images' } as const, false)
@@ -896,6 +897,7 @@ export const register: Register = on => {
     const prefs = await read($, prefsAtom)
     const custom = await read($, customAtom)
     const editing = await read($, editingAtom)
+    const more = await read($, moreAtom)
     const skin = resolveSkin(prefs.skin, custom) ?? resolveSkin(DEFAULT_PREFS.skin, custom)
     const ui = $.ui.resolve(e)
 
@@ -906,7 +908,8 @@ export const register: Register = on => {
     const look = lookOf(ui, { prefs, custom, skin }, e.surface)
     const state = { prefs, custom }
 
-    return settingsPane(look, ui, { names: skinNames(custom), editing, width: e.props.bodyColumns }, {
+    return settingsPane(look, ui, { names: skinNames(custom), editing, width: e.props.bodyColumns, more }, {
+      more: () => void update($, moreAtom, v => !v),
       pick: name => void commit($, { ...state, prefs: { ...prefs, skin: name } }),
       toggle: word => void commit($, { ...state, prefs: { ...prefs, [TOGGLES[word]]: !prefs[TOGGLES[word]] } }),
       calm: () => void commit($, { ...state, prefs: withCalm(prefs, prefs.calm === null) }),

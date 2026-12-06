@@ -434,6 +434,7 @@ test('/skin prompt plain draws the prompt without an outline, and the settings p
 test('the settings pane switches inline code between the skin’s colour and the accent red', async ($, on) => {
   stubEngine(on)
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'more' })
   const press = async () => {
     await pane.press({ key: 'code' })
 
@@ -1247,20 +1248,36 @@ test('/skin gallery opens a pane with every element, numbered, on both surfaces'
   }
 })
 
-test('/skin settings groups the switches under labels, every one keeping its hotkey, at wide and narrow widths', async ($, on) => {
+test('/skin settings keeps the common switches in view, hides the rest behind More, and explains each in plain words', async ($, on) => {
   stubEngine(on)
   await runSkin($, '')
 
+  const hotkeys = async (ui: Awaited<ReturnType<typeof $.ui.mount>>) =>
+    ((await ui.findAll({ type: 'Button' })) as { props: { hotkey?: string } }[]).map(b => b.props.hotkey).filter(Boolean)
+
   for (const surface of SURFACES) {
     for (const bodyColumns of [100, 50]) {
+      const where = `${surface}, ${bodyColumns}`
       const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface })
 
-      for (const label of ['Skin', 'Messages', 'Tools', 'Chrome', 'Motion', 'Style', 'Colours']) {
-        expect(await ui.find({ type: 'Text', text: new RegExp(`^${label}$`) }), `${label} (${surface}, ${bodyColumns})`).toBeDefined()
+      for (const label of ['Skin', 'Messages', 'Tools', 'Chrome', 'Style', 'More', 'Colours']) {
+        expect(await ui.find({ type: 'Text', text: new RegExp(`^${label}$`) }), `${label} (${where})`).toBeDefined()
       }
-      // Every switch is still there with its hotkey.
-      const keys = ((await ui.findAll({ type: 'Button' })) as { props: { hotkey?: string } }[]).map(b => b.props.hotkey).filter(Boolean)
-      expect(new Set(keys).size).toBeGreaterThanOrEqual(27)
+      // No stray rule lines: the pane is spaced, not ruled.
+      expect(await ui.find({ type: 'Text', text: /^─+$/ }), `rule (${where})`).toBeUndefined()
+      // Rarely used switches are hidden, the common ones are there, each explained.
+      expect(await ui.find({ type: 'Text', text: /rail: bar beside replies/ }), `hint (${where})`).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: /^Motion$/ })).toBeUndefined()
+      expect((await hotkeys(ui)).length).toBeLessThan(27)
+
+      await ui.press({ key: 'more' })
+      for (const label of ['Motion']) {
+        expect(await ui.find({ type: 'Text', text: new RegExp(`^${label}$`) }), `${label} (${where})`).toBeDefined()
+      }
+      expect(await ui.find({ type: 'Text', text: /shimmer: glow on the working word/ })).toBeDefined()
+      // Every switch is still reachable with its hotkey.
+      expect(new Set(await hotkeys(ui)).size).toBeGreaterThanOrEqual(27)
+      await ui.press({ key: 'more' })
       await ui.unmount()
     }
   }

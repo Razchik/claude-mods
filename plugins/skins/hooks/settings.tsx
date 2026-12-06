@@ -14,6 +14,7 @@ export type SettingsModel = {
   names: readonly string[]
   editing: SkinSlot
   width: number
+  more: boolean
 }
 
 export type SettingsActions = {
@@ -27,6 +28,7 @@ export type SettingsActions = {
   code: () => void
   edit: (slot: SkinSlot) => void
   paint: (hex: string) => void
+  more: () => void
 }
 
 const SAMPLE: Table = {
@@ -72,28 +74,68 @@ const LABEL = 10
 
 const mark = (on: boolean): string => (on ? '●' : '○')
 
+// One plain-words line per switch; the pane prints them under each group.
+const HINTS: Record<string, string> = {
+  rail: 'bar beside replies',
+  tables: 'how tables are drawn',
+  markdown: 'redraw headings and lists',
+  highlight: 'colour code blocks',
+  charts: 'draw chart blocks as art',
+  math: 'draw formulas as symbols',
+  links: 'underline links',
+  copy: 'Copy button on blocks',
+  commands: 'card for slash-command output',
+  shell: 'card for shell output',
+  clip: 'cut very long output',
+  fold: 'fold long output shut',
+  expand: 'open folded output on demand',
+  band: 'usage meters at the top',
+  compact: 'tighter tool rows',
+  countdown: 'time left on limits',
+  hints: 'key hints under the prompt',
+  shimmer: 'glow on the working word',
+  quiet: 'no spinner motion',
+  calm: 'turn motion down everywhere',
+  icons: 'unicode or plain ascii icons',
+  prompt: 'where the prompt outline sits',
+  words: 'skin or Claude’s own done words',
+  code: 'inline code in skin or accent colour',
+}
+
 export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actions: SettingsActions) {
   const { Box, Text, Button, Input, Select } = ui
   const { palette } = look.skin
   const { prefs } = look
-  const toggle = (word: ToggleWord, hotkey: string, on: boolean) => (
-    <Button
-      key={`toggle-${word}`}
-      label={`${word} ${mark(on)}`}
-      hotkey={hotkey}
-      plain
-      dimColor={!on}
-      onPress={() => actions.toggle(word)}
-    />
-  )
+  // A switch is its button plus its hint, so the legend can be printed under the row.
+  type Item = { el: RenderElement; word: string }
+  const toggle = (word: ToggleWord, hotkey: string, on: boolean): Item => ({
+    word,
+    el: (
+      <Button
+        key={`toggle-${word}`}
+        label={`${word} ${mark(on)}`}
+        hotkey={hotkey}
+        plain
+        dimColor={!on}
+        onPress={() => actions.toggle(word)}
+      />
+    ),
+  })
 
-  const cycle = (key: string, word: string, value: string, hotkey: string, onPress: () => void, dim = false) => (
-    <Button key={key} label={`${word} ${value}`} hotkey={hotkey} plain dimColor={dim} onPress={onPress} />
-  )
-  // One labelled row: the label in a fixed column, the choices wrapping beside it.
-  const group = (label: string, ...items: RenderElement[]) => (
-    <Box key={label} flexDirection="row" columnGap={2}>
-      <Box width={LABEL}>
+  const cycle = (key: string, word: string, value: string, hotkey: string, onPress: () => void, dim = false): Item => ({
+    word,
+    el: <Button key={key} label={`${word} ${value}`} hotkey={hotkey} plain dimColor={dim} onPress={onPress} />,
+  })
+  const calm: Item = {
+    word: 'calm',
+    el: (
+      <Button key="calm" label={`calm ${mark(prefs.calm !== null)}`} hotkey="k" plain dimColor={prefs.calm === null} onPress={() => actions.calm()} />
+    ),
+  }
+  // One labelled row: the label in a fixed column, top-aligned with the first line of choices.
+  const row = (label: string, ...items: RenderElement[]) => (
+    <Box key={label} flexDirection="row" columnGap={2} alignItems="flex-start">
+      <Box width={LABEL} flexShrink={0}>
         <Text color={palette.muted}>{label}</Text>
       </Box>
       <Box flexDirection="row" flexWrap="wrap" columnGap={2} flexShrink={1}>
@@ -101,11 +143,25 @@ export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actio
       </Box>
     </Box>
   )
-  const rule = <Text color={palette.muted}>{'─'.repeat(Math.max(10, Math.min(model.width - 2, 72)))}</Text>
+  // A group: its row, then the plain-words legend in the same column.
+  const group = (label: string, ...items: Item[]) => (
+    <Box key={label} flexDirection="column">
+      {row(label, ...items.map(i => i.el))}
+      <Box flexDirection="row" columnGap={2} alignItems="flex-start">
+        <Box width={LABEL} flexShrink={0} />
+        <Box flexShrink={1}>
+          <Text color={palette.muted} dimColor>
+            {items.map(i => `${i.word}: ${HINTS[i.word] ?? ''}`).join(' · ')}
+          </Text>
+        </Box>
+      </Box>
+    </Box>
+  )
+  const more = model.more
 
   return (
     <Box flexDirection="column" rowGap={1}>
-      {group(
+      {row(
         'Skin',
         ...model.names.map((name, i) => (
           <Button
@@ -121,52 +177,40 @@ export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actio
 
       {preview(look, model.width)}
 
-      {rule}
-
       {group(
         'Messages',
         toggle('rail', 'r', prefs.rail),
         cycle('tables', 'tables', prefs.tables, 't', actions.tables, prefs.tables === 'off'),
         toggle('markdown', 'm', prefs.markdown),
         toggle('highlight', 'y', prefs.highlight),
-        toggle('charts', 'g', prefs.charts),
-        toggle('math', 'x', prefs.math),
-        toggle('links', 'l', prefs.links),
-        toggle('copy', 'p', prefs.copy),
       )}
-      {group(
-        'Tools',
-        toggle('commands', 'o', prefs.commands),
-        toggle('shell', 'h', prefs.shell),
-        toggle('clip', 'c', prefs.clipOutput),
-        toggle('fold', 'f', prefs.fold),
-        toggle('expand', 'd', prefs.expand),
-      )}
-      {group(
-        'Chrome',
-        toggle('band', 'b', prefs.band),
-        toggle('compact', 'u', prefs.compact),
-        toggle('countdown', 'w', prefs.countdown),
-        toggle('hints', 'n', prefs.hints),
-      )}
-      {group(
-        'Motion',
-        toggle('shimmer', 's', prefs.shimmer),
-        toggle('quiet', 'q', prefs.quiet),
-        <Button key="calm" label={`calm ${mark(prefs.calm !== null)}`} hotkey="k" plain dimColor={prefs.calm === null} onPress={() => actions.calm()} />,
-      )}
-      {group(
-        'Style',
-        cycle('icons', 'icons', prefs.icons, 'i', actions.icons),
-        cycle('prompt', 'prompt', prefs.prompt, 'a', actions.prompt),
-        cycle('words', 'words', prefs.words, 'e', actions.words),
-        cycle('code', 'code', prefs.code, 'j', actions.code),
-      )}
+      {group('Tools', toggle('commands', 'o', prefs.commands), toggle('shell', 'h', prefs.shell))}
+      {group('Chrome', toggle('band', 'b', prefs.band), toggle('compact', 'u', prefs.compact))}
+      {group('Style', cycle('icons', 'icons', prefs.icons, 'i', actions.icons), cycle('prompt', 'prompt', prefs.prompt, 'a', actions.prompt))}
 
-      {rule}
+      {row(
+        'More',
+        <Button
+          key="more"
+          label={more ? 'fewer switches ▾' : 'more switches ▸'}
+          hotkey="z"
+          plain
+          dimColor={!more}
+          onPress={() => actions.more()}
+        />,
+      )}
+      {more ? (
+        <Box flexDirection="column" rowGap={1}>
+          {group('Messages', toggle('charts', 'g', prefs.charts), toggle('math', 'x', prefs.math), toggle('links', 'l', prefs.links), toggle('copy', 'p', prefs.copy))}
+          {group('Tools', toggle('clip', 'c', prefs.clipOutput), toggle('fold', 'f', prefs.fold), toggle('expand', 'd', prefs.expand))}
+          {group('Chrome', toggle('countdown', 'w', prefs.countdown), toggle('hints', 'n', prefs.hints))}
+          {group('Motion', toggle('shimmer', 's', prefs.shimmer), toggle('quiet', 'q', prefs.quiet), calm)}
+          {group('Style', cycle('words', 'words', prefs.words, 'e', actions.words), cycle('code', 'code', prefs.code, 'j', actions.code))}
+        </Box>
+      ) : null}
 
       <Box flexDirection="column" rowGap={1}>
-        {group(
+        {row(
           'Colours',
           ...SLOTS.map(slot => (
             <Text key={slot}>
@@ -177,8 +221,8 @@ export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actio
             </Text>
           )),
         )}
-        <Box flexDirection="row" columnGap={2}>
-          <Box width={LABEL} />
+        <Box flexDirection="row" columnGap={2} alignItems="flex-start">
+          <Box width={LABEL} flexShrink={0} />
           <Select
             key="slot"
             label="Edit"
