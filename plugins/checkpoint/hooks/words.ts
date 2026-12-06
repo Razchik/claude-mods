@@ -49,6 +49,8 @@ export type Words = {
   failedHalfway: string
   // Lines under the confirm card: what an undo leaves alone, and what else it brings back.
   commitsKept: (count: number) => string
+  // Files changed since that this undo leaves alone: their current version was never saved (too big, or ignored now).
+  keptAsIs: (count: number, sample: string) => string
   indexBack: string
   ignoredKept: string
   restored: (count: number, target: string) => string
@@ -123,6 +125,7 @@ const EN: Words = {
   planChanged: 'The files changed after you were asked, so nothing was undone. Check the new count below and press again.',
   failedHalfway: 'The undo stopped partway, so some files may already be back. The state before it was saved first: press Redo to return to it.',
   commitsKept: count => `${plural(count, 'saved version', 'saved versions')} (commits) made since this point stay in the history; the undo shows up as new changes on top.`,
+  keptAsIs: (count, sample) => `${plural(count, 'file', 'files')} changed since and not saved this time (${sample}${count > 3 ? ', …' : ''}) will be left as it is.`,
   indexBack: 'Files marked for the next saved version (staged) go back as they were too.',
   ignoredKept: 'Files git is told to skip (such as the secrets file .env) are not covered and stay as they are.',
   restored: (count, target) => `Restored ${plural(count, 'file', 'files')} to before ${target}.`,
@@ -171,6 +174,7 @@ const TR: Words = {
   planChanged: 'Dosyalar size sorulduktan sonra değişti, bu yüzden hiçbir şey geri alınmadı. Aşağıdaki yeni sayıya bakıp yeniden basın.',
   failedHalfway: 'Geri alma yarıda kaldı, bazı dosyalar geri dönmüş olabilir. Önceki durum önceden kaydedildi: ona dönmek için Yinele\'ye basın.',
   commitsKept: count => `Bu noktadan sonraki ${count} kayıt (commit) geçmişte kalır; geri alma bunların üstüne yeni değişiklik olarak görünür.`,
+  keptAsIs: (count, sample) => `Sonradan değişen ve bu kez kaydedilmeyen ${count} dosya (${sample}${count > 3 ? ', …' : ''}) olduğu gibi bırakılır.`,
   indexBack: 'Sonraki kayda hazırlanan (staged) dosyalar da eski haline döner.',
   ignoredKept: 'Git\'in atladığı dosyalar (gizli ayar dosyası .env gibi) kapsanmaz, olduğu gibi kalır.',
   restored: (count, target) => `${count} dosya ${target} öncesine döndü.`,

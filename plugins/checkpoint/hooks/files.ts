@@ -54,28 +54,47 @@ const HEAD = `$ErrorActionPreference = 'Stop'
 $d = ConvertFrom-Json -InputObject ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())))
 `
 
+// Review round 1: Windows PowerShell exits 1 whenever the last command failed, even one told to SilentlyContinue,
+// so a missing path made every snapshot fail. Each script checks a path before it acts, lets a real failure stop it
+// (ErrorActionPreference Stop: a locked file is exit 1, never hidden), and ends with an explicit exit 0.
 export const PS = {
-  remove: `${HEAD}foreach ($p in @($d.paths | ForEach-Object { $_ })) { Remove-Item -LiteralPath ([string]$p) -Force -ErrorAction SilentlyContinue }
+  remove: `${HEAD}foreach ($p in @($d.paths | ForEach-Object { $_ })) {
+  $q = [string]$p
+  if (Test-Path -LiteralPath $q) { Remove-Item -LiteralPath $q -Force }
+}
+exit 0
 `,
-  copy: `${HEAD}Remove-Item -LiteralPath $d.to -Force -ErrorAction SilentlyContinue
+  copy: `${HEAD}if (Test-Path -LiteralPath $d.to) { Remove-Item -LiteralPath $d.to -Force }
 if (-not (Test-Path -LiteralPath $d.from -PathType Leaf)) { exit 3 }
 Copy-Item -LiteralPath $d.from -Destination $d.to -Force
+exit 0
 `,
   write: `${HEAD}$dir = Split-Path -Parent $d.path
 if ($dir -and -not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
 [IO.File]::WriteAllText($d.path, [string]$d.text, (New-Object Text.UTF8Encoding $false))
+exit 0
 `,
   big: `${HEAD}Set-Location -LiteralPath $d.cwd
 foreach ($p in @($d.paths | ForEach-Object { $_ })) {
-  $f = Get-Item -LiteralPath ([string]$p) -Force -ErrorAction SilentlyContinue
-  if ($null -ne $f -and -not $f.PSIsContainer -and $f.Length -gt [int64]$d.bytes) { [string]$p }
+  $q = [string]$p
+  if (-not (Test-Path -LiteralPath $q -PathType Leaf)) { continue }
+  $f = Get-Item -LiteralPath $q -Force
+  if ($f.Length -gt [int64]$d.bytes) { $q }
 }
+exit 0
 `,
-  // Only folders named *.git directly in the store, and only a store named claude-checkpoint.
+  // Of these paths (relative to cwd), the ones there now, file or folder.
+  exists: `${HEAD}Set-Location -LiteralPath $d.cwd
+foreach ($p in @($d.paths | ForEach-Object { $_ })) { $q = [string]$p; if (Test-Path -LiteralPath $q) { $q } }
+exit 0
+`,
+  // Only folders named *.git directly in the store, and only a store named claude-checkpoint. A store that can't
+  // be dropped now (a file in use) is tried again at the next session's start.
   drop: `${HEAD}$store = [string]$d.store
 if (-not $store.TrimEnd('/', '\\').EndsWith('claude-checkpoint') -or -not (Test-Path -LiteralPath $store)) { exit 0 }
 $limit = (Get-Date).AddDays(-[int]$d.days)
 Get-ChildItem -LiteralPath $store -Directory -Filter '*.git' | Where-Object { $_.LastWriteTime -lt $limit } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+exit 0
 `,
 }
 
@@ -126,6 +145,17 @@ export async function filesOver(run: Run, paths: string[], cwd: string): Promise
   }
 
   return big
+}
+
+/** Of these paths (relative to `cwd`), the ones that exist now. */
+export async function existing(run: Run, paths: string[], cwd: string): Promise<string[]> {
+  if (paths.length === 0) return []
+  const out = windows
+    ? await ps(run, PS.exists, { cwd, paths }, cwd)
+    : await run(['sh', '-c', 'for p; do [ -e "$p" ] || [ -L "$p" ] && printf "%s\\n" "$p"; done; exit 0', 'sh', ...paths], { cwd })
+  if (out.exitCode !== 0) throw failed('checking files', out)
+
+  return out.stdout.replace(/\r/g, '').split('\n').filter(line => line !== '')
 }
 
 /** Drops the folders named *.git in `store` not written for `days` days. */

@@ -27,7 +27,8 @@ async function planned($: EngineInterface, repo: Scoped, entry: CheckpointEntry)
   const taken = await takenWith(run, repo, entry.commit)
   const isIndexMoved = taken.index !== null && taken.index !== changes.index
   if (changes.restore.length + changes.remove.length === 0 && !isIndexMoved) return { changes, index: taken.index, pending: null }
-  const stats = await numstat(run, repo, { tree: changes.tree, commit: entry.commit })
+  // A file the undo leaves as it is (git.ts plan, kept) adds no lines to what it changes.
+  const stats = (await numstat(run, repo, { tree: changes.tree, commit: entry.commit })).filter(stat => !changes.kept.includes(stat.path))
   const turnOf = (await read($, metaAtom))[entry.ref]?.turn ?? null
   const commits = await madeSince(run, repo, taken.head ?? null)
 
@@ -36,7 +37,7 @@ async function planned($: EngineInterface, repo: Scoped, entry: CheckpointEntry)
 
 // The same files, lines and staging area as the card the person said yes to.
 const isSamePlan = (a: PendingUndo, b: PendingUndo): boolean =>
-  JSON.stringify([a.restore, a.remove, a.added, a.removed, a.isIndexMoved, a.files]) === JSON.stringify([b.restore, b.remove, b.added, b.removed, b.isIndexMoved, b.files])
+  JSON.stringify([a.restore, a.remove, a.added, a.removed, a.isIndexMoved, a.files, a.kept]) === JSON.stringify([b.restore, b.remove, b.added, b.removed, b.isIndexMoved, b.files, b.kept])
 
 // Step one of an undo: work out what it would change and put that before the person in the pane.
 export async function ask($: EngineInterface, entry: CheckpointEntry): Promise<void> {

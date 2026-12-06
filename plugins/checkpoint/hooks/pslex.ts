@@ -1,4 +1,5 @@
-// Changed for claude-mods (2026-12-06): new file, the same in blast-radius and checkpoint.
+// Changed for claude-mods (2026-12-06): new file, first the same in blast-radius and checkpoint.
+// Review round 1 (checkpoint): ForEach-Object is a reader only with script blocks; git --output is a write.
 //
 // Reads a PowerShell command line closely enough to find each command in it. Quoted text is
 // text: '…' (with '' for a quote) and "…" (with `x and "" escapes). A backtick before a newline
@@ -301,7 +302,23 @@ function isReadingGit(args: readonly PsWord[]): boolean {
   if (verb === 'remote') return rest.length === 0 || ['-v', 'show', 'get-url'].includes(rest[0] ?? '')
   if (verb === 'config') return rest.some(word => ['--get', '--list', '-l', '--get-all', '--get-regexp'].includes(word))
 
+  // `git log --output=x`, `git diff --output x` write a file.
+  if (rest.some(word => word.startsWith('--output'))) return false
+
   return GIT_READERS.has(verb)
+}
+
+// -Process, -Begin, -End and the like each followed by a block, or bare blocks: nothing else.
+const BLOCK_PARAMS = /^-(?:p|pr|pro|proc|proce|proces|process|b|be|beg|begi|begin|e|en|end|rem|remainingscripts|parallel)$/i
+function isBlocksOnly(args: readonly PsWord[]): boolean {
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i]
+    if (word === undefined) continue
+    if (word.isParam && BLOCK_PARAMS.test(word.text) && args[i + 1]?.text === SUBEXPR) i += 1
+    else if (word.text !== SUBEXPR) return false
+  }
+
+  return true
 }
 
 /** A PowerShell line made only of commands that read or print, with no redirect into a file. */
@@ -314,12 +331,17 @@ export function isPsReadOnly(command: string): boolean {
     if (first === undefined) continue
     // A bare value (`$x`, `"text"`, a bracket's value) prints itself; an assignment writes a variable only.
     if (first.text === SUBEXPR) continue
+    // A lone value (`$_.Name`, `$x`) only prints itself; a method call on it (`$_.Delete()`) carries a bracket and is not one.
+    if (first.text.startsWith('$') && !first.text.includes(SUBEXPR) && rest.length === 0) continue
     const name = psName(first.text)
     if (name === 'git') {
       if (!isReadingGit(rest)) return false
       continue
     }
     if (!PS_READERS.has(name)) return false
+    // ForEach-Object reads only when it runs script blocks (read on their own): a member name (`% Delete`,
+    // `-MemberName MoveTo`) or -ArgumentList calls a method, which may delete, move or write.
+    if ((name === 'foreach-object' || name === '%') && !isBlocksOnly(rest)) return false
     // `-OutFile` writes a file whatever the command.
     if (rest.some(word => word.isParam && /^-outf/i.test(word.text))) return false
   }

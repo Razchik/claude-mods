@@ -68,7 +68,7 @@ test('on Windows the file jobs run as PowerShell, paths with spaces passed as da
   await prompt($)
   await tool($, { tool: 'PowerShell', command: 'Set-Content notes.txt x' })
 
-  expect(w.runs.some(run => ['rm', 'cp', 'sh', 'find'].includes(run.argv[0]))).toBe(false)
+  expect(w.runs.some(run => ['rm', 'cp', 'sh', 'find'].includes(run.argv[0] ?? ''))).toBe(false)
   const copy = w.runs.find(run => run.key === 'ps:copy')
   expect(copy?.argv.slice(0, 6)).toEqual(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand'])
   const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(copy?.init?.stdin ?? ''), c => c.charCodeAt(0))))

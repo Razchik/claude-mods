@@ -47,7 +47,9 @@ export const confirmOf = (): { label: string; hotkey: string } => words().confir
 export function notesOf(pending: PendingUndo): string[] {
   const said = words()
 
-  return [pending.commits > 0 ? said.commitsKept(pending.commits) : '', pending.isIndexMoved ? said.indexBack : '', said.ignoredKept].filter(note => note !== '')
+  const kept = pending.kept ?? []
+
+  return [kept.length > 0 ? said.keptAsIs(kept.length, kept.slice(0, 3).join(', ')) : '', pending.commits > 0 ? said.commitsKept(pending.commits) : '', pending.isIndexMoved ? said.indexBack : '', said.ignoredKept].filter(note => note !== '')
 }
 
 export const emptyText = (): string => `${words().emptyLead} · ${words().emptyRest}`

@@ -36,7 +36,7 @@ export function markUndone(meta: MetaMap, spec: { entries: CheckpointEntry[]; ta
   return out
 }
 
-export type PendingSpec = { changes: RestorePlan; stats: FileStat[]; turn: number | null; commits: number; isIndexMoved: boolean }
+export type PendingSpec = { changes: RestorePlan & { kept?: string[] }; stats: FileStat[]; turn: number | null; commits: number; isIndexMoved: boolean }
 
 export function pendingOf(entry: CheckpointEntry, spec: PendingSpec): PendingUndo {
   const { changes, stats } = spec
@@ -48,5 +48,5 @@ export function pendingOf(entry: CheckpointEntry, spec: PendingSpec): PendingUnd
 
   const counts = { restore: changes.restore.length, remove: changes.remove.length, added: sum('added'), removed: sum('removed') }
 
-  return { entry, turn: spec.turn, ...counts, files, commits: spec.commits, isIndexMoved: spec.isIndexMoved }
+  return { entry, turn: spec.turn, ...counts, files, commits: spec.commits, isIndexMoved: spec.isIndexMoved, kept: changes.kept ?? [] }
 }

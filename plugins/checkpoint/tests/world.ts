@@ -12,6 +12,9 @@ export type World = {
   // Answers by key: a git subcommand (`write-tree`, `commit-tree` …), `ps:<job>`, or the argv joined.
   answers: Record<string, { stdout?: string; exitCode?: number }>
   failing: string[]
+  // Files on the (pretend) disk, by full path with forward slashes, and the ones held open by another program.
+  disk: string[]
+  locked: string[]
   // Everything in order: `run:<key>` and `tool:<name>`, `toast:<text>`.
   log: string[]
   runs: { key: string; argv: string[]; init: any }[]
@@ -33,6 +36,8 @@ export function world(over: Partial<World> = {}): World {
       'for-each-ref': { stdout: '' },
     },
     failing: [],
+    disk: [],
+    locked: [],
     log: [],
     runs: [],
     ...over,
@@ -54,6 +59,35 @@ export function keyOf(argv: readonly string[]): string {
 }
 
 const slash = (path: string): string => path.replace(/\\/g, '/')
+
+/** The data a PowerShell job got on stdin. */
+export const jobData = (init: any): any => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(init?.stdin ?? ''), c => c.charCodeAt(0))))
+
+/**
+ * A PowerShell file job answered as Windows PowerShell answers that script (tests/windows-scripts.check.mjs runs the
+ * real one): a locked file is exit 1; a missing path is exit 1 unless the script checks for it first, since PowerShell
+ * exits 1 after any failed command, even one told to SilentlyContinue.
+ */
+function psJob(w: World, job: string, init: any): { exitCode: number; stdout: string } | null {
+  const data = jobData(init)
+  const paths: string[] = (data.paths ?? []).map(slash)
+  if (job === 'remove') {
+    if (paths.some(path => w.locked.includes(path))) return { exitCode: 1, stdout: '' }
+    const isMissingFatal = !PS.remove.includes('Test-Path')
+    const isMissing = paths.some(path => !w.disk.includes(path))
+    w.disk = w.disk.filter(path => !paths.includes(path))
+
+    return { exitCode: isMissingFatal && isMissing ? 1 : 0, stdout: '' }
+  }
+  if (job === 'exists') {
+    const base = slash(data.cwd ?? '')
+    const full = (path: string) => (/^[A-Za-z]:\//.test(path) ? path : `${base}/${path}`)
+
+    return { exitCode: 0, stdout: paths.filter(path => w.disk.includes(full(path))).map(path => `${path}\n`).join('') }
+  }
+
+  return null
+}
 
 export function stub(on: any, w: World): void {
   mock.clock(on, { now: Date.parse('2026-12-06T12:00:00Z') })
@@ -84,6 +118,8 @@ export function stub(on: any, w: World): void {
     w.log.push(`run:${key}`)
     w.runs.push({ key, argv: e.argv, init: e.init })
     if (w.failing.includes(`throw:${key}`)) throw new Error(`${e.argv[0]}: not found`)
+    const job = key.startsWith('ps:') && w.answers[key] === undefined ? psJob(w, key.slice(3), e.init) : null
+    if (job !== null) return { value: { ...job, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     const answer = w.answers[key] ?? {}
 
     return { value: { exitCode: w.failing.includes(key) ? 1 : (answer.exitCode ?? 0), stdout: answer.stdout ?? '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }

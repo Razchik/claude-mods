@@ -37,6 +37,9 @@ export type PendingUndo = {
   commits: number
   // The staging area differs from the checkpoint's, and the undo brings it back too.
   isIndexMoved: boolean
+  // Files the checkpoint has that were left out of the state saved now (grown past 5 MB, ignored since): the undo
+  // leaves them as they are. Absent in a card saved by an older copy.
+  kept?: string[]
 }
 
 export type CheckpointStatus = {

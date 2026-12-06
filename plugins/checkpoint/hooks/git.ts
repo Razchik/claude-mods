@@ -5,7 +5,7 @@
 
 import type { ProcessRunInit, ProcessRunResult } from 'claude-code'
 
-import { copyFile, dropOld, filesOver, isWindowsNow, removeFiles, writeText } from './files'
+import { copyFile, dropOld, existing, filesOver, isWindowsNow, removeFiles, writeText } from './files'
 import { keyOf } from './key'
 import type { CheckpointEntry } from '../types'
 
@@ -30,7 +30,7 @@ export const KEEP = 30
 const HEAD_TRAILER = 'Checkpoint-Head'
 const INDEX_TRAILER = 'Checkpoint-Index'
 // A shadow repo has no .gitignore of its own: what a folder's tools rebuild stays out (info/exclude).
-const SHADOW_SKIP = ['node_modules/', '.venv/', 'venv/', '__pycache__/', '.next/', '.nuxt/', 'dist/', 'build/', 'target/', '.gradle/', '.dart_tool/', 'Pods/', '.cache/', '.DS_Store']
+const SHADOW_SKIP = ['node_modules/', '.venv/', 'venv/', '__pycache__/', '.next/', '.nuxt/', 'dist/', 'build/', 'target/', '.gradle/', '.dart_tool/', 'Pods/', '.cache/', '.DS_Store', '.env*']
 // macOS: /usr/bin/git is an Xcode shim that fails until the Xcode license is accepted.
 const GIT_BINARIES = ['git', '/Library/Developer/CommandLineTools/usr/bin/git']
 const ARGV_CHUNK = 200
@@ -223,13 +223,15 @@ export async function prune(run: Run, repo: Scoped, keep = KEEP): Promise<Checkp
   return all.slice(0, keep)
 }
 
-export function parseNameStatus(out: string): RestorePlan {
+// `gone`: paths the checkpoint has and the tree written now lacks (D), which `restore` also holds.
+export function parseNameStatus(out: string): RestorePlan & { gone: string[] } {
   const parts = out.split('\0').filter(part => part !== '')
-  const plan: RestorePlan = { restore: [], remove: [] }
+  const plan = { restore: [] as string[], remove: [] as string[], gone: [] as string[] }
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const path = parts[i + 1] ?? ''
     if (parts[i] === 'A') plan.remove.push(path)
     else plan.restore.push(path)
+    if (parts[i] === 'D') plan.gone.push(path)
   }
 
   return plan
@@ -238,12 +240,17 @@ export function parseNameStatus(out: string): RestorePlan {
 // What undoing to `commit` changes: files to bring back from it, and files made since to remove.
 // `tree` is the work tree as written now, for a diffstat against the same state.
 // `index` is the staging area now, to tell whether an undo would change it too.
-export async function plan(run: Run, repo: Repo, commit: string): Promise<RestorePlan & { tree: string; index: string | null }> {
+// Changed in review round 1: `kept` are files the checkpoint has that the tree written now left out although they are
+// still on disk (grown past 5 MB, or ignored since). Their current version was never saved, so the undo leaves them as
+// they are rather than writing the old one over it, and the confirm card names them.
+export async function plan(run: Run, repo: Repo, commit: string): Promise<RestorePlan & { tree: string; index: string | null; kept: string[] }> {
   const now = await writeTree(run, repo)
   const out = await run(argvOf(repo, ['diff', '--name-status', '--no-renames', '-z', `${commit}^{tree}`, now.tree]), { cwd: repo.root })
   if (out.exitCode !== 0) throw new Error(`git diff failed: ${out.stderr.trim().slice(0, 200)}`)
+  const { gone, ...changes } = parseNameStatus(out.stdout)
+  const kept = new Set((await Promise.all(chunks(gone).map(part => existing(run, part, repo.root)))).flat())
 
-  return { ...parseNameStatus(out.stdout), ...now }
+  return { restore: changes.restore.filter(path => !kept.has(path)), remove: changes.remove, kept: gone.filter(path => kept.has(path)), ...now }
 }
 
 // `--numstat -z` rows: "added<TAB>removed<TAB>path" each ended by NUL; "-" for a binary file.
