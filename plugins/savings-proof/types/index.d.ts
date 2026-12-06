@@ -18,7 +18,7 @@ export type Row = {
   session: string
   toolUseId: string | null
   mod: string
-  /** The part of a mod with parts (Input Router: file, connector or web). Empty when the line has none. */
+  /** The part of a mod with parts (Context Distiller: file, connector or web). Empty when the line has none. */
   part: string
   action: string
   before: number

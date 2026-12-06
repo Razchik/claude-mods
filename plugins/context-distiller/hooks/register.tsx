@@ -2,7 +2,7 @@ import type { EngineInterface, ModelUsage, Register, SessionMessage } from 'clau
 
 import type { Card, CardPart, CardTool } from '../types'
 
-// Input Router: anything big that comes into the chat from outside is read by Haiku first, and Claude gets
+// Context Distiller: anything big that comes into the chat from outside is read by Haiku first, and Claude gets
 // short notes and a path to the full thing. Two parts, one switch:
 //   file       a whole Read of a big text file or PDF (was Read Router)
 //   connector  a big connector (MCP) result (was Connector Reader)
@@ -11,17 +11,24 @@ import type { Card, CardPart, CardTool } from '../types'
 // A side pane shows each hand-off to Haiku as it happens: what went in, what came back, what it cost.
 //
 // The web part (repeat WebFetch, from claude-code-templates) was removed on 2026-11-03. It is archived in
-// ~/.claude/mods-archive/input-router-web-part-2026-11-03/. Everything here is Ben AI's own code.
+// ~/.claude/mods-archive/context-distiller-web-part-2026-11-03/. Everything here is Ben AI's own code.
 //
 // Results with images belong to Efficient Browser Use, so image files and image blocks pass on untouched.
 
-const NAME = 'input-router'
-const TITLE = 'Input Router'
+const NAME = 'context-distiller'
+const TITLE = 'Context Distiller'
 type Part = CardPart
 const PARTS: readonly Part[] = ['file', 'connector']
 
-const MODEL = 'claude-haiku-5-5'
-const MODEL_ALIAS = 'haiku'
+// The helper model. Haiku is the default; the person picks Sonnet per file (see chooseModel). Connector results
+// and shell output always go to Haiku.
+type Choice = 'haiku' | 'sonnet'
+const MODELS: Record<Choice, { id: string; alias: string; name: string }> = {
+  haiku: { id: 'claude-haiku-5-5', alias: 'haiku', name: 'Haiku' },
+  sonnet: { id: 'claude-sonnet-5-5', alias: 'sonnet', name: 'Sonnet' },
+}
+const MODEL = MODELS.haiku.id
+const nameOf = (model: string | undefined) => (model && /sonnet/i.test(model) ? 'Sonnet' : 'Haiku')
 // Every Haiku request stays under 100k tokens, Haiku's cheap tier. JSON and logs run about 2 characters a
 // token, not 4 (Connector Reader sent 260k characters and Haiku counted 107,756 tokens), so a request is
 // kept under this many characters.
@@ -103,9 +110,9 @@ const NOTE_MAX = 12_000
 // ---------- pane ----------
 const PANE = 'haiku'
 const PANE_TITLE = 'Haiku hand-offs'
-const CARDS = { plugin: 'input-router', key: 'cards' } as const
-const OPEN = { plugin: 'input-router', key: 'open' } as const
-const OFF = { plugin: 'input-router', key: 'off' } as const
+const CARDS = { plugin: 'context-distiller', key: 'cards' } as const
+const OPEN = { plugin: 'context-distiller', key: 'open' } as const
+const OFF = { plugin: 'context-distiller', key: 'off' } as const
 const CARDS_MAX = 30
 const CARDS_ALL = 150
 // Notes kept per card, and drawn when one is open (one drawing draws at most 100,000 characters).
@@ -173,14 +180,14 @@ let polling = false
 let currentSid = ''
 // The chat's folder, for paths a shell command names from it.
 let cwd = ''
-// "input-router:file": false in switches.json turns one part off in every chat.
+// "context-distiller:file": false in switches.json turns one part off in every chat.
 const globalOff = new Set<Part>()
-// /input-router off <part> and /input-router full hold for one chat, keyed by session id.
+// /context-distiller off <part> and /context-distiller full hold for one chat, keyed by session id.
 const chatOff = new Map<string, Set<Part>>()
 const fullNext = new Set<string>()
 const done = new Map<string, Done[]>()
 const RECENT_MAX = 8
-// "input-router:hidden": true in switches.json keeps the pane shut in every chat; Hide shuts it in one chat.
+// "context-distiller:hidden": true in switches.json keeps the pane shut in every chat; Hide shuts it in one chat.
 let globalHidden = false
 const hiddenIn = new Set<string>()
 
@@ -244,7 +251,7 @@ const PS_HEAD = `${PS_OPEN_FILE} $n=[Math]::Min([long]$env:MODS_BYTES,$f.Length)
 const PS_TAIL = `${PS_OPEN_FILE} $n=[Math]::Min([long]$env:MODS_BYTES,$f.Length); [void]$f.Seek(-$n,'End'); ${PS_READ_REST}`
 const PS_LINES = `[Console]::Out.Write([string][Linq.Enumerable]::Count([IO.File]::ReadLines($env:MODS_PATH)))`
 
-// The /mods switchboard's Open button writes ~/.claude/mods/.open-input-router-<session id>: open the pane in
+// The /mods switchboard's Open button writes ~/.claude/mods/.open-context-distiller-<session id>: open the pane in
 // that chat (even after Hide or the X), then remove the file. The open is the mod's own, so a narrow window
 // may hold it undrawn; the toast then names the command, which always places it.
 async function checkOpen($: EngineInterface) {
@@ -259,7 +266,7 @@ async function checkOpen($: EngineInterface) {
   const opened = await showPane($, '/mods Open')
   if (!opened.isPlaced) {
     void Promise.resolve()
-      .then(() => $.ui.toast(`${PANE_TITLE} is waiting for a wider window. Type /input-router pane to show it now.`))
+      .then(() => $.ui.toast(`${PANE_TITLE} is waiting for a wider window. Type /context-distiller pane to show it now.`))
       .catch(() => undefined)
   }
 }
@@ -274,7 +281,7 @@ async function partOn($: EngineInterface, part: Part) {
   return !chatOff.get(await sessionId($))?.has(part)
 }
 
-// /input-router full: true once, for the next input a part would have acted on.
+// /context-distiller full: true once, for the next input a part would have acted on.
 async function takeFull($: EngineInterface) {
   if (fullNext.size === 0) return false
   return fullNext.delete(await sessionId($))
@@ -362,16 +369,17 @@ type Asked = Awaited<ReturnType<EngineInterface['model']['complete']>>
 
 // One Haiku request. The full id first; if it is refused (an allowlist, or no effort on this model), the
 // alias resolves to the session's Haiku.
-async function ask($: EngineInterface, system: string, prompt: string, maxTokens: number, signal: AbortSignal | undefined) {
+async function ask($: EngineInterface, system: string, prompt: string, maxTokens: number, signal: AbortSignal | undefined, choice: Choice = 'haiku') {
   const request = { prompt, system, maxTokens, timeoutMs: CALL_MS }
   const opts = signal ? { signal } : undefined
+  const m = MODELS[choice]
   try {
-    const r = await $.model.complete({ model: MODEL, effort: 'low', ...request }, opts)
-    if (r.isAnswered || r.reason !== 'api-error') return { model: MODEL, r }
+    const r = await $.model.complete({ model: m.id, effort: 'low', ...request }, opts)
+    if (r.isAnswered || r.reason !== 'api-error') return { model: m.id, r }
   } catch {
     // The alias is the second try.
   }
-  return { model: MODEL_ALIAS, r: (await $.model.complete({ model: MODEL_ALIAS, ...request }, opts)) as Asked }
+  return { model: m.alias, r: (await $.model.complete({ model: m.alias, ...request }, opts)) as Asked }
 }
 
 function usageOf(r: Asked): Call {
@@ -413,7 +421,7 @@ async function ledger(
   }
 }
 
-// What /input-router lists, and a toast.
+// What /context-distiller lists, and a toast.
 async function remember($: EngineInterface, d: Omit<Done, 'at'>) {
   const sid = await sessionId($)
   const list = done.get(sid) ?? []
@@ -441,7 +449,9 @@ let cardN = 0
 
 // Haiku 5.5 list prices per token, the same table Savings Proof uses (claude-api skill, model-migration.md,
 // read 2026-11-02). Each request is priced on its own tier. No usage means no price, not a guess.
-function haikuUsd(calls: readonly Call[]): number | null {
+function haikuUsd(calls: readonly Call[], choice: Choice = 'haiku'): number | null {
+  // No Sonnet price table is kept here, so a Sonnet hand-off shows no price rather than a guess.
+  if (choice !== 'haiku') return null
   if (calls.length === 0 || calls.every(c => c.in === 0 && c.out === 0)) return null
   return calls.reduce((s, c) => s + (c.in <= 100_000 ? c.in * 0.1e-6 + c.out * 0.5e-6 : c.in * 0.5e-6 + c.out * 2.5e-6), 0)
 }
@@ -516,7 +526,7 @@ async function setCard($: EngineInterface, card: Card | null | undefined, patch:
 }
 
 // Live line while the requests run side by side.
-const reading = (answered: number, of: number) => (of > 1 ? `Haiku is reading ${of} parts: ${answered} of ${of} done` : 'Haiku is reading')
+const reading = (answered: number, of: number, who = 'Haiku') => (of > 1 ? `${who} is reading ${of} parts: ${answered} of ${of} done` : `${who} is reading`)
 
 // ============================================================================
 // File part (was Read Router)
@@ -531,6 +541,8 @@ const FILE_SYSTEM = [
 // The notes body is kept; the header and footer around it are written when they are served, so they can say
 // whether Haiku wrote them for this task or earlier.
 type Notes = {
+  /** Which helper wrote the notes (Haiku or Sonnet); saved with them so a later chat names the right one. */
+  by?: string
   body: string
   about: string
   // Said at the end: what the notes cover and when to read exact lines.
@@ -840,18 +852,18 @@ function promptFor(src: Source, part: Chunk, i: number, of: number, words: numbe
 }
 
 // null: a helper call failed, so the Read goes through as it is. The pane card follows every request.
-async function makeNotes($: EngineInterface, src: Source, before: number, label: string, signal: AbortSignal, task: Task): Promise<Notes | null> {
+async function makeNotes($: EngineInterface, src: Source, before: number, label: string, signal: AbortSignal, task: Task, choice: Choice = 'haiku'): Promise<Notes | null> {
   const of = src.chunks.length
   const words = Math.max(150, Math.min(600, Math.round(NOTE_WORDS / of)))
   const plainNoun = src.noun ?? 'file'
-  const card = await newCard($, { part: 'file', tool: src.tool ?? 'Read', label: src.label ?? baseName(src.path), where: src.where ?? src.path, before, requests: of, phase: 'working', state: reading(0, of) })
+  const card = await newCard($, { part: 'file', tool: src.tool ?? 'Read', label: src.label ?? baseName(src.path), where: src.where ?? src.path, before, requests: of, phase: 'working', state: reading(0, of, MODELS[choice].name) })
   let answered = 0
   try {
     const answers = await Promise.all(
       src.chunks.map((part, i) =>
-        ask($, FILE_SYSTEM, promptFor(src, part, i, of, words, task), words * 2 + 300, signal).then(async a => {
+        ask($, FILE_SYSTEM, promptFor(src, part, i, of, words, task), words * 2 + 300, signal, choice).then(async a => {
           answered += 1
-          await setCard($, card, { answered, state: reading(answered, of) })
+          await setCard($, card, { answered, state: reading(answered, of, MODELS[choice].name) })
           return a
         }),
       ),
@@ -862,7 +874,7 @@ async function makeNotes($: EngineInterface, src: Source, before: number, label:
       calls.push(usageOf(r))
       if (!r.isAnswered || !r.text.trim()) {
         await log($, 'file', 'helper', `part ${i + 1} of ${of} for ${src.path}: ${r.isAnswered ? 'empty' : r.reason}`)
-        await setCard($, card, { phase: 'failed', state: `Haiku failed, so Claude got the plain ${plainNoun}`, usd: haikuUsd(calls) })
+        await setCard($, card, { phase: 'failed', state: `${MODELS[choice].name} failed, so Claude got the plain ${plainNoun}`, usd: haikuUsd(calls, choice) })
         return null
       }
       const part = src.chunks[i]!
@@ -873,9 +885,9 @@ async function makeNotes($: EngineInterface, src: Source, before: number, label:
       bodies.push(`${head}${clean(r.text)}`)
     }
     const helper = helperOf(answers[0]?.model ?? MODEL, calls)
-    const notes: Notes = { body: bodies.join('\n\n'), about: src.about, covers: src.covers, exact: src.exact, before, helper, detail: null, label, full: src.full, ...(src.noun && { noun: src.noun }) }
+    const notes: Notes = { by: MODELS[choice].name, body: bodies.join('\n\n'), about: src.about, covers: src.covers, exact: src.exact, before, helper, detail: null, label, full: src.full, ...(src.noun && { noun: src.noun }) }
     const text = frame(src.path, notes, 'fresh')
-    await setCard($, card, { phase: 'done', state: 'Done. Claude got these notes', after: tokens(text), notes: text, usd: haikuUsd(calls), full: src.full })
+    await setCard($, card, { phase: 'done', state: 'Done. Claude got these notes', after: tokens(text), notes: text, usd: haikuUsd(calls, choice), full: src.full })
     lastCard.set(src.path, card)
     return notes
   } finally {
@@ -890,19 +902,20 @@ const lastCard = new Map<string, Card>()
 function frame(path: string, n: Notes, how: How) {
   const output = n.noun === 'output'
   const noun = output ? 'output' : 'file'
+  const by = n.by ?? nameOf(n.helper?.model)
   const who =
     how === 'fresh'
-      ? `Haiku (a helper model) read this ${noun} for this task and wrote these notes.`
+      ? `${by} (a helper model) read this ${noun} for this task and wrote these notes.`
       : how === 'kept'
-        ? `Haiku (a helper model) wrote these notes earlier in this chat. The ${noun} has not changed since.`
-        : `Haiku (a helper model) wrote these notes in an earlier chat. The ${noun} has not changed since.`
+        ? `${by} (a helper model) wrote these notes earlier in this chat. The ${noun} has not changed since.`
+        : `${by} (a helper model) wrote these notes in an earlier chat. The ${noun} has not changed since.`
   const again = output ? 'run the command again or read the saved output' : 'read the file again'
   const covers = `${n.covers}${how === 'fresh' ? ' and were written for this task' : ''}. You do not need to ${again} to check them.`
   const subject = output ? `the output of \`${n.label}\`` : path
   const thing = output ? 'the saved output' : extOf(path) === 'pdf' ? 'these pages' : 'this file'
   const full = output
-    ? `Reading all or most of ${thing} again returns these same notes. For the exact text of all of it, ask the person to type /input-router full, then read it again.`
-    : `Reading ${thing} again, or a range of ${EDIT_LINES} lines or more or over about ${MIN_TOKENS.toLocaleString('en-US')} tokens, returns these same notes. For the exact text of all of it, ask the person to type /input-router full, then read it again.`
+    ? `Reading all or most of ${thing} again returns these same notes. For the exact text of all of it, ask the person to type /context-distiller full, then read it again.`
+    : `Reading ${thing} again, or a range of ${EDIT_LINES} lines or more or over about ${MIN_TOKENS.toLocaleString('en-US')} tokens, returns these same notes. For the exact text of all of it, ask the person to type /context-distiller full, then read it again.`
   return [`[${TITLE}] Notes on ${subject}. ${who}`, n.about, '', n.body, '', covers, n.exact, full].join('\n')
 }
 
@@ -925,6 +938,7 @@ async function loadNotes($: EngineInterface, path: string, key: string): Promise
       exact: str(o.exact),
       before: o.before,
       helper: null,
+      by: o.by === 'Sonnet' ? 'Sonnet' : 'Haiku',
       detail: typeof o.detail === 'string' ? o.detail : null,
       label: String(o.label ?? baseName(path)),
       full: str(o.full) || path,
@@ -1040,7 +1054,7 @@ async function recordFile($: EngineInterface, e: { tool_use_id?: string; agentId
 const UNCHANGED = (path: string) =>
   [
     `[${TITLE}] ${path} is unchanged since your last Read, and the ${TITLE} notes from that Read still cover it. You do not need to read the file again to check them.`,
-    `Read exact lines (offset and limit, ${SMALL_RANGE}) only when you must quote exact text, or right before you Edit or Write this file. The person can type /input-router full to let the next whole read through.`,
+    `Read exact lines (offset and limit, ${SMALL_RANGE}) only when you must quote exact text, or right before you Edit or Write this file. The person can type /context-distiller full to let the next whole read through.`,
   ].join('\n')
 
 // A ranged Read of many lines of a file whose notes are already in this loop gets one line after its result.
@@ -1066,6 +1080,30 @@ function coverLine(path: string, share: number) {
   return `[${TITLE}] You have now read ${pct(share)} of ${path} in pieces. A read of ${EDIT_LINES} lines or more of it now returns its notes. Read ranges ${SMALL_RANGE}, only to quote exact text or right before an Edit.`
 }
 
+// The two questions before a file is distilled: "Distill <name>?", then, only after a yes, which model (Haiku is
+// the first option, so the default). One answer per file version, shared by reads in flight and by later reads of
+// the same file, so a ranged Read loop never asks twice. null: no (or nobody to ask), so the read passes as it ran.
+const decisions = new Map<string, Promise<Choice | null>>()
+async function chooseModel($: EngineInterface, path: string, stat: { mtimeMs: number; size: number }): Promise<Choice | null> {
+  const key = `${path}|${stat.mtimeMs}|${stat.size}`
+  const known = decisions.get(key)
+  if (known) return known
+  const name = baseName(path)
+  const deciding = (async (): Promise<Choice | null> => {
+    try {
+      const yes = await $.ui.ask(`Distill ${name}?`, { options: ['Yes', 'No'], header: 'Distill' })
+      if (yes !== 'Yes') return null
+      const model = await $.ui.ask(`Which model should distill ${name}?`, { options: ['haiku', 'sonnet'], header: 'Model' })
+      return /sonnet/i.test(model) ? 'sonnet' : 'haiku'
+    } catch (err) {
+      await log($, 'file', 'ask', err)
+      return null
+    }
+  })()
+  decisions.set(key, deciding)
+  return deciding
+}
+
 // The file's notes for this task (kept in memory or on disk, or fresh from Haiku), in place of `before` tokens of
 // raw text: a whole read, a piece over the limit, or a piece past the piece counter. null: the read passes as it
 // ran (a helper failure, a binary file, or notes that would not be shorter than the text).
@@ -1082,7 +1120,13 @@ async function fileNotes(
   const key = notesKey(e.file_path, stat, task)
   const got = await notesFor($, e.file_path, key, async () => {
     const src = await textSource($, e.file_path, stat.size)
-    return src ? makeNotes($, { ...src, tool }, before, baseName(e.file_path), signal, task) : null
+    if (!src) return null
+    const choice = await chooseModel($, e.file_path, stat)
+    if (!choice) {
+      await log($, 'file', 'pass', `${e.file_path}: the person chose not to distill it, so the ${tool} passes`)
+      return null
+    }
+    return makeNotes($, { ...src, tool }, before, baseName(e.file_path), signal, task, choice)
   })
   if (!got) return null
   if (got.how === 'fresh') await saveNotes($, e.file_path, key, got.notes)
@@ -1162,7 +1206,7 @@ async function pass($: EngineInterface, size: number, why: string) {
   if (size >= PASS_LOG_TOKENS) await log($, 'file', 'pass', why)
 }
 
-// /input-router full is taken only by a Read the file part would have changed, by the same rules as above.
+// /context-distiller full is taken only by a Read the file part would have changed, by the same rules as above.
 async function wouldRoute($: EngineInterface, e: { file_path: string; offset?: number; limit?: number; pages?: string; agentId?: string }, ext: string) {
   if (isInstruction(e.file_path)) return false
   if (ext === 'pdf') {
@@ -1561,7 +1605,7 @@ async function connector(
     return ran
   }
   if (await takeFull($)) {
-    await log($, 'connector', 'full', `${tool}: let through whole by /input-router full`)
+    await log($, 'connector', 'full', `${tool}: let through whole by /context-distiller full`)
     return ran
   }
 
@@ -1763,16 +1807,16 @@ async function statusText($: EngineInterface) {
     const state = globalOff.has(p)
       ? `off in every chat ("${NAME}:${p}": false in switches.json)`
       : chatOff.get(sid)?.has(p)
-        ? `off in this chat (/input-router on ${p})`
+        ? `off in this chat (/context-distiller on ${p})`
         : 'on'
     const sum = mine.length
       ? `${mine.length} handled, ${fmt(mine.reduce((s, d) => s + d.before, 0))} to ${fmt(mine.reduce((s, d) => s + d.after, 0))} tokens`
       : 'nothing handled yet'
     lines.push(`- ${p[0]!.toUpperCase()}${p.slice(1)}: ${state}. ${sum}. When: ${ABOUT[p]}.`)
   }
-  lines.push(`- /input-router full: ${fullNext.has(sid) ? 'armed. The next big input comes through whole.' : 'lets the next big input through whole, once.'}`)
+  lines.push(`- /context-distiller full: ${fullNext.has(sid) ? 'armed. The next big input comes through whole.' : 'lets the next big input through whole, once.'}`)
   lines.push(
-    `- Pane: ${globalHidden ? `hidden in every chat ("${NAME}:hidden": true in switches.json)` : hiddenIn.has(sid) ? 'hidden in this chat. /input-router pane shows it' : 'opens when Haiku reads something. /input-router pane opens it now'}.`,
+    `- Pane: ${globalHidden ? `hidden in every chat ("${NAME}:hidden": true in switches.json)` : hiddenIn.has(sid) ? 'hidden in this chat. /context-distiller pane shows it' : 'opens when Haiku reads something. /context-distiller pane opens it now'}.`,
   )
   if (list.length) lines.push(`- Recent: ${list.slice(-RECENT_MAX).reverse().map(d => `${d.label} ${fmt(d.before)} to ${fmt(d.after)} (${d.part}, ${d.how})`).join('; ')}.`)
   lines.push(`- Ledger: ${claudeDir}/mods-logs/savings.jsonl`)
@@ -2228,8 +2272,8 @@ export const register: Register = on => {
     await isWin($)
     try {
       await $.command.register({
-        name: 'input-router',
-        description: 'Input Router. No argument: what it did in this chat. full: let the next big input through whole. off/on file|connector. pane: show the Haiku pane',
+        name: 'context-distiller',
+        description: 'Context Distiller. No argument: what it did in this chat. full: let the next big input through whole. off/on file|connector. pane: show the Haiku pane',
         argumentHint: '[full | pane | off <file|connector> | on <file|connector>]',
         immediate: true,
       })
@@ -2290,7 +2334,9 @@ export const register: Register = on => {
           await log($, 'file', 'pass', `${e.file_path}: permission check said ${check.decision}${check.reason ? ` (${check.reason})` : ''}, so core answers`)
           return null
         }
-        return makeNotes($, plan.src, plan.before, plan.label, next.signal, task)
+        const choice = await chooseModel($, e.file_path, stat)
+        if (!choice) return null
+        return makeNotes($, plan.src, plan.before, plan.label, next.signal, task, choice)
       })
       if (!got) return next(e)
       if (!checked && (await $.tool.check({ tool: 'Read', input })).decision !== 'allow') return next(e)
@@ -2396,7 +2442,7 @@ export const register: Register = on => {
       try {
         hiddenIn.add(await sessionId($))
         void Promise.resolve()
-          .then(() => $.ui.toast(`${PANE_TITLE} closed in this chat. Type /input-router pane, or press Open in /mods, to show it again.`))
+          .then(() => $.ui.toast(`${PANE_TITLE} closed in this chat. Type /context-distiller pane, or press Open in /mods, to show it again.`))
           .catch(() => undefined)
       } catch {
         // The pane closes anyway.
@@ -2409,7 +2455,7 @@ export const register: Register = on => {
     hiddenIn.add(await sessionId($))
     await $.ui.close({ id: PANE }).catch(() => undefined)
     void Promise.resolve()
-      .then(() => $.ui.toast(`${PANE_TITLE} hidden in this chat. Type /input-router pane, or press Open in /mods, to show it again.`))
+      .then(() => $.ui.toast(`${PANE_TITLE} hidden in this chat. Type /context-distiller pane, or press Open in /mods, to show it again.`))
       .catch(() => undefined)
     return { element: e.element }
   })
@@ -2540,7 +2586,7 @@ export const register: Register = on => {
   })
 
   // ---------- command ----------
-  on('command.run', { command: 'input-router' }, async ($, e) => {
+  on('command.run', { command: 'context-distiller' }, async ($, e) => {
     await readSwitch($)
     if (off) return { text: `${TITLE} is off. Turn it on with /mods.` }
     const sid = await sessionId($)
@@ -2554,7 +2600,7 @@ export const register: Register = on => {
     if (verb === 'pane') {
       hiddenIn.delete(sid)
       if (globalHidden) return { text: `${TITLE}: the pane is hidden in every chat. Press Shown in /mods, or remove "${NAME}:hidden" from switches.json, to show it.` }
-      const opened = await showPane($, '/input-router pane').catch(async err => {
+      const opened = await showPane($, '/context-distiller pane').catch(async err => {
         await log($, 'mod', 'pane open', err)
         return null
       })
@@ -2564,7 +2610,7 @@ export const register: Register = on => {
       return { text: `${TITLE}: pane opened with ${count} card${count === 1 ? '' : 's'} from this chat. New cards show up when Haiku reads a big file or connector result.` }
     }
     if ((verb === 'off' || verb === 'on') && what !== undefined && REMOVED.has(what)) {
-      return { text: `${TITLE}: the web part was removed on 2026-11-03. Input Router has two parts now: file and connector.` }
+      return { text: `${TITLE}: the web part was removed on 2026-11-03. Context Distiller has two parts now: file and connector.` }
     }
     if ((verb === 'off' || verb === 'on') && what !== undefined && PART_WORDS[what]) {
       const part = PART_WORDS[what]!
@@ -2576,6 +2622,6 @@ export const register: Register = on => {
       const global = verb === 'on' && globalOff.has(part) ? ` It is still off in every chat: switches.json has "${NAME}:${part}": false.` : ''
       return { text: `${TITLE}: the ${part} part is ${verb} in this chat.${global}` }
     }
-    return { text: `${TITLE}: unknown "${e.args.trim()}". Use /input-router, /input-router full, /input-router pane, or /input-router off file (or connector) and on to undo.\n\n${await statusText($)}` }
+    return { text: `${TITLE}: unknown "${e.args.trim()}". Use /context-distiller, /context-distiller full, /context-distiller pane, or /context-distiller off file (or connector) and on to undo.\n\n${await statusText($)}` }
   })
 }

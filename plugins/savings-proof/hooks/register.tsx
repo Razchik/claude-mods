@@ -222,7 +222,7 @@ function localDay(ms: number) {
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 
 // Renamed mods keep their old name on old ledger lines, so both names show the new one.
-// Image Offload became Efficient Browser Use. Input Router merged Read Router, Connector Reader and Web Fetch
+// Image Offload became Efficient Browser Use. Context Distiller merged Read Router, Connector Reader and Web Fetch
 // Cache; the old three keep their own names, so old and new numbers stay apart.
 const MOD_NAMES: Record<string, string> = {
   'jev-model-router': 'Model Router',
@@ -231,7 +231,8 @@ const MOD_NAMES: Record<string, string> = {
   'haiku-compaction': 'Haiku Compaction',
   'image-offload': 'Efficient Browser Use',
   'efficient-browser-use': 'Efficient Browser Use',
-  'input-router': 'Input Router',
+  'input-router': 'Context Distiller',
+  'context-distiller': 'Context Distiller',
   'read-router': 'Read Router',
   'connector-reader': 'Connector Reader',
   'web-fetch-cache': 'Web Fetch Cache',
@@ -239,10 +240,10 @@ const MOD_NAMES: Record<string, string> = {
 
 const modName = (mod: string) => MOD_NAMES[mod] ?? mod
 
-// A mod with parts (Input Router: file, connector, web) shows the part after its name.
+// A mod with parts (Context Distiller: file, connector, web) shows the part after its name.
 const rowName = (r: Pick<Row, 'mod' | 'part'>) => (r.part ? `${modName(r.mod)} · ${r.part}` : modName(r.mod))
 
-// Tokens saved per part, for each mod whose lines carry a part: "Input Router: file saved 12,000 (2) · ...".
+// Tokens saved per part, for each mod whose lines carry a part: "Context Distiller: file saved 12,000 (2) · ...".
 function partLines(rows: readonly Row[]): string[] {
   const mods = new Map<string, Map<string, { saved: number; n: number }>>()
   for (const r of rows) {
@@ -255,7 +256,7 @@ function partLines(rows: readonly Row[]): string[] {
     parts.set(r.part, t)
     mods.set(name, parts)
   }
-  // Input Router's own order first, then any other part by name.
+  // Context Distiller's own order first, then any other part by name.
   const rank = (part: string) => {
     const i = ['file', 'connector', 'web'].indexOf(part)
     return i === -1 ? 99 : i

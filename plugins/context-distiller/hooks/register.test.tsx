@@ -1,0 +1,140 @@
+import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+
+type On = Parameters<TestBody>[1]
+
+// A file big enough to be distilled (over 2,000 tokens, about 8,000 characters).
+const PATH = '/Users/test/project/big-report.md'
+const BIG = Array.from({ length: 400 }, (_, i) => `Line ${i + 1}: the quarterly figures moved by ${i} percent in the north region.`).join('\n')
+
+type World = {
+  asked: string[]
+  /** What the dialog answers, by order: the first question, then the second. */
+  answers: string[]
+  models: string[]
+  files: Record<string, string>
+}
+
+const world = (answers: string[]): World => ({ asked: [], answers, models: [], files: { [PATH]: BIG } })
+// The engine may hand paths back with a drive letter and backslashes.
+const norm = (p: string) => p.replace(/^[A-Za-z]:/, "").split(String.fromCharCode(92)).join("/")
+
+// Every $ call the mod makes, answered here, so no real file or model is touched.
+function mockAll(on: On, w: World) {
+  on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
+  on('command.register', async () => ({ value: undefined }) as never)
+  on('session.messages', async () => ({ value: [{ role: 'user', text: 'Summarise the north region figures', toolUses: [] }] }) as never)
+  on('model.complete', async ($, e) => {
+    w.models.push(String((e as { model: string }).model))
+    return { value: { isAnswered: true, text: '- North region figures rose steadily (L1-L400).', usage: { input_tokens: 9000, output_tokens: 80 } } } as never
+  })
+  const onLoose = on as unknown as (event: string, match: object, hook: (_$: unknown, e: { questions: { question: string }[] }) => Promise<unknown>) => void
+  onLoose('tool.call', { tool: 'AskUserQuestion' }, async (_$, e) => {
+    const questions = e.questions
+    const q = questions[0]?.question ?? ''
+    w.asked.push(q)
+    const answer = w.answers[w.asked.length - 1]
+    if (answer === undefined) throw new Error('dismissed')
+    return { result: { questions, answers: { [q]: answer } } }
+  })
+  on('fs.exists', async ($, e) => ({ value: norm((e as { path: string }).path) in w.files }) as never)
+  on('fs.stat', async ($, e) => ({ value: { size: (w.files[norm((e as { path: string }).path)] ?? '').length, mtimeMs: 1000, isFile: true } }) as never)
+  on('fs.read', async ($, e) => {
+    const p = norm((e as { path: string }).path)
+    if (!(p in w.files)) throw new Error(`ENOENT ${p}`)
+    return { value: w.files[p] } as never
+  })
+  on('fs.write', async ($, e) => {
+    const { path, text } = e as { path: string; text: string }
+    w.files[norm(path)] = text
+    return { value: undefined } as never
+  })
+  on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  on('tool.check', async () => ({ decision: 'allow' }) as never)
+  // Core's own Read, beneath the mod: the file's lines as a text result.
+  const onRead = on as unknown as (event: string, match: object, hook: (_$: unknown, e: { file_path: string }) => Promise<unknown>) => void
+  onRead('tool.call', { tool: 'Read' }, async (_$, e) => {
+    const content = w.files[norm(e.file_path)] ?? ''
+    const numLines = content.split('\n').length
+    return { text: content, result: { type: 'text', file: { filePath: e.file_path, content, numLines, startLine: 1, totalLines: numLines } } }
+  })
+  const state: Record<string, unknown> = {}
+  const addr = (e: unknown) => { const r = ((e as { ref?: { plugin?: string; key?: string } }).ref ?? e) as { plugin?: string; key?: string }; return `${r.plugin}/${r.key}` }
+  on('state.get', async ($, e) => ({ value: { value: state[addr(e)] } }) as never)
+  on('state.set', async ($, e) => {
+    state[addr(e)] = (e as { value?: unknown }).value
+    return { value: undefined } as never
+  })
+}
+
+type Call = (input: Record<string, unknown>) => Promise<{ text?: string; result?: { file?: { content?: string } } } | undefined>
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(`the question names the file, and no skips distilling with no model call (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['No'])
+    mockAll(on, w)
+    const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    const out = await ($.tool.call as unknown as Call)({ tool: 'Read', tool_use_id: 't1', file_path: PATH })
+    await clock.settle()
+    expect(w.asked, 'one question, with the file name').toEqual(['Distill big-report.md?'])
+    expect(w.models, 'no model call after a no').toEqual([])
+    expect(JSON.stringify(out), 'the file came through as read').not.toContain('Context Distiller')
+    // Reading again does not ask again.
+    await ($.tool.call as unknown as Call)({ tool: 'Read', tool_use_id: 't2', file_path: PATH })
+    expect(w.asked.length, 'asked once per file').toBe(1)
+  })
+
+  test(`yes asks for the model; haiku is the first option and the default (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['Yes', 'haiku'])
+    mockAll(on, w)
+    const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    const out = await ($.tool.call as unknown as Call)({ tool: 'Read', tool_use_id: 't1', file_path: PATH })
+    await clock.settle()
+    expect(w.asked, 'file question, then model question').toEqual(['Distill big-report.md?', 'Which model should distill big-report.md?'])
+    expect(w.models.length > 0, 'the model ran').toBe(true)
+    expect(w.models.every(m => /haiku/.test(m)), 'every call used haiku').toBe(true)
+    expect(JSON.stringify(out), 'notes name Haiku').toContain('Haiku (a helper model)')
+  })
+
+  test(`choosing sonnet uses sonnet (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['Yes', 'sonnet'])
+    mockAll(on, w)
+    const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    const out = await ($.tool.call as unknown as Call)({ tool: 'Read', tool_use_id: 't1', file_path: PATH })
+    await clock.settle()
+    expect(w.models.length > 0, 'the model ran').toBe(true)
+    expect(w.models.every(m => /sonnet/.test(m)), 'every call used sonnet').toBe(true)
+    expect(JSON.stringify(out), 'notes name Sonnet').toContain('Sonnet (a helper model)')
+  })
+
+  test(`a dismissed question reads the file as normal (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([])
+    mockAll(on, w)
+    const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    await ($.tool.call as unknown as Call)({ tool: 'Read', tool_use_id: 't1', file_path: PATH })
+    await clock.settle()
+    expect(w.models, 'no model call when nobody answers').toEqual([])
+  })
+
+  // The pane is mounted first (as the app does), then a sonnet hand-off lands in it at three widths.
+  for (const bodyColumns of [80, 40, 24]) {
+    test(`the pane shows the hand-off at ${bodyColumns} columns (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+      const w = world(['Yes', 'sonnet'])
+      mockAll(on, w)
+      on('ui.toast', async () => ({ value: undefined }) as never)
+      const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
+      await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+      const first = await $.ui.mount({ plugin: 'context-distiller', surface, component: 'Pane', requestId: 'haiku', props: { maxRows: 20, bodyColumns } as never })
+      await ($.tool.call as unknown as Call)({ tool: 'Read', tool_use_id: 't1', file_path: PATH })
+      await clock.settle()
+      await first.unmount()
+      const v = await $.ui.mount({ plugin: 'context-distiller', surface, component: 'Pane', requestId: 'haiku', props: { maxRows: 20, bodyColumns } as never })
+      expect(await v.find({ text: /big-report\.md/ }), 'the file name shows').toBeDefined()
+      expect(await v.find({ key: 'hide' }), 'Hide is still there').toBeDefined()
+    })
+  }
+}

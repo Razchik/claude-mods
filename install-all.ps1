@@ -14,9 +14,9 @@ param(
 $ErrorActionPreference = 'Continue'
 $Marketplace = 'my-mods'
 # In the marketplace, but not installed unless -All is given.
-$Optional = @('input-router', 'model-router', 'research-router', 'replay-theater')
+$Optional = @('context-distiller', 'model-router', 'research-router', 'replay-theater')
 # Renamed mods, old name = new name. The old copy goes first, so no mod runs twice.
-$Renamed = @{ 'helper-desk' = 'hq'; 'cache-clock' = 'cache-manager' }
+$Renamed = @{ 'helper-desk' = 'hq'; 'cache-clock' = 'cache-manager'; 'input-router' = 'context-distiller' }
 
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     Write-Host "Claude Code's 'claude' command was not found. Install Claude Code first." -ForegroundColor Red

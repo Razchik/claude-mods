@@ -57,7 +57,7 @@ claude plugin update <mod>@my-mods --scope user
 | `secret-vault` | Keeps API keys out of the chat and out of git. Claude asks for a key through a masked box that saves it to `.env`, and only ever sees placeholders; keys a tool prints come back hidden. A key written into a file other than `.env` is stopped, with an offer to move it to `.env`. A commit or push (Bash or PowerShell) that would carry a key or a `.env` file is refused. |
 | `screen-share` | `/screen-share` covers emails, phone numbers, money amounts and names with shaded bars on screen for recording, while Claude still reads the real data. |
 | `skins` | Redraws Claude Code: tool rows with icons and timings, diff, table, code, Mermaid and shell cards, and seventeen skins you swap with `/skin`, including One Dark Pro Darker. No network calls; the usage band is off by default (context-bar-plus covers it). |
-| `input-router` *(optional)* | Haiku reads big files and connector results first, and Claude gets short notes plus a path to the full thing. |
+| `context-distiller` *(optional)* | Haiku reads big connector results first, and big files too once you answer "Distill <file>?" and pick haiku or sonnet. Claude gets short notes plus a path to the full thing. Was `input-router`. |
 | `model-router` *(optional)* | Haiku picks a cheaper model for subagent tasks when it is confident the task allows it. |
 | `research-router` *(optional)* | Keeps web research out of the main chat: Haiku shortens big search results, and `/research-router` has a cheap worker read pages and return a short brief with sources. |
 | `replay-theater` *(optional)* | Steps through the file edits Claude made in the last turn, one diff at a time. `/replay turns` and `/replay sessions` go back through earlier turns and this project's past sessions. |
@@ -92,7 +92,7 @@ If the old copy was installed in a project, use `--scope project` (or `--scope l
 
 ## Where the mods came from
 
-Most of these mods come from two packs, benai-mods and token-saving-mods. Where both packs had the same mod (cache-manager, which was cache-clock, handoff, mods), the newer version is used. `context-bar-plus` merges two community context bars: ContextLab's bar and layout, plus kakwok's plan limits. Neither of those repos has a licence file, so this repo is for personal use only.
+Most of these mods come from two packs, benai-mods and token-saving-mods. Where both packs had the same mod (cache-manager, which was cache-clock, handoff, mods), the newer version is used. `context-distiller` is `input-router` (benai-mods) renamed, with the two questions added. `context-bar-plus` merges two community context bars: ContextLab's bar and layout, plus kakwok's plan limits. Neither of those repos has a licence file, so this repo is for personal use only.
 
 `hq` (which was helper-desk) also carries code from three MIT-licensed mods, with their notices in `plugins/hq/LICENSE`: the progress bar and the agents pane from johnnyvizz's [savvy-progress](https://github.com/johnnyvizz/claude-kit/tree/main/plugins/savvy-progress), keeping the plan through `/clear` and compaction from partalemre's [plan-steps](https://github.com/partalemre/MODZ/tree/main/mods/plan-steps), and the needs-input and error states and their sounds from zycck's [plan-progress](https://github.com/zycck/claude-mods/tree/main/plugins/plan-progress).
 

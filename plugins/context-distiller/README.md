@@ -1,16 +1,20 @@
-# Input Router
+# Context Distiller
 
 Big files and big connector results are read by Haiku first. Claude gets short notes and a path to the full thing. A side pane shows each hand-off to Haiku while it happens.
 
-It merges two older mods into one: Read Router (files) and Connector Reader (connector results).
+It merges two older mods into one: Read Router (files) and Connector Reader (connector results). It was called Input Router before v0.4.0; the install scripts remove the old name so the two never run together.
+
+## Two questions before a file is distilled
+
+Before a big file is distilled, Claude Code asks **Distill <file name>?** with Yes and No. On **No** the file is read as normal and no model is called. On **Yes** it asks **Which model should distill <file name>?** with `haiku` first (the default) and `sonnet`. The answer is kept for that version of the file, so reading it again or in ranges does not ask again. If the question is dismissed, or nobody can answer (`-p` runs), the file is read as normal. Notes already kept from an earlier distil are reused without asking. Connector results and shell output are not files you named, so they always go to Haiku with no question. A Sonnet hand-off shows no price in the pane, because no Sonnet price table is kept here.
 
 ## What it does
 
 | Part | Tool it watches | When it acts | What Claude gets |
 |---|---|---|---|
-| file | Read | Any Read of a text file over about 2,000 tokens: a whole file, or a range (any start line) whose text is over the limit, however few lines it has. Also a PDF over 5 pages. See the four guards below | `[Input Router] Notes on <path>`: notes with line numbers, written for the task in the person's last message |
-| file | Bash | A shell read (cat, head, tail, sed, awk, nl, grep, rg and the like) whose output is over about 2,000 tokens (8,000 characters) | `cat` of one file: the same notes as a Read of that file. Anything else: `[Input Router] Notes on the output of <command>`, and the full output is saved to a file |
-| connector | any connector tool (`mcp__*`) | A result over about 4,000 tokens | `[Input Router] <tool>`: code trims unused fields first. If it is still over about 2,000 tokens, Haiku keeps what the task needs. The full result is saved to a file and the path is given |
+| file | Read | Any Read of a text file over about 2,000 tokens: a whole file, or a range (any start line) whose text is over the limit, however few lines it has. Also a PDF over 5 pages. See the four guards below | `[Context Distiller] Notes on <path>`: notes with line numbers, written for the task in the person's last message |
+| file | Bash | A shell read (cat, head, tail, sed, awk, nl, grep, rg and the like) whose output is over about 2,000 tokens (8,000 characters) | `cat` of one file: the same notes as a Read of that file. Anything else: `[Context Distiller] Notes on the output of <command>`, and the full output is saved to a file |
+| connector | any connector tool (`mcp__*`) | A result over about 4,000 tokens | `[Context Distiller] <tool>`: code trims unused fields first. If it is still over about 2,000 tokens, Haiku keeps what the task needs. The full result is saved to a file and the path is given |
 | connector | Bash | A shell read (curl of an API, jq, cat of a .json) whose output is JSON over about 2,000 tokens (8,000 characters) | The same trim and note as a connector result |
 
 Everything under the limits passes through untouched. The connector limit stays at 16,000 characters (about 4,000 tokens) on purpose; the log line for a smaller connector result says so.
@@ -54,10 +58,10 @@ Before v0.2, Claude often read the whole file again in pieces to check the notes
 - File notes say they cover the whole file and were written for this task, and that Claude does not need to read the file again to check them. Claude reads exact lines (offset and limit) only to quote exact text, or right before an Edit or Write.
 - Connector notes say the note is the answer to use. The saved file is for a field the note does not list, not for re-checking the note.
 - Re-reads get the kept notes: any read over the limit of a file that has notes for this request returns those notes, with no Haiku call. This holds for a Read with offset and limit and for a Bash print (`sed -n`, `head`, `tail`, `awk`, `nl`, `cat`). For a Bash print of one file, the mod reads the range from the command. If the file changed since the notes, it gets fresh notes.
-- The notes footer says that reading the file again, or 100 lines or more of it, returns the same notes, and that `/input-router full` (typed by the person) lets the exact text through.
+- The notes footer says that reading the file again, or 100 lines or more of it, returns the same notes, and that `/context-distiller full` (typed by the person) lets the exact text through.
 - Re-read reminder: a read under the limit of 150 lines or more of a noted file passes through with one line after it. The file counts as named when the command has its full path, its path from a folder the command `cd`s into, or its path from the working folder. Quoted paths with spaces count.
 
-**Tradeoff:** if Haiku's notes are wrong, Claude is now less likely to catch it, because it no longer checks the notes against the file. The paging-field copy and the other accuracy fixes stay. For work where every value must be exact, type `/input-router full` before the read, or `/input-router off file`.
+**Tradeoff:** if Haiku's notes are wrong, Claude is now less likely to catch it, because it no longer checks the notes against the file. The paging-field copy and the other accuracy fixes stay. For work where every value must be exact, type `/context-distiller full` before the read, or `/context-distiller off file`.
 
 ## The pane
 
@@ -76,28 +80,28 @@ The pane is called "Haiku hand-offs". It opens by itself when a file or connecto
 To hide it:
 
 - The Hide button hides the pane in this chat. Closing it with its X (or Esc) does the same, with a toast that says how to get it back. Without that, the next hand-off would pop it back.
-- `/input-router pane` shows it again after Hide or the X, with every card from this chat. It works at any window width.
-- The `/mods` Open button writes `~/.claude/mods/.open-input-router-<session id>`. The mod checks for that file every 3 seconds, opens the pane in that chat and removes the file. The engine counts this open as the mod's own, so on a window under 144 columns the pane waits and a toast names `/input-router pane`.
-- `"input-router:hidden": true` in `~/.claude/mods/switches.json` hides it in every chat (the `/mods` Shown and Hidden button sets it). The mod still works. The mod never writes that file.
-- The `/mods` switch (`"input-router": false`) turns the whole mod off, pane too.
+- `/context-distiller pane` shows it again after Hide or the X, with every card from this chat. It works at any window width.
+- The `/mods` Open button writes `~/.claude/mods/.open-context-distiller-<session id>`. The mod checks for that file every 3 seconds, opens the pane in that chat and removes the file. The engine counts this open as the mod's own, so on a window under 144 columns the pane waits and a toast names `/context-distiller pane`.
+- `"context-distiller:hidden": true` in `~/.claude/mods/switches.json` hides it in every chat (the `/mods` Shown and Hidden button sets it). The mod still works. The mod never writes that file.
+- The `/mods` switch (`"context-distiller": false`) turns the whole mod off, pane too.
 
 ## Commands
 
-- `/input-router`: what it did in this chat, per part, with tokens before and after.
-- `/input-router full`: the next big input in this chat comes through whole, once.
-- `/input-router off file` (or `connector`): turn one part off in this chat. `/input-router on file` turns it back on.
-- `/input-router pane`: show the pane again after Hide or the X, with every card from this chat.
+- `/context-distiller`: what it did in this chat, per part, with tokens before and after.
+- `/context-distiller full`: the next big input in this chat comes through whole, once.
+- `/context-distiller off file` (or `connector`): turn one part off in this chat. `/context-distiller on file` turns it back on.
+- `/context-distiller pane`: show the pane again after Hide or the X, with every card from this chat.
 
-To turn one part off in every chat, add `"input-router:file": false` (or `:connector`) to `~/.claude/mods/switches.json` by hand. The mod reads that file every 3 seconds and never writes it.
+To turn one part off in every chat, add `"context-distiller:file": false` (or `:connector`) to `~/.claude/mods/switches.json` by hand. The mod reads that file every 3 seconds and never writes it.
 
 ## Files it writes
 
-- `~/.claude/mods-logs/savings.jsonl`: one line per action, with `mod: "input-router"`, `part: "file" | "connector"` and `tool: "Read" | "Bash" | "connector"`. Savings Proof reads it. Old `part: "web"` lines stay and still show.
-- `~/.claude/mods-logs/input-router/`: one detail file per action.
-- `~/.claude/mods-logs/input-router/results/`: full connector results, and full Bash output (`*-bash-<program>-<id>.txt` or `.json`).
-- `~/.claude/mods-logs/input-router/notes/`: kept file notes (format v2; older notes are skipped and made again once).
-- `~/.claude/mods-logs/input-router/text/`: text pulled out of PDFs.
-- `~/.claude/mods-logs/input-router.log`: what passed through and why. Every big input the mod leaves alone (about 1,000 tokens or more) gets a `pass` line with the reason: under the limit, edit escape, instruction file, find-style grep, unrouted script read (for example `python3`), a connector result under its 16,000-character limit, or output written to disk with `-o`, `>` or `tee` (logged at any size, with the target). Routed reads get a `route` line.
+- `~/.claude/mods-logs/savings.jsonl`: one line per action, with `mod: "context-distiller"`, `part: "file" | "connector"` and `tool: "Read" | "Bash" | "connector"`. Savings Proof reads it. Old `part: "web"` lines stay and still show.
+- `~/.claude/mods-logs/context-distiller/`: one detail file per action.
+- `~/.claude/mods-logs/context-distiller/results/`: full connector results, and full Bash output (`*-bash-<program>-<id>.txt` or `.json`).
+- `~/.claude/mods-logs/context-distiller/notes/`: kept file notes (format v2; older notes are skipped and made again once).
+- `~/.claude/mods-logs/context-distiller/text/`: text pulled out of PDFs.
+- `~/.claude/mods-logs/context-distiller.log`: what passed through and why. Every big input the mod leaves alone (about 1,000 tokens or more) gets a `pass` line with the reason: under the limit, edit escape, instruction file, find-style grep, unrouted script read (for example `python3`), a connector result under its 16,000-character limit, or output written to disk with `-o`, `>` or `tee` (logged at any size, with the target). Routed reads get a `route` line.
 
 ## Setup
 
@@ -111,15 +115,16 @@ To turn one part off in every chat, add `"input-router:file": false` (or `:conne
 - `cat x.json` goes to the connector trim (`part: connector`, `tool: Bash`), not to file notes. `off connector` stops it; `off file` does not.
 - Lines over 2,000 characters are cut before Haiku reads them, as core's Read cuts them.
 - The pane draws on the desktop app. In the terminal it shows text cards and a text face.
-- A Read of 100 lines or more of a big file right before an Edit gets notes, not text. Core still records the Read, so the Edit is allowed, but Claude must read a range under 100 lines and under 2,000 tokens (or the person types `/input-router full`) to get the exact lines.
+- A Read of 100 lines or more of a big file right before an Edit gets notes, not text. Core still records the Read, so the Edit is allowed, but Claude must read a range under 100 lines and under 2,000 tokens (or the person types `/context-distiller full`) to get the exact lines.
 - Known gap: a reader that pages in chunks of 99 lines or fewer still gets raw text past 50%. It gets one line each time that says the notes are there.
 - `python3`, `node` and other programs are never routed, even when they print a file. The log calls them `unrouted script read`, so they can be counted.
 - Pane cards are kept per chat: the newest 30 of each chat, 150 in all.
 
 ## History
 
+- v0.4.0, 2026-12-07: renamed from Input Router to Context Distiller (`/context-distiller`). New: the two questions above, and Sonnet as a choice for files.
 - v0.3.1, 2026-11-03: the edit escape checks tokens too. In the files demo, Claude read five long-line transcripts in two 76-line halves (about 7,500 tokens each) and all ten reads passed, so the demo saved 0 tokens. Now a range under 100 lines that is over 2,000 tokens gets the notes.
 - v0.3.0, 2026-11-03: the file limit dropped from 8,000 to 2,000 tokens (Bash: 8,000 characters). Every read over the limit is routed, including ranges that start past line 1. Four guards: edit escape under 100 lines, instruction files word for word, find-style grep passes, and a 50% piece counter per chat and subagent. Haiku gets the last real request (up to 12,000 characters) and Claude's reason. Notes are keyed by the request too. The ledger "before" for an over-cap connector result is the saved file, not core's preview.
-- v0.2.0, 2026-11-03 after the live test: a range that covers the whole file is a whole read. A re-read of 80% or more of a noted file (Read or Bash) gets the kept notes, not a reminder. Big inputs left alone get a `pass` log line with the reason. The X close hides the pane in that chat, `/input-router pane` brings it back with every card, and the `/mods` Open file opens it.
+- v0.2.0, 2026-11-03 after the live test: a range that covers the whole file is a whole read. A re-read of 80% or more of a noted file (Read or Bash) gets the kept notes, not a reminder. Big inputs left alone get a `pass` log line with the reason. The X close hides the pane in that chat, `/context-distiller pane` brings it back with every card, and the `/mods` Open file opens it.
 - v0.2.0, 2026-11-03 later the same day: the file part fires for Bash reads too (cat, sed, grep, curl and the like), with the safe list above. Bash JSON goes to the connector trim. The re-read reminder covers Bash. Pane cards and ledger lines name the tool. The line cut moved from 1,000 to 2,000 characters.
-- v0.2.0 (2026-11-03): the web part (repeat WebFetch cache) was removed. It never saved tokens in the desktop app, because each WebFetch runs in a new helper agent. Its code is archived in `~/.claude/mods-archive/input-router-web-part-2026-11-03/`, with its LICENSE. All code left here is Ben AI's own.
+- v0.2.0 (2026-11-03): the web part (repeat WebFetch cache) was removed. It never saved tokens in the desktop app, because each WebFetch runs in a new helper agent. Its code is archived in `~/.claude/mods-archive/context-distiller-web-part-2026-11-03/`, with its LICENSE. All code left here is Ben AI's own.

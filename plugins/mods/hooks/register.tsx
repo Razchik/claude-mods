@@ -48,7 +48,7 @@ const SECTIONS = ['Work', 'Safety', 'Meters', 'Look', 'Other'] as const
 type Section = (typeof SECTIONS)[number]
 const SECTION_OF: Readonly<Record<string, Section>> = {
   hq: 'Work', 'chat-inventory': 'Work', handoff: 'Work', 'brain-dump': 'Work', reflect: 'Work',
-  'input-router': 'Work', 'model-router': 'Work', 'research-router': 'Work', 'replay-theater': 'Work',
+  'context-distiller': 'Work', 'model-router': 'Work', 'research-router': 'Work', 'replay-theater': 'Work',
   'efficient-browser-use': 'Work', 'effort-optimizer': 'Work',
   'secret-vault': 'Safety', 'blast-radius': 'Safety', checkpoint: 'Safety', 'screen-share': 'Safety',
   'cache-manager': 'Meters', 'context-bar-plus': 'Meters', 'savings-proof': 'Meters',

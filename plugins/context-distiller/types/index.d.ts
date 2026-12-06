@@ -40,7 +40,7 @@ export type Card = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'input-router': {
+    'context-distiller': {
       cards: Card[]
       /** The one card whose notes are open, or ''. */
       open: string
