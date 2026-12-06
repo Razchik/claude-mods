@@ -457,7 +457,8 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
                 <Box width={barWidth(LIMIT_CELLS, w.marker) + 1} paddingRight={1}>
                   {barParts(w.filled, LIMIT_CELLS, w.marker).map((part, i) =>
                     part.kind === 'marker' ? (
-                      <Box key={i} width={1} height={1}>
+                      // The tick takes the colour of the bar under it, so the bar stays one unbroken strip.
+                      <Box key={i} width={1} height={1} backgroundColor={w.filled > (w.marker ?? 0) ? w.color : track.free}>
                         <Text bold>│</Text>
                       </Box>
                     ) : (
