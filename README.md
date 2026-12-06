@@ -43,6 +43,7 @@ claude plugin update <mod>@my-mods --scope user
 | `brain-dump` | Offers to turn a long, loose prompt into a four-part brief (the job, the why, the guardrails, what done means). It asks up to three questions about real gaps first. |
 | `cache-manager` | Counts down above the prompt until the chat's prompt cache goes cold. When a big chat goes cold, it offers a handoff to a fresh chat. "Keep warm" pings the cache in the background. |
 | `chat-inventory` | A side pane, "In this chat", listing the to-do list, connectors, context files and skills this chat used. |
+| `checkpoint` | Quietly saves a restore point before each turn's first file change, including a Bash or PowerShell command that may write. `/checkpoints` lists the turns and undoes one after you confirm. `/checkpoint off` stops it. |
 | `context-bar-plus` | A context bar showing what fills the window, with 5-hour and weekly plan limits. It sits under the prompt in the terminal and above it in the desktop app. `/context-bar-plus` shows or hides it. |
 | `efficient-browser-use` | Makes browser tasks cheaper: it shrinks the screenshots Claude takes, or has Haiku describe them in words. `/efficient-browser full` lets one full-size screenshot through. |
 | `effort-optimizer` | Reads each prompt, picks the effort level it needs, and offers to switch to it. In auto mode it switches on its own. |
@@ -81,3 +82,5 @@ Most of these mods come from two packs, benai-mods and token-saving-mods. Where 
 `secret-vault` is Ray Amjad's [secret-box](https://github.com/ray-amjad/claude-code-mods/tree/main/plugins/secret-box) (MIT), renamed, with the content scan of partalemre's [secret-guard](https://github.com/partalemre/MODZ/tree/main/mods/secret-guard) (MIT) ported in. Both notices are in `plugins/secret-vault/LICENSE`.
 
 `blast-radius` is Blast Radius from Anthropic's [claude-code-playground](https://github.com/anthropics/claude-code-playground) (Apache-2.0), as adapted in partalemre's [MODZ](https://github.com/partalemre/MODZ/tree/main/mods/blast-radius), with PowerShell support added and its `gh api user` push check removed. The licence is in `plugins/blast-radius/LICENSE` and the changes are listed in `plugins/blast-radius/NOTICE`.
+
+`checkpoint` is partalemre's [checkpoint](https://github.com/partalemre/MODZ/tree/main/mods/checkpoint) (MIT), with PowerShell support, Windows file jobs and the `/mods` switch added. The licence is in `plugins/checkpoint/LICENSE`.

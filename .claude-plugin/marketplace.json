@@ -30,6 +30,12 @@
       "version": "0.3.1"
     },
     {
+      "name": "checkpoint",
+      "source": "./plugins/checkpoint",
+      "description": "Checkpoint: quietly saves a restore point before each turn's first file change, including a Bash or PowerShell command that may write; /checkpoints lists the turns and undoes one after you confirm",
+      "version": "0.1.0"
+    },
+    {
       "name": "context-bar-plus",
       "source": "./plugins/context-bar-plus",
       "description": "Context bar with a coloured breakdown of what fills the window, plus 5-hour and weekly plan limits. Under the prompt in the terminal, above it in the desktop app. /context-bar-plus shows or hides it",

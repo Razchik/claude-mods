@@ -1,0 +1,214 @@
+// Changed for claude-mods (2026-12-06): a PowerShell command that may write takes the snapshot first (turn.ts),
+// a broken hook still snapshots before the write, the /mods switch stops snapshots, and on Windows the file jobs
+// run as PowerShell (files.ts) with shadow repos under %LOCALAPPDATA%\claude-checkpoint (state.ts).
+
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import { dropStale, list } from './git'
+import { HUB_PANE, isOpenFor } from './hub'
+import { glyphOf, sortGlyphs } from './meta'
+import type { MetaMap } from './meta'
+import { motion, paneTree } from './pane'
+import { withHome } from './home'
+import { pinned } from './pin'
+import { shownOf } from './stage'
+import { hookStage } from './stage-hook'
+import { armTurn, isWrite, turn } from './turn'
+import { setLang } from './lang'
+import { AUTO, themeFrom } from './tidemark'
+import { EMPTY_VIEW, META_KEY, greetHub, placesOf, repoOf, runnerOf, saveMeta, setView, take, writeHub } from './state'
+import { isSwitchedOff } from './switch'
+import { ask, confirm } from './undo'
+import { words } from './words'
+import type { CheckpointEntry } from '../types'
+
+const PANE = 'checkpoints'
+
+// This file's handles on the values state.ts keeps: the engine reads an atom only in the file that declares it.
+const viewAtom = atom({ plugin: 'checkpoint', key: 'view' } as const, EMPTY_VIEW)
+const enabledAtom = atom({ plugin: 'checkpoint', key: 'isEnabled' } as const, true)
+const metaAtom = atom({ plugin: 'checkpoint', key: 'meta' } as const, {} as MetaMap)
+const themeAtom = atom({ plugin: 'checkpoint', key: 'theme' } as const, AUTO)
+const TOGGLE = 'checkpoint'
+const STORE_KEY = 'checkpoint.enabled'
+const HOME = { plugin: 'checkpoint', key: 'home' } as const
+
+async function wantedOn($: EngineInterface, arg: string): Promise<boolean> {
+  if (arg === 'on') return true
+  if (arg === 'off') return false
+
+  return !(await read($, enabledAtom))
+}
+
+async function toggle($: EngineInterface, arg: string): Promise<void> {
+  const isOn = await wantedOn($, arg)
+  await update($, enabledAtom, () => isOn)
+  await $.store.set(STORE_KEY, isOn)
+  $.ui.toast(words().toggled(isOn))
+}
+
+// What the list shows, read anew as it comes up (its own pane, or the page the hub draws).
+async function refresh($: EngineInterface): Promise<void> {
+  try {
+    const repo = await repoOf($)
+    const entries = repo === null ? [] : await list(runnerOf($), repo)
+    await setView($, { entries, status: null, pending: null })
+    await writeHub($, entries)
+  } catch {
+    $.ui.log('checkpoint: could not list checkpoints', { to: 'debug' })
+  }
+}
+
+// `isFocused` for the main panel's request: an open pane comes forward. Once up it takes a running hub's panel (kit/stage.ts).
+async function openPane($: EngineInterface, isFocused = false): Promise<void> {
+  await refresh($)
+  motion.reset()
+  const opened = await $.ui.open({ id: PANE, title: words().title, ...(isFocused ? { focus: true } : {}) })
+  try {
+    const isHubOn = (await $.state.get({ plugin: 'modz', key: 'isOn' })).value === true
+    if (opened.isPlaced && isHubOn) await $.state.set({ plugin: 'checkpoint', key: 'shown' }, shownOf(HUB_PANE, await $.clock.now()))
+  } catch (error) {
+    $.ui.log(`checkpoint: shown failed (${String(error)})`, { to: 'debug' })
+  }
+}
+
+// A hub that draws this list in its own pane (modz.drawn) is asked for it through this mod's `home`; else the pane opens.
+async function askForPage($: EngineInterface, isFocused = false): Promise<void> {
+  const drawn = (await $.state.get({ plugin: 'modz', key: 'drawn' })).value
+  if (!Array.isArray(drawn) || !drawn.includes(HUB_PANE)) return openPane($, isFocused)
+  await $.state.set(HOME, { pane: HUB_PANE, at: await $.clock.now() })
+}
+
+// A press on the page the hub draws (modz.act), done as this pane's own button does it; the ref names the checkpoint.
+async function onAct($: EngineInterface, value: unknown): Promise<void> {
+  const press = (value ?? {}) as { page?: unknown; action?: unknown; arg?: unknown }
+  if (press.page !== HUB_PANE) return
+  if (press.action === 'confirm') return confirm($)
+  if (press.action === 'cancel') return setView($, { pending: null, status: null })
+  if (press.action !== 'undo') return
+  const view = await read($, viewAtom)
+  const entry = [...view.entries, ...(view.status?.redo === undefined ? [] : [view.status.redo])].find(each => each.ref === press.arg)
+  if (entry !== undefined) await ask($, entry)
+}
+
+type On = Parameters<Register>[0]
+
+// Commands answer with no text: a transcript row would be read by the model on its next request.
+function hookCommands(on: On): void {
+  on('session.start', async ($, e, next) => {
+    setLang(await $.env.get('MODZ_LANG').catch(() => undefined))
+    try {
+      const saved = await $.store.get(STORE_KEY)
+      await update($, enabledAtom, () => saved !== false)
+      const meta = await $.store.get(META_KEY)
+      if (typeof meta === 'object' && meta !== null) await update($, metaAtom, () => meta as MetaMap)
+      const pinned = await $.env.get('MODZ_THEME').catch(() => undefined)
+      await update($, themeAtom, () => themeFrom(pinned))
+      await $.command.register({ name: TOGGLE, description: words().toggleLine, argumentHint: '[on|off]' })
+      await $.command.register({ name: PANE, description: words().paneLine })
+    } catch {
+      $.ui.log('checkpoint: could not load settings', { to: 'debug' })
+    }
+    const done = await next(e)
+    await greetHub($)
+    const { store } = await placesOf($)
+    void dropStale(runnerOf($), store).catch(cause => $.ui.log(`checkpoint: old stores could not be dropped (${String(cause)})`, { to: 'debug' }))
+
+    return done
+  })
+
+  on('command.run', { command: TOGGLE }, async ($, e) => (await toggle($, e.args.trim().toLowerCase()), {}))
+
+  on('command.run', { command: PANE }, async $ => (await askForPage($), {}))
+}
+
+/** The turn's one snapshot, started once; every write of the turn waits for it. */
+function snapshotFirst($: EngineInterface): void {
+  turn.isArmed = false
+  turn.pending = take($, turn.label).then(ref => void (turn.ref = ref))
+}
+
+// Both hooks hand the event on untouched: nothing reaches the prompt or a tool result.
+function hookTurns(on: On): void {
+  on('prompt.submit', async ($, e, next) => (armTurn(e.text), next(e))).catch(($, e, next) => next(e))
+
+  // Switched off in /mods (switches.json): no snapshot is taken; the list and its undo still work.
+  on('tool.call', async ($, e, next) => {
+    const glyph = glyphOf(String(e.tool))
+    if (glyph !== undefined) turn.tools.add(glyph)
+    if (!isWrite(e)) return next(e)
+    if (turn.isArmed && (await read($, enabledAtom)) && !(await isSwitchedOff($))) snapshotFirst($)
+    if (turn.pending !== null) await turn.pending
+
+    return next(e)
+  }).catch(async ($, e, next) => {
+    // Fail closed: a hook that broke before the call ran still takes the turn's snapshot first, unless it is off.
+    if (!next.called && turn.isArmed && !(await isSwitchedOff($))) {
+      snapshotFirst($)
+      await turn.pending?.catch(() => undefined)
+    }
+
+    return next(e)
+  })
+
+  // The turn's files and tools join its checkpoint once it ends.
+  on('turn.complete', async ($, e, next) => {
+    const ref = turn.ref
+    if (e.agentId === undefined && ref !== null) {
+      const done = { files: turn.files.size, tools: sortGlyphs(turn.tools) }
+      await saveMeta($, meta => ({ ...meta, [ref]: { ...meta[ref], ...done } })).catch(() => $.ui.log('checkpoint: could not keep turn notes', { to: 'debug' }))
+    }
+
+    return next(e)
+  })
+}
+
+export const register: Register = on => {
+  hookCommands(on)
+  hookTurns(on)
+  hookStage(on)
+
+  // The main panel's open request: opens only, so a pane already open comes forward instead of closing.
+  on('state.set', { plugin: 'modz', key: 'open' }, async ($, e, next) => {
+    const done = await next(e)
+    if (isOpenFor(e.value, HUB_PANE)) await askForPage($, true)
+
+    return done
+  }).catch(($, e, next) => next(e))
+
+  // The hub puts this list in its own pane: what it shows is read anew, as the pane does on opening.
+  on('state.set', { plugin: 'modz', key: 'stage' }, async ($, e, next) => {
+    const done = await next(e)
+    const drawn = (await $.state.get({ plugin: 'modz', key: 'drawn' })).value
+    if (isOpenFor(e.value, HUB_PANE) && Array.isArray(drawn) && drawn.includes(HUB_PANE)) await refresh($)
+
+    return done
+  }).catch(($, e, next) => next(e))
+
+  // A press on the hub's page: the git work runs after the hub's write settles, so this mod's own writes are heard.
+  on('state.set', { plugin: 'modz', key: 'act' }, async ($, e, next) => {
+    const done = await next(e)
+    const value: unknown = e.value
+    $.clock.after(0, () => void onAct($, value).catch(cause => $.ui.log(`checkpoint: a press on the hub's page failed (${String(cause)})`, { to: 'debug' })))
+
+    return done
+  }).catch(($, e, next) => next(e))
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const actions = {
+      onUndo: (entry: CheckpointEntry) => ask($, entry),
+      onConfirm: () => confirm($),
+      onCancel: () => setView($, { pending: null, status: null }),
+    }
+    const look = { theme: await read($, themeAtom), columns: e.props.bodyColumns, isRich: e.surface !== 'terminal' }
+
+    const isHubOn = (await $.state.get({ plugin: 'modz', key: 'isOn' })).value === true
+    // Written when pressed, never while drawing; a failure only goes to the debug log.
+    const goHome = () => void $.clock.now().then(at => $.state.set(HOME, { at })).catch(() => $.ui.log('checkpoint: could not go back to MODZ', { to: 'debug' }))
+    const ui = $.ui.resolve(e)
+    const tree = paneTree(ui, await read($, viewAtom), { now: await $.clock.now(), meta: await read($, metaAtom), look, actions })
+
+    return pinned(e, withHome(ui, tree, isHubOn ? goHome : null))
+  })
+}
