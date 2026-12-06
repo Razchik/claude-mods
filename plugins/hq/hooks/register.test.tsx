@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { bandLayout, bandColumns } from './band'
+import { liveWords } from './steps'
 
 // The engine hands Windows paths over with backslashes; the fake disk is keyed with slashes.
 const posix = (p: string) => p.split(String.fromCharCode(92)).join('/')
@@ -576,6 +577,65 @@ test('where the app has its own list, hq does not ask Claude to keep a second on
   const callTool = $.tool.call as unknown as (input: unknown) => Promise<{ context?: string[] }>
   const first = await callTool({ tool: 'Bash', tool_use_id: 'b1', command: 'ls' })
   expect(first.context ?? [], 'no nudge beside the app list').toHaveLength(0)
+})
+
+test('a wrap-up blocked on the person leaves the plan open and shows needs input', { timeoutMs: 30000 }, async ($, on) => {
+  const { clock, toasts, sounds } = rig(on, {})
+  // Beneath the plugins a prompt goes on as sent.
+  on('prompt.submit', async ($, e) => e as never)
+  await $.session.start(startOn('desktop'))
+  const callTool = $.tool.call as unknown as (input: unknown) => Promise<unknown>
+  const items = [
+    { content: 'Look at the setup', status: 'completed' },
+    { content: 'Write the fix', status: 'in_progress' },
+    { content: 'Run the tests', status: 'pending' },
+  ]
+  await callTool({ tool: 'mcp__ccd_turn__update_plan', tool_use_id: 'u1', items, scope: 'first_task' })
+  await callTool({ tool: 'mcp__ccd_turn__wrap_up', tool_use_id: 'w1', recap: 'Stuck.', ask: 'Which database?', blocked: true, actions: [] })
+  await clock.settle()
+  const v = await $.ui.mount({ plugin: 'hq', surface: 'desktop', component: 'AbovePrompt', props: bandProps(80) })
+  const says = await bandSays(v, 'desktop')
+  expect(says, 'needs input, not done').toContain('Needs input')
+  expect(says, 'still 1 of 3').toContain('33%')
+  expect(await v.find({ type: 'Text', text: /^Needs your input: Which database\?$/ }), 'the question').toBeDefined()
+  expect(toasts.some(t => t.startsWith('All')), 'no "all done" toast').toBe(false)
+  expect(sounds, 'the decision sound, not done').toEqual(['sounds/decision.wav'])
+  const carried = await compose($ as never, [])
+  expect(carried.sections.some(s => s.id === 'hq:open-plan'), 'nothing carried yet').toBe(false)
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'x', toolUses: [] }] } as never)
+  const after = await compose($ as never, [])
+  expect(after.sections.find(s => s.id === 'hq:open-plan')?.text ?? '', 'open steps carried').toContain('Run the tests')
+
+  // The person answers: back to work.
+  await $.prompt.submit({ text: 'Postgres', source: 'user' } as never)
+  await clock.settle()
+  expect(await bandSays(v, 'desktop'), 'answered').toContain('Tasks 1/3')
+})
+
+test('live step words name connectors from the server, the tools, or a tidy fallback', () => {
+  // Made-up ids: on a real account each claude.ai connector has its own random id.
+  const kit = 'mcp__00000000-0000-0000-0000-0000000000c1__'
+  const calls: [Record<string, unknown>, string][] = [
+    [{ tool: `${kit}list_landing_pages` }, 'Kit: list landing pages'],
+    // list_posts alone could be Kit or Circle; this server already showed it is Kit.
+    [{ tool: `${kit}list_posts` }, 'Kit: list posts'],
+    [{ tool: 'mcp__00000000-0000-0000-0000-0000000000c2__list_spaces' }, 'Circle: list spaces'],
+    [{ tool: 'mcp__00000000-0000-0000-0000-0000000000c3__notion-search', query: 'roadmap' }, 'Notion: search'],
+    [{ tool: 'mcp__plugin_demo_fireflies__fireflies_search', query: 'kickoff' }, 'Fireflies: search'],
+    [{ tool: 'mcp__claude_ai_Slack__slack_search_public', query: 'launch' }, 'Slack: search public'],
+    [{ tool: 'mcp__00000000-0000-0000-0000-0000000000c5__do_something_new' }, 'Connector: do something new'],
+    [{ tool: 'mcp__00000000-0000-0000-0000-00000000000b__list_recent_files' }, 'Google Drive: list recent files'],
+    [{ tool: 'Read', file_path: '/Users/test/vault/YouTube/videos/mods/pre-outline.md' }, 'Reading pre-outline.md'],
+    [{ tool: 'Bash', command: 'ls -la /tmp', description: 'List the temp folder' }, 'Running: List the temp folder'],
+    [{ tool: 'PowerShell', command: 'Get-ChildItem', description: 'List the temp folder' }, 'Running: List the temp folder'],
+    [{ tool: 'WebFetch', url: 'https://docs.example.com/page' }, 'Opening docs.example.com'],
+    [{ tool: 'Skill', skill: 'video-prep' }, 'Using the video-prep skill'],
+  ]
+  for (const [args, words] of calls) {
+    const got = liveWords(String(args.tool), args)
+    expect(got, String(args.tool)).toBe(words)
+    expect(got, 'no raw server id').not.toContain('00000000')
+  }
 })
 
 test('the plan tool sits in front, and work without a plan gets one nudge', { timeoutMs: 30000 }, async ($, on) => {

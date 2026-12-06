@@ -513,6 +513,15 @@ async function mirror($: EngineInterface, tool: string, args: Record<string, unk
     return
   }
   if (tool === APP_WRAP) {
+    // A turn that ends blocked on the person leaves its steps open and waits: needs input, with the app's question.
+    if (args.blocked === true) {
+      if (!plan || planDone) return
+      toolAsks = true
+      planNote = typeof args.ask === 'string' ? cut(oneLine(args.ask), 140) : ''
+      await writePlan($)
+      await drawPlan($)
+      return
+    }
     const steps = wrappedUp(currentSteps())
     if (steps) await applyPlan($, undefined, steps)
     return
