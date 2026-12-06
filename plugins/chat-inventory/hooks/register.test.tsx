@@ -1,5 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+// The engine hands Windows paths over with backslashes; the fake disk is keyed with slashes.
+const posix = (p: string) => p.split(String.fromCharCode(92)).join('/')
+
 type On = Parameters<NonNullable<Parameters<typeof test>[2]>>[1]
 
 const MEMORY = [
@@ -40,10 +43,11 @@ function setup(on: On, files: Record<string, string>, opened: string[], runs: st
       },
     }) as never,
   )
-  on('fs.exists', async ($, e) => ({ value: disk((e as { path: string }).path) in files }) as never)
-  on('fs.read', async ($, e) => ({ value: files[disk((e as { path: string }).path)] ?? '' }) as never)
+  on('fs.exists', async ($, e) => ({ value: disk(posix((e as { path: string }).path)) in files }) as never)
+  on('fs.read', async ($, e) => ({ value: files[disk(posix((e as { path: string }).path))] ?? '' }) as never)
   on('fs.write', async ($, e) => {
-    const { path, text } = e as { path: string; text: string }
+    const { path: raw, text } = e as { path: string; text: string }
+    const path = posix(raw)
     files[disk(path)] = text
     return { value: undefined } as never
   })

@@ -1,5 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+// The engine hands Windows paths over with backslashes; the fake disk is keyed with slashes.
+const posix = (p: string) => p.split(String.fromCharCode(92)).join('/')
+
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`counts down, goes cold, offers a handoff on a big chat (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
     const files: Record<string, string> = {}
@@ -16,18 +19,19 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const isTranscript = (p: string) => p.endsWith('/projects/-Users-test-vault/sid.jsonl')
     on('process.run', async () => ({ value: { exitCode: 1, stdout: '', stderr: 'no process in this test' } }) as never)
     on('fs.list', async ($, e) =>
-      ({ value: (e as { path: string }).path.endsWith('/projects') ? [{ name: '-Users-test-vault', kind: 'dir' }] : [] }) as never)
-    on('fs.stat', async ($, e) => ({ value: { size: isTranscript((e as { path: string }).path) ? transcript.length : 0 } }) as never)
+      ({ value: posix((e as { path: string }).path).endsWith('/projects') ? [{ name: '-Users-test-vault', kind: 'dir' }] : [] }) as never)
+    on('fs.stat', async ($, e) => ({ value: { size: isTranscript(posix((e as { path: string }).path)) ? transcript.length : 0 } }) as never)
     on('fs.exists', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       return { value: p in files || isTranscript(p) } as never
     })
     on('fs.read', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       return { value: isTranscript(p) ? transcript : (files[p] ?? '') } as never
     })
     on('fs.write', async ($, e) => {
-      const { path, text } = e as { path: string; text: string }
+      const { path: raw, text } = e as { path: string; text: string }
+      const path = posix(raw)
       files[path] = text
       return { value: undefined } as never
     })
@@ -90,7 +94,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
   test(`clearing the hidden flag draws the clock again (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
     const files: Record<string, string> = {}
     let flag = JSON.stringify({ 'cache-clock:hidden': true })
-    const isSwitches = (e: unknown) => (e as { path: string }).path.endsWith('/.claude/mods/switches.json')
+    const isSwitches = (e: unknown) => posix((e as { path: string }).path).endsWith('/.claude/mods/switches.json')
     on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
     on('turn.start', async () => ({}) as never)
     on('command.register', async () => ({ value: undefined }) as never)
@@ -98,10 +102,11 @@ for (const surface of ['desktop', 'terminal'] as const) {
     on('session.id', async () => ({ value: 'sid' }) as never)
     on('session.usage', async () => ({ value: { context: { tokens: 182_000, window: 1_000_000 } } }) as never)
     on('process.run', async () => ({ value: { exitCode: 0, stdout: '5m\n', stderr: '' } }) as never)
-    on('fs.exists', async ($, e) => ({ value: isSwitches(e) ? flag !== '' : (e as { path: string }).path in files }) as never)
-    on('fs.read', async ($, e) => ({ value: isSwitches(e) ? flag : (files[(e as { path: string }).path] ?? '') }) as never)
+    on('fs.exists', async ($, e) => ({ value: isSwitches(e) ? flag !== '' : posix((e as { path: string }).path) in files }) as never)
+    on('fs.read', async ($, e) => ({ value: isSwitches(e) ? flag : (files[posix((e as { path: string }).path)] ?? '') }) as never)
     on('fs.write', async ($, e) => {
-      const { path, text } = e as { path: string; text: string }
+      const { path: raw, text } = e as { path: string; text: string }
+      const path = posix(raw)
       if (isSwitches(e)) flag = text
       else files[path] = text
       return { value: undefined } as never
@@ -145,7 +150,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`draws nothing of its own when switched off in /mods (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
     let switches = ''
-    const isSwitches = (e: unknown) => (e as { path: string }).path.endsWith('/.claude/mods/switches.json')
+    const isSwitches = (e: unknown) => posix((e as { path: string }).path).endsWith('/.claude/mods/switches.json')
     on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
     on('turn.start', async () => ({}) as never)
     on('command.register', async () => ({ value: undefined }) as never)
@@ -196,18 +201,19 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const isTranscript = (p: string) => p.endsWith('/projects/-Users-test-vault/sid.jsonl')
     on('process.run', async () => ({ value: { exitCode: 1, stdout: '', stderr: 'no process in this test' } }) as never)
     on('fs.list', async ($, e) =>
-      ({ value: (e as { path: string }).path.endsWith('/projects') ? [{ name: '-Users-test-vault', kind: 'dir' }] : [] }) as never)
-    on('fs.stat', async ($, e) => ({ value: { size: isTranscript((e as { path: string }).path) ? transcript.length : 0 } }) as never)
+      ({ value: posix((e as { path: string }).path).endsWith('/projects') ? [{ name: '-Users-test-vault', kind: 'dir' }] : [] }) as never)
+    on('fs.stat', async ($, e) => ({ value: { size: isTranscript(posix((e as { path: string }).path)) ? transcript.length : 0 } }) as never)
     on('fs.exists', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       return { value: p in files || isTranscript(p) } as never
     })
     on('fs.read', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       return { value: isTranscript(p) ? transcript : (files[p] ?? '') } as never
     })
     on('fs.write', async ($, e) => {
-      const { path, text } = e as { path: string; text: string }
+      const { path: raw, text } = e as { path: string; text: string }
+      const path = posix(raw)
       files[path] = text
       return { value: undefined } as never
     })
@@ -292,18 +298,19 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const isTranscript = (p: string) => p.endsWith('/projects/-Users-test-vault/sid.jsonl')
     on('process.run', async () => ({ value: { exitCode: 1, stdout: '', stderr: 'no process in this test' } }) as never)
     on('fs.list', async ($, e) =>
-      ({ value: (e as { path: string }).path.endsWith('/projects') ? [{ name: '-Users-test-vault', kind: 'dir' }] : [] }) as never)
-    on('fs.stat', async ($, e) => ({ value: { size: isTranscript((e as { path: string }).path) ? transcript.length : 0 } }) as never)
+      ({ value: posix((e as { path: string }).path).endsWith('/projects') ? [{ name: '-Users-test-vault', kind: 'dir' }] : [] }) as never)
+    on('fs.stat', async ($, e) => ({ value: { size: isTranscript(posix((e as { path: string }).path)) ? transcript.length : 0 } }) as never)
     on('fs.exists', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       return { value: p in files || isTranscript(p) } as never
     })
     on('fs.read', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       return { value: isTranscript(p) ? transcript : (files[p] ?? '') } as never
     })
     on('fs.write', async ($, e) => {
-      const { path, text } = e as { path: string; text: string }
+      const { path: raw, text } = e as { path: string; text: string }
+      const path = posix(raw)
       files[path] = text
       return { value: undefined } as never
     })
@@ -373,7 +380,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     let switches = ''
     const toasts: string[] = []
     let forks = 0
-    const isSwitches = (e: unknown) => (e as { path: string }).path.endsWith('/.claude/mods/switches.json')
+    const isSwitches = (e: unknown) => posix((e as { path: string }).path).endsWith('/.claude/mods/switches.json')
     on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
     on('turn.start', async () => ({}) as never)
     on('command.register', async () => ({ value: undefined }) as never)

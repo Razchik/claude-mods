@@ -1,5 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+// The engine hands Windows paths over with backslashes; the fake disk is keyed with slashes.
+const posix = (p: string) => p.split(String.fromCharCode(92)).join('/')
+
 const HANDOFF = '# Handoff: Build the refresh mod\n\nContinue work in `~/vault`. Goal: finish it.\n\n## Next steps\n1. Test it.'
 
 for (const surface of ['desktop', 'terminal'] as const) {
@@ -38,16 +41,17 @@ for (const surface of ['desktop', 'terminal'] as const) {
       return { value: { isAnswered: true, text: `${HANDOFF}\nkey sk-abcdefghijklmnopqrstuvwxyz`, usage: {} } } as never
     })
     on('fs.exists', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       return { value: p.endsWith('.md') && !p.includes('/tmp/') ? true : p in files } as never
     })
     on('fs.write', async ($, e) => {
-      const { path, text } = e as { path: string; text: string }
+      const { path: raw, text } = e as { path: string; text: string }
+      const path = posix(raw)
       files[path] = text
       return { value: undefined } as never
     })
     on('fs.read', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       if (p.endsWith('/pet.json')) return { value: JSON.stringify({ at: clock.now() }) } as never
       if (p.endsWith('.done')) return { value: 'Started a new chat.' } as never
       return { value: files[p] ?? '' } as never
@@ -136,15 +140,16 @@ for (const surface of ['desktop', 'terminal'] as const) {
     on('session.messages', async () => ({ value: [{ role: 'user', text: 'Write the newsletter', toolUses: [] }] }) as never)
     on('model.fork', async () => ({ value: { isAnswered: false, reason: 'api-error', status: 529 } }) as never)
     on('fs.exists', async ($, e) => {
-      const p = (e as { path: string }).path
+      const p = posix((e as { path: string }).path)
       return { value: p.endsWith('/.request-sid') ? requested : p in files } as never
     })
     on('fs.write', async ($, e) => {
-      const { path, text } = e as { path: string; text: string }
+      const { path: raw, text } = e as { path: string; text: string }
+      const path = posix(raw)
       files[path] = text
       return { value: undefined } as never
     })
-    on('fs.read', async ($, e) => ({ value: files[(e as { path: string }).path] ?? '' }) as never)
+    on('fs.read', async ($, e) => ({ value: files[posix((e as { path: string }).path)] ?? '' }) as never)
     on('process.run', async ($, e) => {
       const { argv } = e as { argv: readonly string[] }
       if (argv[0] === 'rm' && argv.some(a => a.endsWith('/.request-sid'))) requested = false
@@ -175,7 +180,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`draws nothing of its own when switched off in /mods (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
     let switches = ''
-    const isSwitches = (e: unknown) => (e as { path: string }).path.endsWith('/.claude/mods/switches.json')
+    const isSwitches = (e: unknown) => posix((e as { path: string }).path).endsWith('/.claude/mods/switches.json')
     on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
     on('command.register', async () => ({ value: undefined }) as never)
     on('tool.register', async () => ({ value: { tool: 'mcp__handoff__refresh' } }) as never)
@@ -227,10 +232,11 @@ function rig(on: On, files: Record<string, string>, tokens: { value: number }) {
   const clock = mock.clock(on, { now: 1_000_000 })
   on('session.id', async () => ({ value: 'sid' }) as never)
   on('session.usage', async () => ({ value: { context: { tokens: tokens.value, window: 1_000_000 } } }) as never)
-  on('fs.exists', async ($, e) => ({ value: keyOf((e as { path: string }).path) !== undefined }) as never)
-  on('fs.read', async ($, e) => ({ value: files[keyOf((e as { path: string }).path) ?? ''] ?? '' }) as never)
+  on('fs.exists', async ($, e) => ({ value: keyOf(posix((e as { path: string }).path)) !== undefined }) as never)
+  on('fs.read', async ($, e) => ({ value: files[keyOf(posix((e as { path: string }).path)) ?? ''] ?? '' }) as never)
   on('fs.write', async ($, e) => {
-    const { path, text } = e as { path: string; text: string }
+    const { path: raw, text } = e as { path: string; text: string }
+    const path = posix(raw)
     files[path.endsWith(SW) ? SW : path] = text
     return { value: undefined } as never
   })
