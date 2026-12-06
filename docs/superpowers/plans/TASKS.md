@@ -54,7 +54,7 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T8c | effort-optimizer | No judge call on short replies; cap effort near the usage limit (from effortless) | light | todo |
 | T8d | handoff | Save notes before every compaction, no model call (from MODZ handoff) | light | todo |
 | T8e | reflect | `/reflect-undo` (from MODZ reflect-mod) | light | todo |
-| T8f | input-router -> context-distiller | Rename and adapt all commands; ask "distill <file>?", then choose haiku (default) or sonnet. See Task 8f in the full plan | medium | done (COMMIT) - renamed to 0.4.0; two ask steps gate file distilling; 14 tests pass |
+| T8f | input-router -> context-distiller | Rename and adapt all commands; ask "distill <file>?", then choose haiku (default) or sonnet. See Task 8f in the full plan | medium | done (9dbc6a5) - renamed to 0.4.0; two ask steps gate file distilling; 14 tests pass |
 | T10 | all | Final checks (below). Stops before install-from-branch, push and PR: ask the user | medium | todo |
 | T9 | terminal-browser | Optional; blocked until the user says which terminal and machine they use (needs WSL, not installed here) | - | blocked |
 
