@@ -13,6 +13,7 @@ import { claudeDirOf, findPaths, homeOf, isWin, mkdirs } from './platform'
 const PANE = 'mods'
 const TITLE = 'Mods'
 const NOTE = { plugin: 'mods', key: 'note' } as const
+const HELP = { plugin: 'mods', key: 'help' } as const
 const POLL_MS = 3000
 const SCAN_MS = 10_000
 const BUTTONS_COLS = 26
@@ -373,6 +374,25 @@ async function poll($: EngineInterface) {
   $.ui.invalidate('ui.render')
 }
 
+// Slash commands that plugins add, grouped by the mod that serves them.
+type HelpGroup = { mod: string; commands: { name: string; description: string }[] }
+async function helpGroups($: EngineInterface): Promise<HelpGroup[]> {
+  const by = new Map<string, HelpGroup>()
+  try {
+    for (const c of await $.command.list()) {
+      if (c.source !== 'plugin' || !c.plugin) continue
+      const g = by.get(c.plugin) ?? { mod: c.plugin, commands: [] }
+      g.commands.push({ name: c.name, description: c.description })
+      by.set(c.plugin, g)
+    }
+  } catch (err) {
+    await log($, 'command list', err)
+  }
+  const out = [...by.values()].sort((a, b) => a.mod.localeCompare(b.mod))
+  for (const g of out) g.commands.sort((a, b) => a.name.localeCompare(b.name))
+  return out
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     try {
@@ -393,14 +413,25 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'mods' }, async $ => {
+  on('command.run', { command: 'mods' }, async ($, e) => {
+    const help = /^\s*help\s*$/i.test(String((e as { args?: string }).args ?? ''))
     try {
       await getRows($)
     } catch (err) {
       await log($, 'scan on open', err)
     }
+    await $.state.set(HELP, help ? '1' : '')
     await $.ui.open({ id: PANE, title: TITLE })
-    return { text: 'Opened the Mods pane.' }
+    if (!help) return { text: 'Opened the Mods pane.' }
+    const groups = await helpGroups($)
+    const lines = groups.flatMap(g => [g.mod, ...g.commands.map(c => `  /${c.name}  ${c.description}`)])
+    return { text: lines.length ? lines.join('\n') : 'No mod has a command.' }
+  })
+
+  on('ui.press', { plugin: 'mods', element: 'help' }, async ($, e) => {
+    const open = ((await $.state.get(HELP)).value ?? '') === '1'
+    await $.state.set(HELP, open ? '' : '1')
+    return { element: e.element }
   })
 
   // Presses come here, not to onPress: a closure lives for one drawing only.
@@ -592,11 +623,66 @@ export const register: Register = on => {
       )
     })
 
+    if (((await $.state.get(HELP)).value ?? '') === '1') {
+      const groups = await helpGroups($)
+      const nameW = Math.min(18, Math.max(...groups.flatMap(g => g.commands.map(c => c.name.length + 1)), 6))
+      const descW = Math.max(10, cols - nameW - 1)
+      return (
+        <Box flexDirection="column" width={cols}>
+          <Box flexDirection="row" gap={1}>
+            <Text bold>Help</Text>
+            <Text dimColor>{`${groups.reduce((n, g) => n + g.commands.length, 0)} commands`}</Text>
+            <Button key="help" onPress={noop}>
+              Back
+            </Button>
+          </Box>
+          {groups.length ? null : (
+            <Box marginTop={1}>
+              <Text dimColor wrap="wrap">
+                No mod has a command.
+              </Text>
+            </Box>
+          )}
+          {groups.map(g => (
+            <Box key={`help-${g.mod}`} flexDirection="column" marginTop={1}>
+              <Text bold wrap="truncate-end">
+                {g.mod}
+              </Text>
+              {g.commands.map(c =>
+                narrow ? (
+                  <Box key={`cmd-${g.mod}-${c.name}`} flexDirection="column">
+                    <Text wrap="truncate-end">{`/${c.name}`}</Text>
+                    <Text dimColor wrap="wrap">
+                      {c.description}
+                    </Text>
+                  </Box>
+                ) : (
+                  <Box key={`cmd-${g.mod}-${c.name}`} flexDirection="row" gap={1}>
+                    <Box width={nameW}>
+                      <Text wrap="truncate-end">{`/${c.name}`}</Text>
+                    </Box>
+                    <Box width={descW}>
+                      <Text dimColor wrap="wrap">
+                        {c.description}
+                      </Text>
+                    </Box>
+                  </Box>
+                ),
+              )}
+            </Box>
+          ))}
+        </Box>
+      )
+    }
+
     return (
       <Box flexDirection="column" width={cols}>
         <Box flexDirection="row" gap={1}>
           <Text bold>Mods</Text>
           <Text dimColor>{`${live.length} found`}</Text>
+          <Button key="help" onPress={noop}>
+            Help
+          </Button>
         </Box>
         <Box marginTop={1} flexDirection="column" borderStyle="round" paddingX={1} width={cols}>
           <Text bold>Now</Text>

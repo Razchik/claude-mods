@@ -77,6 +77,50 @@ for (const surface of ['desktop', 'terminal'] as const) {
   })
 }
 
+const helpCommands = [
+  { name: 'hq', description: "Open Savvy's agents pane", source: 'plugin', plugin: 'hq' },
+  { name: 'skin', description: 'Swap the skin', source: 'plugin', plugin: 'skins' },
+  { name: 'savings', description: 'Show tokens saved', source: 'plugin', plugin: 'savings-proof' },
+  { name: 'clear', description: 'Clear the chat', source: 'builtin' },
+  { name: 'mods', description: 'Open the Mods pane', source: 'plugin', plugin: 'mods' },
+]
+
+for (const [surface, bodyColumns] of [['desktop', 80], ['terminal', 80], ['desktop', 30], ['terminal', 30]] as const) {
+  test(`/mods help and the Help button list commands by mod (${surface}, ${bodyColumns} columns)`, { timeoutMs: 20000 }, async ($, on) => {
+    on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
+    on('session.id', async () => ({ value: 'sid-1' }) as never)
+    on('command.register', async () => ({ value: undefined }) as never)
+    on('command.list', async () => ({ value: helpCommands }) as never)
+    const clock = mock.clock(on, { now: new Date(2026, 9, 15, 21, 0).getTime() })
+    on('ui.open', async () => ({ value: { isPlaced: true } }) as never)
+    on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+    on('fs.exists', async () => ({ value: false }) as never)
+    on('fs.read', async () => {
+      throw new Error('ENOENT')
+    })
+    on('fs.write', async () => ({ value: undefined }) as never)
+    on('fs.list', async () => ({ value: [] }) as never)
+    mock.env(on, {})
+
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    const run = (await $.command.run({ command: 'mods', args: 'help' } as never)) as { text?: string }
+    await clock.settle()
+    expect(run.text ?? '', 'text lists the mods commands').toMatch(/hq[\s\S]*\/hq/)
+
+    const p = { ...(props as object), bodyColumns } as never
+    const v = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props: p })
+    expect(await v.find({ text: '/skin' }), 'skin command').toBeDefined()
+    expect(await v.find({ text: 'Swap the skin' }), 'its description').toBeDefined()
+    expect(await v.find({ text: 'skins' }), 'grouped under its mod').toBeDefined()
+    expect(await v.find({ text: '/clear' }), 'built-ins are not listed').toBeUndefined()
+    expect(await v.find({ key: 'help' }), 'Back button').toBeDefined()
+    await v.press({ key: 'help' })
+    expect(await v.find({ key: 'toggle-hq' }), 'back on the mod list').toBeDefined()
+    await v.press({ key: 'help' })
+    expect(await v.find({ text: '/savings' }), 'Help button opens help again').toBeDefined()
+  })
+}
+
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`Shown/Hidden on Cache Manager flips its hidden key (${surface})`, { timeoutMs: 20000 }, async ($, on) => {
     const files: Record<string, string> = {}
