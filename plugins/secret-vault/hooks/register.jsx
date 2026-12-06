@@ -10,8 +10,9 @@
 //     a key you paste) is swapped for a placeholder like [REDACTED-SECRET-1a2b3c4d].
 //   - Use: a placeholder in a tool's input becomes the real value as the tool
 //     runs, so `curl -H "Authorization: Bearer [REDACTED-SECRET-...]"` works.
-//     A commit, a publish, and any PowerShell command not shown to be local
-//     keep the placeholder (redact.ts, powershell.js).
+//     A commit or a publish keeps the placeholder. PowerShell never gets a
+//     real value: a PowerShell command, or a Bash command that starts
+//     PowerShell, that carries a placeholder is refused (redact.ts).
 //   - Never in a file: a key written by Write, Edit, MultiEdit or NotebookEdit
 //     into anything but a .env file is stopped; with a person there, they can
 //     move it to .env, allow it once, or block it (./content.js).

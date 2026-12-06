@@ -373,6 +373,34 @@ test('PowerShell output is still hidden', async ($, on) => {
   expect(String(r.result)).toMatch(TAG)
 })
 
+// Bash running PowerShell is PowerShell: a placeholder there is refused too
+const BASH_PS = [
+  (t: string) => `pwsh -c '& ("gi"+"t") commit -m "${t}"'`,
+  (t: string) => `C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -Command "Write-Output ${t}"`,
+  (t: string) => `cmd /c "powershell -NoProfile -Command echo ${t}"`,
+  (t: string) => `env FOO=1 "/c/Program Files/PowerShell/7/pwsh.exe" -c "echo ${t}"`,
+  (t: string) => `start pwsh.exe -c "echo ${t}"`,
+]
+for (const make of BASH_PS) {
+  test(`Bash running PowerShell refuses a placeholder: ${JSON.stringify(make('<T>'))}`, async ($, on) => {
+    const h = host(on, { git: repo({ staged: CLEAN }), output: (e) => (e.tool === 'Read' ? `STRIPE=${FAKE}` : 'ok') })
+    const tag = await placeholder($)
+    expect(tag).toMatch(TAG)
+    const r = await call($, { tool: 'Bash', command: make(tag) })
+    expect(r.deny).toMatch(/PowerShell never gets the real value/)
+    expect(r.deny).toMatch(/run it without PowerShell/)
+    expect(r.deny).not.toContain(FAKE)
+    expect(h.ran.filter((e) => e.tool === 'Bash')).toEqual([])
+  })
+}
+
+test('plain Bash with a placeholder still gets the real value', async ($, on) => {
+  const h = host(on, { output: (e) => (e.tool === 'Read' ? `STRIPE=${FAKE}` : 'ok') })
+  const tag = await placeholder($)
+  expect((await call($, { tool: 'Bash', command: `STRIPE_KEY=${tag} node app.js` })).deny).toBe(undefined)
+  expect(String(h.ran.find((e) => e.tool === 'Bash')?.command)).toContain(FAKE)
+})
+
 test('Bash keeps the placeholder in git.exe commit and a split-up commit too', async ($, on) => {
   const h = host(on, { git: repo({ staged: CLEAN }), output: (e) => (e.tool === 'Read' ? `STRIPE=${FAKE}` : 'ok') })
   const tag = await placeholder($)

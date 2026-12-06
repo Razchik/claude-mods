@@ -88,6 +88,16 @@ function keepsPlaceholders(tool: string, command: unknown): boolean {
   return typeof command !== 'string' || bashPublishes(command)
 }
 
+// Whether a Bash command names PowerShell as a word: as written, and with its
+// quotes and backslash escapes taken out (pw''sh, p\owershell). Not a string:
+// counted as PowerShell, to be safe.
+const POWERSHELL_WORD = /(?<![\w-])(?:pwsh|powershell)(?:\.exe)?(?![\w-])/i
+function runsPowerShell(command: unknown): boolean {
+  if (typeof command !== 'string') return true
+  const joined = command.replace(/\\\r?\n/g, ' ')
+  return POWERSHELL_WORD.test(joined) || POWERSHELL_WORD.test(joined.replace(/["']|\\(?=[A-Za-z])/g, ''))
+}
+
 // Whether a tool input holds a live placeholder: one this session can turn
 // back into a real secret
 function holdsPlaceholder(input: unknown): boolean {
@@ -160,9 +170,12 @@ export function redact(on: Parameters<Register>[0], options: Parameters<Register
     if (await isOff($)) return next(e)
     // PowerShell never gets a real value (detect.ts keeps it out of the restore
     // tools). A command that needs one is refused, not run with the placeholder.
-    if (e.tool === 'PowerShell' && holdsPlaceholder({ ...e })) {
+    // A Bash command that starts PowerShell (pwsh -c, cmd /c powershell, a
+    // path to powershell.exe ...) is PowerShell too: any mention of the name
+    // as a word counts.
+    if ((e.tool === 'PowerShell' || (e.tool === 'Bash' && runsPowerShell((e as { command?: unknown }).command))) && holdsPlaceholder({ ...e })) {
       return {
-        deny: `${host.name}: PowerShell never gets the real value behind a placeholder, so this command was not run. Have the script read the key itself (read it from .env inside the script, for example with dotenv), or use Bash, where a placeholder becomes the real value for local commands.`,
+        deny: `${host.name}: PowerShell never gets the real value behind a placeholder, so this command was not run. Have the script read the key itself (read it from .env inside the script, for example with dotenv), or run it without PowerShell: in Bash, a placeholder becomes the real value for local commands.`,
       }
     }
     const command = (e as { command?: unknown }).command
