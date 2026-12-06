@@ -41,7 +41,7 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T3a | blast-radius | 0.1.0 from MODZ, PowerShell forms | - | done (0deb2b4, 9947fba, fae7258); last fixes not independently re-checked |
 | T3b | checkpoint | 0.1.0 from MODZ, restructured to validate, PowerShell | - | done (ff3509c, 033484c); last fixes not independently re-checked |
 | T3c | blast-radius, checkpoint | Close out: run tests + validate + the real-PowerShell check script; spot-check the unreviewed fixes (below) | light | done (362ff95); validate + tests pass (blast-radius 60, checkpoint 23), real-PowerShell script passes, every T3c case already had a test, no code changed |
-| T4 | skins | Copy claude-skins, add One Dark Pro Darker | medium | done (COMMIT); skins 0.6.0 (from 0.5.16): update check and star toast removed (no network), band off by default, One Dark Pro Darker + `Skin.syntax`; 271 tests pass, validate passes |
+| T4 | skins | Copy claude-skins, add One Dark Pro Darker | medium | done (0fa3daa); skins 0.6.0 (from 0.5.16): update check and star toast removed (no network), band off by default, One Dark Pro Darker + `Skin.syntax`; 271 tests pass, validate passes |
 | T5a | mods | Restyle the Mods pane (modz look, own code) | heavy | todo |
 | T5b | mods | `/mods help`: all installed mods' commands | medium | todo |
 | T5c | mods + hq, secret-vault, checkpoint, context-bar-plus, cache-manager | Live status line per mod | medium | todo |
