@@ -43,7 +43,7 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T3c | blast-radius, checkpoint | Close out: run tests + validate + the real-PowerShell check script; spot-check the unreviewed fixes (below) | light | done (362ff95); validate + tests pass (blast-radius 60, checkpoint 23), real-PowerShell script passes, every T3c case already had a test, no code changed |
 | T4 | skins | Copy claude-skins, add One Dark Pro Darker | medium | done (0fa3daa); skins 0.6.0 (from 0.5.16): update check and star toast removed (no network), band off by default, One Dark Pro Darker + `Skin.syntax`; 271 tests pass, validate passes |
 | T5a | mods | Restyle the Mods pane (modz look, own code) | heavy | done (0a1697c); mods 0.5.0: header with count, "Now" card, sections Work/Safety/Meters/Look/Other, desktop letter tiles, terminal ●/○ markers, narrow stacking, retired copies shown as leftovers; 10 tests pass, validate passes |
-| T5b | mods | `/mods help`: all installed mods' commands | medium | done (see git log); mods 0.6.0: `/mods help` and a Help/Back button list plugin commands grouped by mod; 14 tests pass (desktop+terminal, 80 and 30 columns), validate passes |
+| T5b | mods | `/mods help`: all installed mods' commands | medium | done (5d12608); mods 0.6.0: `/mods help` and a Help/Back button list plugin commands grouped by mod; 14 tests pass (desktop+terminal, 80 and 30 columns), validate passes |
 | T5c | mods + hq, secret-vault, checkpoint, context-bar-plus, cache-manager | Live status line per mod | medium | todo |
 | T5d | chat-inventory | Restyle, follow `mcp__hq__plan` and `update_plan` | medium | todo |
 | T6 | done-ping | From MODZ, Windows notification and sound | heavy | todo |
