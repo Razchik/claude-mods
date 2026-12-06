@@ -55,8 +55,8 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T8d | handoff | Save notes before every compaction, no model call (from MODZ handoff) | light | done (d8dc639) - `session.compact` hook saves `*-precompact.md` notes first (main chat only, no model call, never blocks compaction); handoff 0.3.0, 12 tests pass |
 | T8e | reflect | `/reflect-undo` (from MODZ reflect-mod) | light | done (1ea1717) - reflect 0.3.0: `/reflect-undo` removes only the last rule saved (the CLAUDE.md line, or the vault note); one undo per save; own code, nothing copied from MODZ; 16 tests pass |
 | T8f | input-router -> context-distiller | Rename and adapt all commands; ask "distill <file>?", then choose haiku (default) or sonnet. See Task 8f in the full plan | medium | done (9dbc6a5) - renamed to 0.4.0; two ask steps gate file distilling; 14 tests pass |
-| T10 | all | Final checks (below). Stops before install-from-branch, push and PR: ask the user | medium | done (see git log) - validate passes on all 22 mods; tests pass except brain-dump 10, reflect 8, screen-share 2 fails (same as the start, not fixed); filetree added to marketplace.json; T8c, T8e still todo |
-| T9 | terminal-browser | Optional; blocked until the user says which terminal and machine they use (needs WSL, not installed here) | - | blocked |
+| T10 | all | Final checks (below). Stops before install-from-branch, push and PR: ask the user | medium | done (see git log) - validate passes on all 22 mods; rerun after T9: tests pass except brain-dump 10 and screen-share 2 fails (same as the start, not fixed; reflect now passes after T8e); filetree added to marketplace.json |
+| T9 | terminal-browser | Optional; blocked until the user says which terminal and machine they use (needs WSL, not installed here) | - | done (not added) - user is on Windows with the VS Code PowerShell terminal, which cannot run it (see Notes); screen-share made optional instead |
 
 ### Task details (only what is not in the full plan)
 
@@ -80,8 +80,11 @@ Full plan sections for each task are in `2026-12-06-mod-upgrades.md`. Use the ma
 - secret-vault: PowerShell never receives a real value (not in `restoreTools`, ignored even if configured; a PowerShell or Bash-to-pwsh command carrying a placeholder is denied with a reason). Scripts must read the key from `.env`, or use Bash.
 - checkpoint: fail-open with a toast if a snapshot fails (the write still runs): it is a convenience net, not a guard.
 - blast-radius: removed the once-per-session `gh api user` GitHub call. Kept the opt-in house-rules Haiku call (only when `.claude/house-rules.md` exists).
-- Optional installs: context-distiller (was input-router, T8f), model-router, research-router, replay-theater (and terminal-browser if added).
+- Optional installs: context-distiller (was input-router, T8f), model-router, research-router, replay-theater, screen-share (terminal-browser was not added).
 - hq sounds use `$.audio.play`: silent in Windows and Linux terminals.
+
+- T9 terminal-browser NOT added: it needs WSL plus a terminal with kitty graphics; VS Code's terminal has neither, and it is a native app, not a mod. Terminal suggestions (not installed): WezTerm or Windows Terminal for plain PowerShell use; WezTerm, or noctty (named in its README) if you ever want terminal-browser, with WSL.
+- screen-share is now optional (install-all.ps1 / install-all.sh / README); `-All` / `--all` includes it, an already-installed copy still updates.
 
 ## Deferred minor findings (triage in T10; fix if cheap)
 

@@ -13,7 +13,7 @@ REPO="Razchik/claude-mods"
 ALL=0
 MARKETPLACE="my-mods"
 # In the marketplace, but not installed unless --all is given.
-OPTIONAL=" context-distiller model-router research-router replay-theater "
+OPTIONAL=" context-distiller model-router research-router replay-theater screen-share "
 # Renamed mods, old:new. The old copy goes first, so no mod runs twice.
 RENAMED="helper-desk:hq cache-clock:cache-manager input-router:context-distiller"
 
