@@ -12,6 +12,7 @@ import type { RingIo, Rung } from './ring'
 import { packAsset } from './pack'
 import { pinned } from './pin'
 import { setLang } from './lang'
+import { isSwitchedOff } from './switch'
 import { words } from './words'
 
 const COMMAND = 'done-ping'
@@ -127,6 +128,7 @@ async function deliver($: EngineInterface, ping: Ping, spec: Delivery): Promise<
 
 // Rung after the hook's own dispatch so the notification never delays the turn.
 async function later($: EngineInterface, ping: Ping, spec: { config: PingConfig; isForced: boolean }): Promise<void> {
+  if (!spec.isForced && (await isSwitchedOff($))) return
   const nowMs = await $.clock.now()
   if (!spec.isForced && nowMs - session.lastPingAt < PING_GAP_MS) return
   const before = session.lastPingAt
@@ -274,7 +276,7 @@ function registerBand(on: On): void {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const theirs = await next(e)
     const notice: PingNotice | null = await read($, noticeAtom)
-    if (e.props.hasSurvey || (await hasLouderNotice($))) return theirs
+    if (e.props.hasSurvey || (await isSwitchedOff($)) || (await hasLouderNotice($))) return theirs
     if (notice === null) return othersBand($, e, theirs)
     const band = {
       notice, columns: e.props.bodyColumns, theme: await read($, themeAtom), isRich: e.surface !== 'terminal',

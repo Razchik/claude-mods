@@ -45,7 +45,7 @@
       "name": "done-ping",
       "source": "./plugins/done-ping",
       "description": "A notification when a long turn finishes or Claude waits on you: the desktop app's own, a Windows toast with a sound, or a macOS banner. Quiet while the app or terminal running the session is in front",
-      "version": "0.2.0"
+      "version": "0.2.1"
     },
     {
       "name": "efficient-browser-use",
@@ -63,7 +63,7 @@
       "name": "filetree",
       "source": "./plugins/filetree",
       "description": "A file tree pane: git status, search, diffs, and a shimmer on the files Claude reads, writes and commits. Based on claude-code-filetree by Kurt Buhler (MIT)",
-      "version": "0.9.3"
+      "version": "0.9.4"
     },
     {
       "name": "handoff",
@@ -93,7 +93,7 @@
       "name": "mods",
       "source": "./plugins/mods",
       "description": "A Mods pane that finds every mod on this computer by itself, also the ones installed from a marketplace, turns each one on or off in every chat, and opens the side-pane ones",
-      "version": "0.7.0"
+      "version": "0.7.1"
     },
     {
       "name": "reflect",
@@ -105,7 +105,7 @@
       "name": "replay-theater",
       "source": "./plugins/replay-theater",
       "description": "Replay Theater: step through the file edits of the last turn, or of any earlier turn and past session read from the saved conversations, with what each step does, the plan step it served and the changed lines in color.",
-      "version": "0.3.0"
+      "version": "0.3.1"
     },
     {
       "name": "research-router",
@@ -135,7 +135,7 @@
       "name": "skins",
       "source": "./plugins/skins",
       "description": "Skins for Claude Code: tool rows with icons, diff, table and Mermaid cards, highlighted code and seventeen themes, including One Dark Pro Darker. /skin swaps them live. No network calls; the usage band is off by default",
-      "version": "0.6.1"
+      "version": "0.6.2"
     }
   ]
 }

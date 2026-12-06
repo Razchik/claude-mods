@@ -9,6 +9,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
+import { isSwitchedOff } from './switch'
 import { bringReplay, handlersOf, openList, openReplay } from './actions'
 import { pieceArgv, stdoutOf, whereOf } from './archive'
 import type { ArchiveIo } from './archive'
@@ -188,6 +189,7 @@ function hookCommand(on: On): void {
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'replay' }, async ($, e) => {
+    if (await isSwitchedOff($)) return { text: 'Replay Theater is off. Turn it on with /mods.' }
     const list = String(e.args ?? '').trim().toLowerCase()
     if (list === 'turns' || list === 'sessions') {
       await openList(paneIo($), { mode: list })
@@ -220,6 +222,7 @@ function hookRecording(on: On): void {
   // replay; nothing is shown until /replay or the hub's row asks.
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
+    if (await isSwitchedOff($)) return r
     const pending = await read($, pendingAtom)
     const byCommands = await read($, commandsAtom)
     if (e.agentId !== undefined || (pending.length === 0 && byCommands === 0)) return r
@@ -244,7 +247,7 @@ function hookRecording(on: On): void {
 // A terminal with no room for the pane draws the replay above the other band lines; a survey holds the band alone.
 function hookBand(on: On): void {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
+    if (e.props.hasSurvey || (await isSwitchedOff($))) return next(e)
     const theirs = await next(e)
     const view = await read($, viewAtom)
     if (!view.isOpen || !view.inBand) return theirs
@@ -256,7 +259,8 @@ function hookBand(on: On): void {
 }
 
 function hookPane(on: On): void {
-  on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e) => {
+  on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e, next) => {
+    if (await isSwitchedOff($)) return next(e)
     const site = { surface: e.surface, columns: e.props.bodyColumns, inBand: false, maxRows: e.props.scroll?.bodyRows ?? PANE_ROWS_MAX }
     const isHubOn = (await $.state.get({ plugin: 'modz', key: 'isOn' })).value === true
     // Written when pressed, never while drawing; a failure only goes to the debug log.

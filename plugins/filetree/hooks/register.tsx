@@ -23,6 +23,7 @@ import { scrollSplit, scrollPreview } from './preview'
 import { canClearPane, CLEAR_PANE_VERSION, clearPane, readOptions } from './options'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
+import { isSwitchedOff } from './switch'
 
 const PANE = 'filetree'
 const TREE = { plugin: 'filetree', key: 'tree' } as const
@@ -96,6 +97,7 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'filetree' }, async ($, e) => {
     const given = (e.args ?? '').trim()
+    if (await isSwitchedOff($)) return { text: 'File tree is off. Turn it on with /mods.' }
     if (given === 'keys') return { text: await bindKeys($, machine.home) }
     const mine = given ? undefined : (await $.ui.panes().catch(() => [])).find(p => p.id === PANE)
     if (mine?.isShown) {
@@ -117,6 +119,7 @@ export const register: Register = (on, options) => {
   })
 
   on('tool.call', async ($, e, next) => {
+    if (await isSwitchedOff($)) return next(e)
     const tool: string = e.tool
     const shell = tool === 'Bash' || tool === 'PowerShell'
     if (e.tool !== 'Edit' && e.tool !== 'Write' && e.tool !== 'NotebookEdit' && !shell) return next(e)
@@ -192,6 +195,7 @@ export const register: Register = (on, options) => {
   })
 
   on('tool.call', { tool: 'Read' }, async ($, e, next) => {
+    if (await isSwitchedOff($)) return next(e)
     const result = await next(e)
     if (result.deny || result.isError || e.tool !== 'Read') return result
     void noteWork($, [posix(e.file_path)], false)
@@ -202,6 +206,7 @@ export const register: Register = (on, options) => {
 
   for (const tool of [/^Grep$/, /^Glob$/])
     on('tool.call', { tool }, async ($, e, next) => {
+    if (await isSwitchedOff($)) return next(e)
       const result = await next(e)
       if (result.deny || result.isError) return result
       const names = strings(has(result.result, 'filenames') ? result.result.filenames : undefined)
@@ -298,6 +303,7 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
+    if (await isSwitchedOff($)) return next(e)
     void settleBackground($, e.text)
     if (!(await followCwd($))) void sync($)
     const t = await get($)
@@ -329,6 +335,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (await isSwitchedOff($)) return next(e)
     const narrow = e.component === 'AssistantMessage' && e.surface === 'terminal' ? narrowEmoji(e.props.text) : null
     const drawn = await next(narrow !== null && e.component === 'AssistantMessage' && narrow !== e.props.text ? { ...e, props: { ...e.props, text: narrow } } : e)
     if (e.component !== 'AssistantMessage' || e.props.isSummary || (e.surface !== 'terminal' && e.surface !== 'desktop') || !fileRefs(e.props.text).length) return drawn
@@ -348,6 +355,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
+    if (await isSwitchedOff($)) return next(e)
     return renderPane($, e)
   })
 }

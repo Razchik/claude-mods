@@ -1,6 +1,6 @@
 {
   "name": "done-ping",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A notification when a long turn (your message and its answer) finishes or Claude waits on you (a permission or a question): the desktop app's own notification where it can, else a Windows toast with a sound or a macOS banner, with the project, what happened and a short detail. Quiet while the app or terminal running the session is in front",
   "author": {
     "name": "Faik Emre Partal"

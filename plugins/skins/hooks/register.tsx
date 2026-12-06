@@ -20,6 +20,7 @@ import { galleryPane } from './gallery'
 import { keepsOwnRow, SHELLS, shellResultOf } from './shell'
 import { OUTPUT_FOLD, shellRows } from './shell-rows'
 import { settingsPane } from './settings'
+import { isSwitchedOff } from './switch'
 import { sightings } from './sightings'
 import { ICONS } from './skin'
 import type { Skin } from './skin'
@@ -103,6 +104,11 @@ type Active = { prefs: Prefs; skin: Skin; custom: Record<string, CustomSkin> }
 const NO_STATS: TurnStats = { tools: 0, added: 0, removed: 0 }
 
 async function activeSkin($: EngineInterface): Promise<Active | null> {
+  // The /mods switch: off draws Claude Code's own look everywhere, as /skin off does.
+  if (await isSwitchedOff($)) {
+    return null
+  }
+
   const prefs = await read($, prefsAtom)
   const custom = await read($, customAtom)
   const skin = resolveSkin(prefs.skin, custom)
