@@ -1,5 +1,6 @@
 import type { EngineInterface, ModelForkResult, Register } from 'claude-code'
 import { claudeDirOf, findPaths, isWin, mkdirs, ps } from './platform'
+import { coldUsd, costLabel } from './cost'
 import { publishStatus } from './status'
 
 import type { Clock, Warm } from '../types'
@@ -521,13 +522,16 @@ export const register: Register = on => {
 
     // The 60 s demo always shows the button, so it can be filmed in a small chat.
     const big = c.tokens >= BIG || c.ttlSource === 'demo'
+    // Only a cold cache shows a price: a warm one reads at 5 to 10% and needs no warning. No model or price, no line.
+    const model = await $.session.model().catch(() => null)
+    const price = costLabel(coldUsd(c.tokens, model, c.ttlMs))
     return (
       <Box flexDirection="column">
         {rest}
         <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
           <Text>
             <Text color={COLD}>❄ Cache cold</Text>
-            <Text dimColor> since {ago(-left)}. Your next message re-reads {cost} at full cost.</Text>
+            <Text dimColor> since {ago(-left)}. Your next message re-reads {cost} at full cost{price ? `, ${price}` : ''}.</Text>
           </Text>
           <Box flexDirection="row" gap={1}>
             {big ? <Button key="handoff" label="Hand off to a fresh chat" variant="primary" onPress={noop} /> : null}

@@ -8,6 +8,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const files: Record<string, string> = {}
     // An older version saved the 60 s demo for every chat; a new chat must not use it.
     const store: Record<string, unknown> = { demo: true }
+    on('session.model', async () => ({ value: 'claude-sonnet-5-5' }) as never)
     on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
     on('turn.start', async () => ({}) as never)
     on('command.register', async () => ({ value: undefined }) as never)
@@ -66,11 +67,19 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await v.find({ text: /5 min cache, as Anthropic's last reply set it/ }), 'says where the length comes from').toBeDefined()
     expect(store.demo, 'the old demo setting is cleared').toBe(false)
     expect(await v.find({ key: 'handoff' }), 'no handoff while warm').toBeUndefined()
+    expect(await v.find({ text: /\$\d/ }), 'no estimate while warm').toBeUndefined()
 
     await clock.advance(5 * 60_000)
     v = await $.ui.mount({ plugin: 'cache-manager', surface, component: 'AbovePrompt', props })
     expect(await v.find({ text: /Cache\ cold/ }), 'cold after 5 min').toBeDefined()
     expect(await v.find({ text: /182k tokens/ }), '182k tokens').toBeDefined()
+    // 182k tokens x $4 per million x 5/8 for a 5 min cache = $0.455
+    expect(await v.find({ text: /about \$0\.46/ }), 'a cold cache shows an estimate').toBeDefined()
+    // Narrow chat: the line wraps, it does not drop the price or crowd out the buttons.
+    const narrow = { isWorking: false, hasSurvey: false, maxRows: 10, bodyColumns: 40 } as never
+    const vn = await $.ui.mount({ plugin: 'cache-manager', surface, component: 'AbovePrompt', props: narrow })
+    expect(await vn.find({ text: /about \$0\.46/ }), 'estimate at a narrow width').toBeDefined()
+    expect(await vn.find({ key: 'hide' }), 'Hide still there at a narrow width').toBeDefined()
     await v.press({ key: 'handoff' })
     const req = Object.keys(files).find(k => k.endsWith('/.claude/handoffs/.request-sid'))
     expect(req ?? '', 'handoff request file written').toContain('.request-sid')

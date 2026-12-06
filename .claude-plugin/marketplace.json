@@ -21,7 +21,7 @@
       "name": "cache-manager",
       "source": "./plugins/cache-manager",
       "description": "Counts down until the chat's prompt cache goes cold, above the prompt. When a big chat goes cold, offers a handoff to a fresh chat. Keep warm pings the cache in the background so it does not go cold",
-      "version": "0.5.1"
+      "version": "0.6.0"
     },
     {
       "name": "chat-inventory",
