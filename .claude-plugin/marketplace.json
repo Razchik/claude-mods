@@ -100,6 +100,12 @@
       "source": "./plugins/screen-share",
       "description": "/screen-share draws emails, phone numbers, money amounts and names as shaded bars on screen for recording, while Claude still reads the real data",
       "version": "0.3.0"
+    },
+    {
+      "name": "secret-vault",
+      "source": "./plugins/secret-vault",
+      "description": "Secret Vault: Claude uses your keys without seeing them. Keys come back as placeholders, a key written into a file other than .env is stopped (with an offer to move it to .env), and a commit or push carrying a key or .env is refused, in Bash and PowerShell",
+      "version": "0.1.0"
     }
   ]
 }

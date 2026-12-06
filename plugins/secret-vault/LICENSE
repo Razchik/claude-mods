@@ -1,0 +1,61 @@
+Secret Vault carries code from two MIT-licensed mods. Each notice below covers
+the parts named under it.
+
+Changed for this repo, 2026-12-06: secret-box renamed to secret-vault; a file
+guard for Write, Edit, MultiEdit and NotebookEdit, a content scan of what a
+commit or push carries, PowerShell commit and publish checks, and the /mods
+switch were added. The content scan's detector is ported from secret-guard's
+readable source (hooks/detect.ts), not copied from its built bundle.
+
+------------------------------------------------------------------------------
+secret-box (hooks/register.jsx, hooks/commit-guard.js, hooks/redact.ts,
+hooks/detect.ts, tests/headless.test.ts, tests/request-secret.test.ts)
+https://github.com/ray-amjad/claude-code-mods/tree/main/plugins/secret-box
+
+MIT License
+
+Copyright (c) 2026 Ray Amjad
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+secret-guard (the detector in hooks/content.js, the diff and push scan ideas)
+https://github.com/partalemre/MODZ/tree/main/mods/secret-guard
+
+MIT License
+
+Copyright (c) 2026 Faik Emre Partal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

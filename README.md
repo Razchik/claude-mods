@@ -50,6 +50,7 @@ claude plugin update <mod>@my-mods --scope user
 | `mods` | `/mods` opens a pane that finds every mod on this computer, turns each one on or off in every chat, and opens the ones that have a side pane. |
 | `reflect` | When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose. |
 | `savings-proof` | `/savings` opens a pane showing the tokens the other mods saved, today and in this chat. |
+| `secret-vault` | Keeps API keys out of the chat and out of git. Claude asks for a key through a masked box that saves it to `.env`, and only ever sees placeholders; keys a tool prints come back hidden. A key written into a file other than `.env` is stopped, with an offer to move it to `.env`. A commit or push (Bash or PowerShell) that would carry a key or a `.env` file is refused. |
 | `screen-share` | `/screen-share` covers emails, phone numbers, money amounts and names with shaded bars on screen for recording, while Claude still reads the real data. |
 | `input-router` *(optional)* | Haiku reads big files and connector results first, and Claude gets short notes plus a path to the full thing. |
 | `model-router` *(optional)* | Haiku picks a cheaper model for subagent tasks when it is confident the task allows it. |
@@ -75,3 +76,5 @@ Mods marked *(optional)* are installed only with `-All` or `--all`.
 Most of these mods come from two packs, benai-mods and token-saving-mods. Where both packs had the same mod (cache-manager, which was cache-clock, handoff, mods), the newer version is used. `context-bar-plus` merges two community context bars: ContextLab's bar and layout, plus kakwok's plan limits. Neither of those repos has a licence file, so this repo is for personal use only.
 
 `hq` (which was helper-desk) also carries code from three MIT-licensed mods, with their notices in `plugins/hq/LICENSE`: the progress bar and the agents pane from johnnyvizz's [savvy-progress](https://github.com/johnnyvizz/claude-kit/tree/main/plugins/savvy-progress), keeping the plan through `/clear` and compaction from partalemre's [plan-steps](https://github.com/partalemre/MODZ/tree/main/mods/plan-steps), and the needs-input and error states and their sounds from zycck's [plan-progress](https://github.com/zycck/claude-mods/tree/main/plugins/plan-progress).
+
+`secret-vault` is Ray Amjad's [secret-box](https://github.com/ray-amjad/claude-code-mods/tree/main/plugins/secret-box) (MIT), renamed, with the content scan of partalemre's [secret-guard](https://github.com/partalemre/MODZ/tree/main/mods/secret-guard) (MIT) ported in. Both notices are in `plugins/secret-vault/LICENSE`.
