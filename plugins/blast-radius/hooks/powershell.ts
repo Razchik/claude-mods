@@ -8,6 +8,8 @@
 // Bash side holds (docker, terraform, kubectl, a database client …). It follows Set-Location, cd,
 // Push-Location and Pop-Location, and reads the line inside `cmd /c`, `powershell -Command`,
 // `pwsh -c`, `bash -c` and `Invoke-Expression`. A line it can't read (`-EncodedCommand`) is held.
+// Review round 2: `& { … }` script blocks are read for what they run, not held as a command built at run time;
+// ForEach-Object with a member name is held; git --output is a write over the file it names.
 // Review round 1: a pipe into Remove-Item is held whatever its switches; a registry or other non-file target is
 // held unmeasured; `& $cmd`, `& (…)` and splatting (`@p`) are held; robocopy /mir and /purge, .NET deletes and
 // writes, Start-Process (cmd, powershell, bash, wsl) and `wsl <cmd>` are read.
@@ -17,7 +19,7 @@ import { classifyGit } from './classify-git'
 import { classifyTool } from './classify-tools'
 import { classifyAll, classifyMigrate } from './classify'
 import type { Risk } from './classify'
-import { SUBEXPR, isHarmlessTarget, isOn, items, parseParams, plain, psName, psSegments, valueOf } from './pslex'
+import { BLOCK, SUBEXPR, isBlocksOnly, isHarmlessTarget, isOn, items, parseParams, plain, psName, psSegments, valueOf } from './pslex'
 import type { ParamSpec, PsSegment, PsWord } from './pslex'
 import { tokenize } from './shell'
 
@@ -250,6 +252,15 @@ function startProcess(args: readonly PsWord[], ctx: Context): void {
   nestedShell(psName(file), plain(file), texts, ctx)
 }
 
+/** The file `--output=x` or `--output x` names on a git command line, or null. */
+function gitOutput(texts: string[]): string | null {
+  const at = texts.findIndex(text => text === '--output' || text.startsWith('--output='))
+  if (at === -1) return null
+  const word = texts[at] ?? ''
+
+  return word.startsWith('--output=') ? word.slice('--output='.length) : (texts[at + 1] ?? null)
+}
+
 /** One command's words: risks go into `ctx.found`. */
 function classifySegment(segment: PsSegment, ctx: Context): void {
   for (const target of segment.redirects) {
@@ -259,12 +270,13 @@ function classifySegment(segment: PsSegment, ctx: Context): void {
   const [first, ...args] = segment.words
   if (first === undefined) return
   // `& $cmd …`, `& ('Remove' + '-Item') …`, `. $script`: the command itself is only known as it runs.
-  if (segment.isInvoked === true && (first.text.includes(SUBEXPR) || first.text.startsWith('$'))) {
+  // A script block (`& { … }`) is not one: its own commands are read where they stand (pslex.ts BLOCK).
+  if (segment.isInvoked === true && first.text !== BLOCK && (first.text.includes(SUBEXPR) || first.text.startsWith('$'))) {
     ctx.found.push(ps(unreadable(`& ${[first.text, ...args.map(word => plain(word.text))].join(' ')}`.slice(0, 120), ctx)))
 
     return
   }
-  if (first.text === SUBEXPR) return
+  if (first.text === SUBEXPR || first.text === BLOCK) return
   const name = psName(first.text)
   const texts = args.map(word => plain(word.text))
   if (moveFolder(name, args, ctx)) return
@@ -302,6 +314,20 @@ function classifySegment(segment: PsSegment, ctx: Context): void {
     return
   }
   if (nestedShell(name, first.text, texts, ctx)) return
+  // ForEach-Object with a member name (`% Delete`, `-MemberName MoveTo`) calls a method on each item: it may delete,
+  // move or write, and what is only known as it runs. With script blocks, the blocks' commands are read on their own.
+  if ((name === 'foreach-object' || name === '%') && !isBlocksOnly(args)) {
+    ctx.found.push(ps(unreadable(`${first.text} ${texts.join(' ')}`.slice(0, 120), ctx)))
+
+    return
+  }
+  // `git log --output=x`, `git diff --output x`: a write over the file it names, measured as any other.
+  const output = name === 'git' ? gitOutput(texts) : null
+  if (output !== null) {
+    ctx.found.push(ps({ kind: 'overwrite', label: `git --output ${output}`, paths: [output], dir: ctx.dir }))
+
+    return
+  }
   const words = [name, ...texts]
   const risk = name === 'git' ? classifyGit(texts, ctx.dir) : (classifyTool(words, name, ctx.dir) ?? classifyMigrate(words, name, ctx.dir))
   if (risk !== null) ctx.found.push(ps(risk))

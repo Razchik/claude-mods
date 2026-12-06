@@ -1,4 +1,5 @@
 // Changed for claude-mods (2026-12-06): new file, the same in blast-radius and checkpoint.
+// Review round 2: `{ … }` script blocks get their own word (BLOCK); ForEach-Object reads only with blocks; git --output writes.
 // Review round 1: dot-sourcing and `&` only at a command's own place (marked `isInvoked`); no parameter is another's value.
 //
 // Reads a PowerShell command line closely enough to find each command in it. Quoted text is
@@ -13,6 +14,9 @@
 export const COMMA = '\u0001'
 // A word that stands for what a `( … )`, `$( … )` or `{ … }` gives: always a value only known at run time.
 export const SUBEXPR = '$(…)'
+// Review round 2: a word that stands for a script block `{ … }`, whose commands are read on their own. Not a value:
+// `& { … }` runs the block, and a block passed to a parameter is code, not a path.
+export const BLOCK = '${…}'
 
 // One word: `isParam` for an unquoted -Name (PowerShell also takes en and em dashes for the hyphen).
 export type PsWord = { text: string; isParam: boolean }
@@ -164,11 +168,13 @@ export function psSegments(src: string, nest = 0): PsSegment[] {
       endSegment(true)
     } else if (c === '(' || c === '{') {
       // `$(`, `@(` and `@{` belong to the bracket: the word they start is the bracket's value.
-      if (cur.endsWith('$') || cur.endsWith('@')) cur = cur.slice(0, -1)
+      const isValue = cur.endsWith('$') || cur.endsWith('@')
+      if (isValue) cur = cur.slice(0, -1)
       const end = nest < MAX_NEST ? closeOf(src, i) : src.length
       if (nest < MAX_NEST) inner.push(...psSegments(src.slice(i + 1, end), nest + 1))
       start(false)
-      cur += SUBEXPR
+      // A bare `{ … }` is a script block, its commands read above; `( … )`, `$( … )`, `@{ … }` are values.
+      cur += c === '{' && !isValue ? BLOCK : SUBEXPR
       i = end
     } else if (c === ')' || c === '}') {
       endWord()
@@ -313,7 +319,23 @@ function isReadingGit(args: readonly PsWord[]): boolean {
   if (verb === 'remote') return rest.length === 0 || ['-v', 'show', 'get-url'].includes(rest[0] ?? '')
   if (verb === 'config') return rest.some(word => ['--get', '--list', '-l', '--get-all', '--get-regexp'].includes(word))
 
+  // `git log --output=x`, `git diff --output x` write a file.
+  if (rest.some(word => word.startsWith('--output'))) return false
+
   return GIT_READERS.has(verb)
+}
+
+// Review round 2: -Process, -Begin, -End and the like each followed by a block, or bare blocks: nothing else.
+const BLOCK_PARAMS = /^-(?:p|pr|pro|proc|proce|proces|process|b|be|beg|begi|begin|e|en|end|rem|remainingscripts|parallel)$/i
+export function isBlocksOnly(args: readonly PsWord[]): boolean {
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i]
+    if (word === undefined) continue
+    if (word.isParam && BLOCK_PARAMS.test(word.text) && args[i + 1]?.text === BLOCK) i += 1
+    else if (word.text !== BLOCK) return false
+  }
+
+  return true
 }
 
 /** A PowerShell line made only of commands that read or print, with no redirect into a file. */
@@ -325,13 +347,18 @@ export function isPsReadOnly(command: string): boolean {
     const [first, ...rest] = segment.words
     if (first === undefined) continue
     // A bare value (`$x`, `"text"`, a bracket's value) prints itself; an assignment writes a variable only.
-    if (first.text === SUBEXPR) continue
+    if (first.text === SUBEXPR || first.text === BLOCK) continue
+    // A lone value (`$_.Name`, `$x`) only prints itself; a method call on it (`$_.Delete()`) carries a bracket.
+    if (first.text.startsWith('$') && !first.text.includes(SUBEXPR) && rest.length === 0) continue
     const name = psName(first.text)
     if (name === 'git') {
       if (!isReadingGit(rest)) return false
       continue
     }
     if (!PS_READERS.has(name)) return false
+    // ForEach-Object reads only when it runs script blocks (read on their own): a member name (`% Delete`,
+    // `-MemberName MoveTo`) or -ArgumentList calls a method, which may delete, move or write.
+    if ((name === 'foreach-object' || name === '%') && !isBlocksOnly(rest)) return false
     // `-OutFile` writes a file whatever the command.
     if (rest.some(word => word.isParam && /^-outf/i.test(word.text))) return false
   }

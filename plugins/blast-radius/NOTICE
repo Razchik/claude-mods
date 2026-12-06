@@ -17,3 +17,5 @@ Changes made for claude-mods (2026-12-06), each marked in the changed files with
   value; wildcard writes are measured on what they match; a pipe into Remove-Item, non-file providers,
   `& $cmd`, `& ( … )`, splatting, robocopy /mir and /purge and .NET deletes and writes are held;
   Start-Process and wsl are read.
+- Review round 2 (2026-12-06): a `{ … }` script block run with & or . is read for what it runs, not held as a
+  command built at run time; ForEach-Object calling a member is held; git --output is a write over its file.
