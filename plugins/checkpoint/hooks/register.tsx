@@ -144,7 +144,7 @@ function hookTurns(on: On): void {
 
     return next(e)
   }).catch(async ($, e, next) => {
-    // Fail closed: a hook that broke before the call ran still takes the turn's snapshot first, unless it is off.
+    // A hook that broke before the call ran still takes the turn's snapshot first, unless it is off. The write itself is never blocked (a convenience net, not a guard).
     if (!next.called && turn.isArmed && !(await isSwitchedOff($))) {
       snapshotFirst($)
       await turn.pending?.catch(() => undefined)
