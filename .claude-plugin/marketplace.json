@@ -69,7 +69,7 @@
       "name": "handoff",
       "source": "./plugins/handoff",
       "description": "At 250k tokens, offers Refresh: writes a handoff of the whole chat, shows the steps with progress bars, then copies it or starts a new chat with it. Logs every run to ~/.claude/handoffs/handoff.log and saves a draft first",
-      "version": "0.2.1"
+      "version": "0.3.0"
     },
     {
       "name": "hq",

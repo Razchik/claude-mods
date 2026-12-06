@@ -361,6 +361,21 @@ ${list(g.links)}
 `
 }
 
+// Notes saved before any compaction of the main chat: built from the transcript alone, no model call, and
+// never allowed to stop or delay the compaction (every failure is logged and swallowed).
+async function saveCompactNotes($: EngineInterface, messages: SessionMessage[]) {
+  const cwd = await $.session.cwd()
+  const found = { skills: gatherSkills(messages), links: gatherLinks(messages) }
+  const files = await gatherFiles($, messages)
+  const tools = messages.reduce((n, m) => n + m.toolUses.length, 0)
+  const text = redact(draftText(cwd, { messages, tools, files, ...found }).replace('# Handoff draft (no model step)', '# Notes saved before compaction (no model step)'))
+  const dir = `${claudeDirOf($)}/handoffs`
+  await mkdirs($, dir)
+  const path = `${dir}/${await stamp($)}-precompact.md`
+  await $.fs.write(path, text)
+  await log($, `compaction notes ${tilde(path)}`)
+}
+
 async function run($: EngineInterface) {
   if (busy) return
   busy = true
@@ -616,6 +631,17 @@ export const register: Register = on => {
       void checkOffer($).catch(() => undefined)
     }
     return result
+  })
+
+  // Every compaction of the main chat: the notes first (no model call), then the engine's own compaction.
+  on('session.compact', async ($, e, next) => {
+    if (off || e.agentId !== undefined || e.trigger === 'precompute') return next(e)
+    try {
+      await saveCompactNotes($, [...e.messages] as SessionMessage[])
+    } catch (err) {
+      await log($, `compaction notes failed: ${String(err).slice(0, 120)}`)
+    }
+    return next(e)
   })
 
   on('command.run', { command: 'refresh' }, async $ => {
