@@ -4,6 +4,7 @@ import type { EngineInterface, Register, RenderChildren, RenderElement, SessionC
 import type { Category, Frame, Limit, Snapshot } from '../types'
 import { allocate, blend, compact, easeOut, fit, paint, percent, wrapRows } from './cells'
 import { claudeDirOf, findPaths } from './platform'
+import { publishStatus } from './status'
 
 // The /mods switchboard turns this mod off in every chat with switches.json:
 // "context-bar-plus": false is Off, "context-bar-plus:hidden": true is Hidden.
@@ -222,6 +223,8 @@ const refresh = async ($: EngineInterface, motion: 'grow' | 'slide') => {
   const next = toSnapshot(context.breakdown, limits, typeof theme === 'string' && theme.startsWith('light'))
   const drawn = await read($, frame)
   await update($, snapshot, () => next)
+  const usedPct = next.max > 0 ? Math.round((next.used / next.max) * 100) : 0
+  await publishStatus($, `${usedPct}% of context used`, usedPct >= 90 ? 'bad' : usedPct >= 75 ? 'warn' : 'ok')
   await animate($, motion === 'grow' || drawn === null ? EMPTY : drawn, toFrame(next, isCompacting ? 1 : 0))
 }
 

@@ -21,7 +21,7 @@
       "name": "cache-manager",
       "source": "./plugins/cache-manager",
       "description": "Counts down until the chat's prompt cache goes cold, above the prompt. When a big chat goes cold, offers a handoff to a fresh chat. Keep warm pings the cache in the background so it does not go cold",
-      "version": "0.5.0"
+      "version": "0.5.1"
     },
     {
       "name": "chat-inventory",
@@ -33,13 +33,13 @@
       "name": "checkpoint",
       "source": "./plugins/checkpoint",
       "description": "Checkpoint: quietly saves a restore point before each turn's first file change, including a Bash or PowerShell command that may write; /checkpoints lists the turns and undoes one after you confirm",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "name": "context-bar-plus",
       "source": "./plugins/context-bar-plus",
       "description": "Context bar with a coloured breakdown of what fills the window, plus 5-hour and weekly plan limits. Under the prompt in the terminal, above it in the desktop app. /context-bar-plus shows or hides it",
-      "version": "0.1.8"
+      "version": "0.1.9"
     },
     {
       "name": "efficient-browser-use",
@@ -63,7 +63,7 @@
       "name": "hq",
       "source": "./plugins/hq",
       "description": "HQ: Savvy's progress bar above the prompt for the chat's plan or to-do list (with needs-input and error states), and Savvy's agents pane with one crab per subagent",
-      "version": "0.7.0"
+      "version": "0.8.0"
     },
     {
       "name": "input-router",
@@ -81,7 +81,7 @@
       "name": "mods",
       "source": "./plugins/mods",
       "description": "A Mods pane that finds every mod on this computer by itself, also the ones installed from a marketplace, turns each one on or off in every chat, and opens the side-pane ones",
-      "version": "0.6.0"
+      "version": "0.7.0"
     },
     {
       "name": "reflect",
@@ -117,7 +117,7 @@
       "name": "secret-vault",
       "source": "./plugins/secret-vault",
       "description": "Secret Vault: Claude uses your keys without seeing them. Keys come back as placeholders, a key written into a file other than .env is stopped (with an offer to move it to .env), and a commit or push carrying a key or .env is refused, in Bash and PowerShell",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "name": "skins",

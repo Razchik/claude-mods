@@ -389,3 +389,40 @@ for (const s of setups) {
     if ('OS' in s.env) expect(ran.some(a => a[0] === 'mkdir'), 'no mkdir on Windows').toBe(false)
   })
 }
+
+for (const [surface, bodyColumns] of [['desktop', 80], ['terminal', 80], ['desktop', 30], ['terminal', 30]] as const) {
+  test(`shows each mod's live status line, skips old and broken ones (${surface}, ${bodyColumns} columns)`, { timeoutMs: 20000 }, async ($, on) => {
+    const now = new Date(2026, 9, 15, 21, 0).getTime()
+    const files: Record<string, string> = {
+      '/Users/test/.claude/mods/status/hq.json': JSON.stringify({ detail: '2 of 5 steps done', tone: 'live', at: now - 5_000 }),
+      '/Users/test/.claude/mods/status/cache-manager.json': JSON.stringify({ detail: 'Cache cold', tone: 'warn', at: now - 60_000 }),
+      '/Users/test/.claude/mods/status/checkpoint.json': JSON.stringify({ detail: 'from yesterday', tone: 'ok', at: now - 86_400_000 }),
+      '/Users/test/.claude/mods/status/reflect.json': '{not json',
+    }
+    on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
+    on('session.id', async () => ({ value: 'sid-1' }) as never)
+    on('command.register', async () => ({ value: undefined }) as never)
+    mock.clock(on, { now })
+    on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+    // The harness may put a drive letter in front of the path, so match on the end.
+    const key = (raw: string) => Object.keys(files).find(k => posix(raw).endsWith(k))
+    on('fs.exists', async ($, e) => ({ value: key((e as { path: string }).path) !== undefined }) as never)
+    on('fs.read', async ($, e) => {
+      const k = key((e as { path: string }).path)
+      if (!k) throw new Error('ENOENT')
+      return { value: files[k] } as never
+    })
+    on('fs.write', async () => ({ value: undefined }) as never)
+    on('fs.list', async () => ({ value: [] }) as never)
+    mock.env(on, { OS: 'Linux', HOME: '/Users/test', USERPROFILE: '/Users/test' })
+
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    const p = { ...(props as object), bodyColumns } as never
+    const v = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props: p })
+    expect(await v.find({ text: /2 of 5 steps done/ }), 'HQ status').toBeDefined()
+    expect(await v.find({ text: /Cache cold/ }), 'Cache Manager status').toBeDefined()
+    expect(await v.find({ text: /from yesterday/ }), 'old status left out').toBeUndefined()
+    expect(await v.find({ text: 'Reflect' }), 'a mod with a broken status still gets its row').toBeDefined()
+    expect(await v.find({ text: 'Brain-Dump Shaper' }), 'a mod with no status still gets its row').toBeDefined()
+  })
+}

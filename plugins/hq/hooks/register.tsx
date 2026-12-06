@@ -8,6 +8,7 @@ import { cut, doneCount, fromTodoWrite, fromUpdatePlan, isAllDone, isOpen, isSta
 import type { CarryCause, StepIn } from './plan'
 import { claudeDirOf, findPaths, mkdirs, removeFile } from './platform'
 import { liveWords } from './steps'
+import { publishStatus } from './status'
 import { costOf, norm, windowOf } from './usage'
 import type { Usage } from './usage'
 
@@ -429,6 +430,10 @@ async function drawPlan($: EngineInterface, quiet = false) {
     ? { title: plan.title, steps: plan.steps.map(st => ({ text: st.text, status: st.status })), state, note, shown: planShown }
     : null
   await update($, planAtom, () => value)
+  if (plan && plan.steps.length) {
+    const detail = `${doneCount(plan.steps)} of ${plan.steps.length} steps done${state === 'needs_input' ? ', waiting for you' : state === 'error' ? ', a step failed' : ''}`
+    await publishStatus($, detail, state === 'error' ? 'bad' : state === 'needs_input' ? 'warn' : state === 'done' ? 'ok' : 'live')
+  }
   if (plan && plan.steps.length && state !== lastState && !quiet) play($, state)
   lastState = plan ? state : null
 }

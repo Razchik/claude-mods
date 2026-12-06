@@ -15,6 +15,7 @@ import { pinned } from './pin'
 import { shownOf } from './stage'
 import { hookStage } from './stage-hook'
 import { armTurn, isWrite, turn } from './turn'
+import { publishStatus } from './status'
 import { setLang } from './lang'
 import { AUTO, themeFrom } from './tidemark'
 import { EMPTY_VIEW, META_KEY, greetHub, placesOf, repoOf, runnerOf, saveMeta, setView, take, writeHub } from './state'
@@ -158,6 +159,7 @@ function hookTurns(on: On): void {
     if (e.agentId === undefined && ref !== null) {
       const done = { files: turn.files.size, tools: sortGlyphs(turn.tools) }
       await saveMeta($, meta => ({ ...meta, [ref]: { ...meta[ref], ...done } })).catch(() => $.ui.log('checkpoint: could not keep turn notes', { to: 'debug' }))
+      await publishStatus($, done.files ? `Last turn: ${done.files} file${done.files === 1 ? '' : 's'} changed, snapshot kept` : 'Last turn changed no files', done.files ? 'ok' : 'idle')
     }
 
     return next(e)

@@ -27,6 +27,7 @@ import { keepSecret, restore } from './detect.ts'
 import { commitBlockReason, isAbsolute, isEnvFile, isWindows, psBlockReason } from './commit-guard.js'
 import { describe, fileText, findSecrets, pathOf } from './content.js'
 import { isSwitchedOff } from './switch.js'
+import { publishStatus } from './status.js'
 
 const TITLE = 'Secret Vault'
 const TOOL = 'mcp__secret-vault__request_secret'
@@ -61,6 +62,7 @@ export function register(on, options) {
     // The box needs a person to paste into, so a headless run gets no request_secret tool
     if (e.isInteractive !== false) await registerBox($)
     await learnDotenv($, ['.env'])
+    await publishStatus($, 'Watching commits, files and tool output', 'ok')
     return next(e)
   })
 
@@ -78,11 +80,13 @@ export function register(on, options) {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (await isSwitchedOff($)) return next(e)
     const why = await commitBlockReason($, String(e.command || ''))
+    if (why) await publishStatus($, 'Blocked a commit that held a secret', 'warn')
     return why ? { deny: `${TITLE}: ${why} A pushed key can't be taken back.` } : next(e)
   }).catch(($, e, next) => (next.called ? next(e) : { deny: `${TITLE}: the commit guard failed, so this call is blocked to be safe.` }))
   on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
     if (await isSwitchedOff($)) return next(e)
     const why = await psBlockReason($, String(e.command || ''))
+    if (why) await publishStatus($, 'Blocked a commit that held a secret', 'warn')
     return why ? { deny: `${TITLE}: ${why} A pushed key can't be taken back.` } : next(e)
   }).catch(($, e, next) => (next.called ? next(e) : { deny: `${TITLE}: the commit guard failed, so this call is blocked to be safe.` }))
 

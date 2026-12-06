@@ -1,5 +1,6 @@
 import type { EngineInterface, ModelForkResult, Register } from 'claude-code'
 import { claudeDirOf, findPaths, isWin, mkdirs, ps } from './platform'
+import { publishStatus } from './status'
 
 import type { Clock, Warm } from '../types'
 
@@ -397,6 +398,7 @@ export const register: Register = on => {
     if (off) return next(e)
     // Should the engine ever raise a turn for the ping's own fork, it is not the person's turn.
     if (!(pinging && e.text === PING_PROMPT)) working = true
+    if (working) await publishStatus($, 'Turn running', 'live')
     return next(e)
   })
 
@@ -406,6 +408,7 @@ export const register: Register = on => {
     // A helper's turn does not touch the main chat's cache.
     if (e.agentId === undefined) {
       working = false
+      await publishStatus($, 'Turn done, cache clock restarted', 'ok')
       void restart($).catch(err => log($, `restart failed: ${String(err)}`))
     }
     return result

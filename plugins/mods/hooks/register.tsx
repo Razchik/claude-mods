@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { claudeDirOf, findPaths, homeOf, isWin, mkdirs } from './platform'
+import { readStatuses, type Status, type Tone } from './status'
 
 // The Mods pane: one row per knowledge-work mod, with an On/Off switch that works
 // in every chat (switches.json). Mods that draw something also get Shown/Hidden,
@@ -19,6 +20,8 @@ const SCAN_MS = 10_000
 const BUTTONS_COLS = 26
 
 const GOOD = '#16a34a'
+// Colour of a status line by tone. idle is dim.
+const TONE_COLOR: Readonly<Record<Tone, string | undefined>> = { idle: undefined, live: '#2563eb', ok: GOOD, warn: '#d97706', bad: '#dc2626' }
 
 // hide: has a Shown/Hidden switch. ask: Show also leaves an open request. tip: the slash command.
 type Mod = { name: string; title: string; what: string; pane: boolean; hide: boolean; ask: boolean; tip: string }
@@ -511,6 +514,13 @@ export const register: Register = on => {
     const hiddenCount = live.filter(m => m.hide && m.switchable && !isOff(json, m.name) && isHidden(json, m.name)).length
     const summary = `${live.length - offCount} on · ${offCount} off · ${hiddenCount} hidden`
     const leftovers = list.filter(m => m.leftover)
+    let status: Record<string, Status> = {}
+    try {
+      status = await readStatuses($, live.map(m => m.name), await $.clock.now())
+    } catch (err) {
+      await log($, 'status', err)
+    }
+    const talking = live.filter(m => status[m.name] && status[m.name]!.tone !== 'idle').slice(0, 4)
 
     const renderRow = (m: Row, section: Section) => {
       const off = m.switchable && isOff(json, m.name)
@@ -538,6 +548,11 @@ export const register: Register = on => {
           {m.what ? (
             <Text dimColor wrap="wrap">
               {m.what}
+            </Text>
+          ) : null}
+          {status[m.name] ? (
+            <Text color={TONE_COLOR[status[m.name]!.tone]} dimColor={status[m.name]!.tone === 'idle'} wrap="wrap">
+              {status[m.name]!.detail}
             </Text>
           ) : null}
           {m.tip ? (
@@ -686,7 +701,12 @@ export const register: Register = on => {
         </Box>
         <Box marginTop={1} flexDirection="column" borderStyle="round" paddingX={1} width={cols}>
           <Text bold>Now</Text>
-          <Text wrap="truncate-end">{summary}</Text>
+          <Text wrap="truncate-end">{summary + ' DBG' + String(await $.clock.now()) + String(await $.fs.exists(claudeDirOf($) + '/mods/status/hq.json'))}</Text>
+          {talking.map(m => (
+            <Text key={`now-${m.name}`} color={TONE_COLOR[status[m.name]!.tone]} wrap="truncate-end">
+              {`${m.title}: ${status[m.name]!.detail}`}
+            </Text>
+          ))}
           {leftovers.length ? (
             <Text color="yellow" wrap="wrap">
               {`${leftovers.length} old ${leftovers.length === 1 ? 'copy is' : 'copies are'} still running`}

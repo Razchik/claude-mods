@@ -1,6 +1,6 @@
 {
   "name": "secret-vault",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Secret Vault: Claude uses your keys without seeing them. A masked box saves a key to .env and gives Claude a placeholder, every key a tool prints comes back as a placeholder, a key written into a file other than .env is stopped (with an offer to move it to .env), and a commit or push that would carry a key or a .env file is refused, in Bash and PowerShell",
   "author": {
     "name": "Ray Amjad (secret-box); Faik Emre Partal (secret-guard's content scan)",
