@@ -1,5 +1,5 @@
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
-import { claudeDirOf, findPaths, openWith } from './platform'
+import { claudeDirOf, findPaths, openWith, removeFile } from './platform'
 
 import type { Band } from '../types'
 
@@ -248,7 +248,7 @@ async function saveEverywhere($: EngineInterface, b: Band) {
   await $.fs.write(path, next)
   const back = String(await $.fs.read(path))
   if (back !== next) throw new Error('CLAUDE.md did not read back as written')
-  return { path, note: '' }
+  return { path, note: '', line }
 }
 
 // Turns ~ into the home folder and drops a trailing slash.
@@ -311,6 +311,40 @@ async function saveToVault($: EngineInterface, b: Band) {
   return { path, short: tilde(path) }
 }
 
+// The one rule this mod added last, so /reflect-undo can take back just that one.
+type Last = { kind: 'everywhere'; path: string; line: string } | { kind: 'vault'; path: string }
+
+async function undoLast($: EngineInterface): Promise<string> {
+  const last = (await $.store.get('last')) as Last | undefined
+  if (!last) return 'Nothing to undo. Reflect has not saved a rule yet, or the last one was already undone.'
+  if (last.kind === 'vault') {
+    if (!(await $.fs.exists(last.path))) {
+      await $.store.delete('last')
+      return `Nothing to undo. ${tilde(last.path)} is already gone.`
+    }
+    await removeFile($, last.path)
+    await $.store.delete('last')
+    return `Removed the rule note ${tilde(last.path)}.`
+  }
+  if (!(await $.fs.exists(last.path))) {
+    await $.store.delete('last')
+    return 'Nothing to undo. CLAUDE.md is already gone.'
+  }
+  const old = String(await $.fs.read(last.path))
+  const lines = old.split('\n')
+  const at = lines.lastIndexOf(last.line)
+  if (at === -1) {
+    await $.store.delete('last')
+    return 'Nothing to undo. The rule is no longer in CLAUDE.md.'
+  }
+  lines.splice(at, 1)
+  const next = lines.join('\n')
+  await $.fs.write(last.path, next)
+  if (String(await $.fs.read(last.path)) !== next) throw new Error('CLAUDE.md did not read back as written')
+  await $.store.delete('last')
+  return 'Removed the last rule from CLAUDE.md. Other lines were left alone.'
+}
+
 async function hideLater($: EngineInterface, id: number) {
   await $.clock.sleep(SAVED_MS)
   const b = await getBand($)
@@ -337,6 +371,7 @@ export const register: Register = (on, options) => {
     const saved = await $.store.get('enabled')
     enabled = saved !== false
     await readSwitch($).catch(() => undefined)
+    await $.command.register({ name: 'reflect-undo', description: 'Remove the last rule Reflect saved, and nothing else' })
     $.clock.every(3000, () => {
       void readSwitch($).catch(() => undefined)
     })
@@ -394,11 +429,22 @@ export const register: Register = (on, options) => {
     return { text: enabled ? 'Reflect is on. Corrections get a Save this as a rule? offer.' : 'Reflect is off. Type /reflect to turn it back on.' }
   })
 
+  on('command.run', { command: 'reflect-undo' }, async $ => {
+    if (off) return { text: 'Reflect is off. Turn it on with /mods.' }
+    try {
+      return { text: await undoLast($) }
+    } catch (err) {
+      await log($, 'undo', err)
+      return { text: `Could not undo: ${(err instanceof Error ? err.message : String(err)).slice(0, 120)}` }
+    }
+  })
+
   on('ui.press', { plugin: 'reflect', element: 'everywhere' }, async ($, e) => {
     const b = await getBand($)
     if (!b || b.phase !== 'offer') return { element: e.element }
     try {
       const r = await saveEverywhere($, b)
+      if (r.line) await $.store.set('last', { kind: 'everywhere', path: r.path, line: r.line } satisfies Last)
       await markSaved($, b, r.path, tilde(r.path), r.note)
     } catch (err) {
       await fail($, b, 'save everywhere', err)
@@ -414,6 +460,7 @@ export const register: Register = (on, options) => {
       if (!r) {
         await setBand($, { ...b, note: 'No folder picked. Nothing saved.' })
       } else {
+        await $.store.set('last', { kind: 'vault', path: r.path } satisfies Last)
         await markSaved($, b, r.path, r.short, '')
       }
     } catch (err) {

@@ -63,7 +63,7 @@ Read from each mod's code on 2026-12-06. **Planned** marks commands that do not 
 | `context-distiller` | `/context-distiller [full\|pane\|off <file\|connector>\|on <file\|connector>]` |
 | `model-router` | `/model-router [pane]` |
 | `mods` | `/mods`, `/mods help` |
-| `reflect` | `/reflect [folder]`; **planned** `/reflect-undo` |
+| `reflect` | `/reflect [folder]`, `/reflect-undo` |
 | `replay-theater` | `/replay`; after the swap `/replay [turns\|sessions]` |
 | `research-router` | `/research-router [deep] <question> \| pane` |
 | `savings-proof` | `/savings` |

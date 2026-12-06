@@ -20,6 +20,9 @@ type World = {
   switches?: string
 }
 
+// On Windows the test harness hands the mod paths like C:\Users\test\x; the fake disk keys them as /Users/test/x.
+const key = (p: string) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
+
 // Every $ call the mod makes, answered here, so no real file is ever read or written.
 function mockAll(on: On, w: World) {
   on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
@@ -51,27 +54,34 @@ function mockAll(on: On, w: World) {
     if (w.answer === null) throw new Error('dismissed')
     return { result: { questions, answers: { [q]: w.answer } } }
   })
-  const seed = (p: string) => {
+  const seed = (raw: string) => {
+    const p = key(raw)
     if (w.claudeSeed !== undefined && p.endsWith('/.claude/CLAUDE.md') && !(p in w.files)) w.files[p] = w.claudeSeed
     if (w.switches !== undefined && p.endsWith('/.claude/mods/switches.json')) w.files[p] = w.switches
   }
   on('fs.exists', async ($, e) => {
-    const p = (e as { path: string }).path
+    const p = key((e as { path: string }).path)
     seed(p)
     return { value: p in w.files } as never
   })
   on('fs.read', async ($, e) => {
-    const p = (e as { path: string }).path
+    const p = key((e as { path: string }).path)
     seed(p)
     if (!(p in w.files)) throw new Error(`ENOENT ${p}`)
     return { value: w.files[p] } as never
   })
   on('fs.write', async ($, e) => {
     const { path, text } = e as { path: string; text: string }
-    w.files[path] = text
+    w.files[key(path)] = text
     return { value: undefined } as never
   })
-  on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  // rm -f <path> and the PowerShell Remove-Item both delete from the fake disk.
+  on('process.run', async ($, e) => {
+    const { argv, env } = e as { argv?: string[]; env?: Record<string, string> }
+    if (argv?.[0] === 'rm' && argv[2]) delete w.files[key(argv[2])]
+    if (argv?.[0] === 'powershell.exe' && env?.MODS_PATH) delete w.files[key(env.MODS_PATH)]
+    return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
+  })
   on('store.get', async ($, e) => ({ value: w.store[(e as { key: string }).key] }) as never)
   on('store.set', async ($, e) => {
     const { key, value } = e as { key: string; value: unknown }
@@ -263,5 +273,54 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.prompt.submit({ text: 'No, never use em dashes there.', wait: false, origin: { kind: 'composer' } } as never)
     await clock.settle()
     expect(w.drafts, 'no new draft while off').toBe(1)
+  })
+}
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(`/reflect-undo removes only the last rule Save everywhere added (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world()
+    w.claudeSeed = OLD_CLAUDE
+    mockAll(on, w)
+    const clock = mock.clock(on, { now: Date.UTC(2026, 9, 15, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+
+    expect(JSON.stringify(await $.command.run({ command: 'reflect-undo', args: '' } as never)), 'nothing saved yet').toContain('Nothing to undo')
+
+    await offer($, clock, 'No, never use em dashes there.', 't1')
+    await (await $.ui.mount({ plugin: 'reflect', surface, component: 'AbovePrompt', props })).press({ key: 'everywhere' })
+    const claudePath = Object.keys(w.files).find(k => k.endsWith('/.claude/CLAUDE.md')) ?? ''
+    const first = w.files[claudePath] ?? ''
+    // A second, different rule line is added by hand after the first save.
+    w.files[claudePath] = `${first}- Keep replies short. (added by hand)\n`
+    await offer($, clock, 'No, never use em dashes there.', 't2')
+    await (await $.ui.mount({ plugin: 'reflect', surface, component: 'AbovePrompt', props })).press({ key: 'everywhere' })
+
+    const said = JSON.stringify(await $.command.run({ command: 'reflect-undo', args: '' } as never))
+    expect(said).toContain('Removed the last rule')
+    const after = w.files[claudePath] ?? ''
+    expect(after, 'hand-written line kept').toContain('- Keep replies short. (added by hand)')
+    expect(after, 'old content kept').toContain(OLD_CLAUDE.trimEnd())
+    expect(after, 'the saved rule is gone').not.toContain('Never use em dashes in newsletter copy.')
+
+    expect(JSON.stringify(await $.command.run({ command: 'reflect-undo', args: '' } as never)), 'second undo does nothing').toContain('Nothing to undo')
+    expect(w.files[claudePath], 'second undo changed nothing').toBe(after)
+  })
+
+  test(`/reflect-undo deletes only the last vault note (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world()
+    mockAll(on, w)
+    const clock = mock.clock(on, { now: Date.UTC(2026, 9, 15, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+
+    await offer($, clock, 'Stop using em dashes in the newsletter, avoid them.', 't1')
+    await (await $.ui.mount({ plugin: 'reflect', surface, component: 'AbovePrompt', props })).press({ key: 'vault' })
+    await offer($, clock, 'No, never use em dashes there.', 't2')
+    await (await $.ui.mount({ plugin: 'reflect', surface, component: 'AbovePrompt', props })).press({ key: 'vault' })
+
+    const said = JSON.stringify(await $.command.run({ command: 'reflect-undo', args: '' } as never))
+    expect(said).toContain('Removed the rule note')
+    const notes = Object.keys(w.files).filter(k => k.includes('/Documents/rules/'))
+    expect(notes.length, 'one note left').toBe(1)
+    expect(notes[0]?.endsWith('no-em-dashes-in-newsletters.md'), 'the first note stays').toBe(true)
   })
 }

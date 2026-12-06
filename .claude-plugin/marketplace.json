@@ -98,8 +98,8 @@
     {
       "name": "reflect",
       "source": "./plugins/reflect",
-      "description": "When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose",
-      "version": "0.2.0"
+      "description": "When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose. /reflect-undo takes back the last one",
+      "version": "0.3.0"
     },
     {
       "name": "replay-theater",
