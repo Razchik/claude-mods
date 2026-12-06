@@ -389,4 +389,85 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await ui.find({ text: /of \d+$/ }), 'no count without a plan').toBeUndefined()
     expect(await ui.find({ type: 'Text', text: /^Files read$/ }), 'Files read line').toBeDefined()
   })
+
+  test(`a mcp__hq__plan call with a failed step draws a red cross, not an empty circle (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const clock = setup(on, {}, [], [])
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    await call({
+      tool: 'mcp__hq__plan',
+      tool_use_id: 'h1',
+      title: 'Monthly report',
+      steps: [
+        { text: 'Pull the data', status: 'completed' },
+        { text: 'Upload the sheet', status: 'failed' },
+        { text: 'Send the mail', status: 'pending' },
+      ],
+    })
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    const cross = await ui.find({ type: 'Text', text: /^✗$/ })
+    expect(cross, 'the failed mark').toBeDefined()
+    expect(cross?.props.color, 'in red').toBe('#C5353E')
+    expect((await ui.findAll({ type: 'Text', text: /^○$/ })).length, 'only the pending step keeps the circle').toBe(1)
+    expect(await ui.find({ type: 'Text', text: /^1 failed$/ }), 'the count names the failure').toBeDefined()
+  })
+
+  test(`update_plan fills the to-do section, advance moves it on, and it works without hq (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const clock = setup(on, {}, [], [])
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    await call({
+      tool: 'mcp__ccd_turn__update_plan',
+      tool_use_id: 'u1',
+      scope: 'first_task',
+      items: [
+        { content: 'Read the brief', status: 'in_progress' },
+        { content: 'Write the code', status: 'pending' },
+        { content: 'Run the checks', status: 'pending' },
+      ],
+    })
+    await clock.settle()
+    let ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    expect(await ui.find({ type: 'Text', text: /^0 of 3$/ }), 'count after items').toBeDefined()
+    expect((await ui.findAll({ type: 'Text', text: /^●$/ })).length, 'one step at work').toBe(1)
+
+    await call({ tool: 'mcp__ccd_turn__update_plan', tool_use_id: 'u2', advance: true })
+    await clock.settle()
+    await ui.unmount()
+    ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    expect(await ui.find({ type: 'Text', text: /^1 of 3$/ }), 'count after advance').toBeDefined()
+    expect((await ui.findAll({ type: 'Text', text: /^✓$/ })).length, 'one done mark').toBe(1)
+    expect(await ui.find({ type: 'Text', text: /^Write the code$/ }), 'the next step is now at work').toBeDefined()
+  })
+
+  test(`the summary card counts steps done, files used and connector calls like the rows (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const clock = setup(on, {}, [], [])
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    await call({ tool: 'mcp__hq__plan', tool_use_id: 'h1', title: 'T', steps: [{ text: 'A', status: 'completed' }, { text: 'B', status: 'pending' }] })
+    await call({ tool: 'mcp__00000000-0000-0000-0000-00000000000a__search_threads', tool_use_id: 't1', query: 'offer' })
+    await call({ tool: 'mcp__00000000-0000-0000-0000-00000000000a__search_threads', tool_use_id: 't2', query: 'offer 2' })
+    await call({ tool: 'Read', tool_use_id: 't3', file_path: '/Users/test/x/offer.md' })
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    expect(await ui.find({ type: 'Text', text: /^1\/2 steps done$/ }), 'steps').toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^1 file used$/ }), 'files').toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^2 connector calls$/ }), 'connector calls').toBeDefined()
+  })
+
+  test(`narrow pane: the summary and to-do rows fit the width (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const clock = setup(on, {}, [], [])
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    await call({ tool: 'mcp__hq__plan', tool_use_id: 'h1', title: 'T', steps: [{ text: 'A fairly long step that has to wrap on a narrow pane', status: 'failed' }] })
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: { ...(paneProps as object), bodyColumns: 24 } as never })
+    expect(await ui.find({ type: 'Text', text: /^✗$/ }), 'failed mark at 24 columns').toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^0\/1 steps done$/ }), 'summary at 24 columns').toBeDefined()
+  })
 }

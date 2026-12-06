@@ -53,7 +53,7 @@ export type Inventory = {
 /** One step of this chat's to-do list. */
 export type PlanStep = {
   text: string
-  status: 'pending' | 'in_progress' | 'completed'
+  status: 'pending' | 'in_progress' | 'completed' | 'failed'
   /** TodoWrite's present-tense form, shown while the step is in progress. */
   active?: string
   /** TaskCreate's id, so TaskUpdate finds the step. */

@@ -20,11 +20,16 @@ const OFF_LINE = 'Turned off. Open /mods to turn it on.'
 const NO_PLAN = 'No to-do list yet. Claude makes one for jobs with 3 or more steps.'
 // The plan tool hq registers, and Claude's built-in list tools, all feed the To-do section.
 const PLAN_TOOL = 'mcp__hq__plan'
-const PLAN_TOOLS = new Set([PLAN_TOOL, 'TodoWrite', 'TaskCreate', 'TaskUpdate'])
+// The desktop app's own list tool and its wrap-up, which checks the open steps off.
+const UPDATE_PLAN = 'mcp__ccd_turn__update_plan'
+const WRAP_UP = 'mcp__ccd_turn__wrap_up'
+const PLAN_TOOLS = new Set([PLAN_TOOL, UPDATE_PLAN, WRAP_UP, 'TodoWrite', 'TaskCreate', 'TaskUpdate'])
 
 const ACCENT = '#d97757'
 const INFO = '#2563eb'
 const GOOD = '#16a34a'
+// The same red hq uses for an error.
+const BAD = '#C5353E'
 
 const EMPTY: Inventory = { connectors: [], files: [], skills: [] }
 const inv = atom({ plugin: 'chat-inventory', key: 'inv' } as const, EMPTY)
@@ -168,7 +173,7 @@ function cliHits(command: string): CallHit[] {
 /** What one tool call adds to the lists. */
 function hitsOf(tool: string, input: Record<string, unknown>): Hit[] {
   // The plan tool is the To-do section, not a connector.
-  if (tool === PLAN_TOOL) return []
+  if (PLAN_TOOLS.has(tool)) return []
   const connector = connectorName(tool)
   if (connector) return [{ kind: 'connector', name: connector, call: { tool: humanTool(tool, connector), summary: summaryOf(input), cli: false } }]
   if (tool === 'Bash' && typeof input.command === 'string') return cliHits(input.command)
@@ -248,7 +253,7 @@ function apply(list: Inventory, hits: Stamped[]): Inventory {
   return { connectors, files, skills }
 }
 
-const STATUSES = new Set(['pending', 'in_progress', 'completed'])
+const STATUSES = new Set(['pending', 'in_progress', 'completed', 'failed'])
 const statusOf = (v: unknown): PlanStep['status'] => (typeof v === 'string' && STATUSES.has(v) ? (v as PlanStep['status']) : 'pending')
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
@@ -273,6 +278,40 @@ function planAfter(cur: Plan, tool: string, input: Record<string, unknown>, resu
   if (tool === PLAN_TOOL) {
     const title = typeof input.title === 'string' ? input.title.trim() : cur.title
     return { title, steps: stepsOf(input.steps, ['text']), updatedAt: time }
+  }
+  if (tool === UPDATE_PLAN) {
+    // `items` is the whole list; `advance`, `done` (1-based) and `start` change the list already drawn.
+    const at = (n: unknown) => (typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= steps.length ? n - 1 : -1)
+    let steps: PlanStep[] = Array.isArray(input.items) ? stepsOf(input.items, ['content']).map(st => (st.status === 'failed' ? { ...st, status: 'pending' as const } : st)) : cur.steps.map(st => ({ ...st }))
+    let changed = Array.isArray(input.items)
+    if (input.advance === true) {
+      const live = steps.findIndex(st => st.status === 'in_progress')
+      if (live >= 0) steps[live] = { ...steps[live]!, status: 'completed' }
+      const after = steps.findIndex((st, i) => i > live && st.status === 'pending')
+      const nextUp = after >= 0 ? after : steps.findIndex(st => st.status === 'pending')
+      if (nextUp >= 0) steps[nextUp] = { ...steps[nextUp]!, status: 'in_progress' }
+      changed = changed || live >= 0 || nextUp >= 0
+    }
+    if (Array.isArray(input.done)) {
+      for (const n of input.done) {
+        const i = at(n)
+        if (i >= 0) {
+          steps[i] = { ...steps[i]!, status: 'completed' }
+          changed = true
+        }
+      }
+    }
+    const s = at(input.start)
+    if (s >= 0) {
+      steps[s] = { ...steps[s]!, status: 'in_progress' }
+      changed = true
+    }
+    return changed ? { title: cur.title, steps, updatedAt: time } : null
+  }
+  if (tool === WRAP_UP) {
+    if (!cur.steps.some(st => st.status === 'pending' || st.status === 'in_progress')) return null
+    const steps = cur.steps.map(st => (st.status === 'pending' || st.status === 'in_progress' ? { ...st, status: 'completed' as const } : st))
+    return { ...cur, steps, updatedAt: time }
   }
   if (tool === 'TaskCreate') {
     const text = str(input.subject)
@@ -866,15 +905,16 @@ export const register: Register = on => {
     const todoRow = (st: PlanStep, i: number) => {
       const done = st.status === 'completed'
       const now = st.status === 'in_progress'
+      const failed = st.status === 'failed'
       const lines = wrapLines(now && st.active ? st.active : st.text, textCols)
       return (
         <Box key={`todo:${i}`} flexDirection="row" width={inner} flexShrink={0}>
           <Box width={2} flexShrink={0}>
-            {done ? <Text color={GOOD}>✓</Text> : now ? <Text color={ACCENT}>●</Text> : <Text dimColor>○</Text>}
+            {done ? <Text color={GOOD}>✓</Text> : failed ? <Text color={BAD}>✗</Text> : now ? <Text color={ACCENT}>●</Text> : <Text dimColor>○</Text>}
           </Box>
           <Box flexDirection="column" width={textCols} flexShrink={0}>
             {lines.map((line, j) => (
-              <Text key={`l${j}`} wrap="truncate-end" dimColor={done} strikethrough={done} bold={now}>
+              <Text key={`l${j}`} wrap="truncate-end" dimColor={done} strikethrough={done} bold={now} color={failed ? BAD : undefined}>
                 {line}
               </Text>
             ))}
@@ -883,18 +923,47 @@ export const register: Register = on => {
       )
     }
     const doneCount = plan.steps.filter(st => st.status === 'completed').length
+    const failedCount = plan.steps.filter(st => st.status === 'failed').length
+    // The progress bar: filled cells for done steps, in hq's colours; red when a step failed.
+    const barCells = Math.max(4, Math.min(inner - 6, 40))
+    const filled = plan.steps.length ? Math.round((doneCount / plan.steps.length) * barCells) : 0
+    const progress = plan.steps.length ? (
+      <Box key="bar" flexDirection="row" width={inner} gap={1} flexShrink={0}>
+        <Text color={failedCount ? BAD : GOOD}>{'█'.repeat(filled)}</Text>
+        <Text dimColor>{'░'.repeat(barCells - filled)}</Text>
+        <Text dimColor>{`${Math.round((doneCount / plan.steps.length) * 100)}%`}</Text>
+      </Box>
+    ) : null
     const todoBody = plan.steps.length
       ? [
+          progress,
+          ...(failedCount ? [<Text key="failed" color={BAD}>{`${failedCount} failed`}</Text>] : []),
           ...(plan.title ? wrapLines(plan.title, inner).map((line, j) => <Text key={`pt${j}`} dimColor wrap="truncate-end">{line}</Text>) : []),
           ...plan.steps.map(todoRow),
         ]
       : wrapLines(NO_PLAN, inner).map((line, j) => <Text key={`np${j}`} dimColor wrap="truncate-end">{line}</Text>)
+
+    // The summary card: steps done, files used, connector calls. Same numbers as the rows below.
+    const calls = conns.reduce((n, c) => n + c.count, 0)
+    const stats = [
+      plan.steps.length ? `${doneCount}/${plan.steps.length} steps done` : '',
+      readCount ? `${plural(readCount, 'file')} used` : '',
+      calls ? plural(calls, 'connector call') : '',
+    ].filter(Boolean)
+    const summary = stats.length ? (
+      <Box key="summary" flexDirection="column" borderStyle="round" paddingX={1} width={width} flexShrink={0}>
+        {stats.map(s => (
+          <Text key={s} wrap="truncate-end">{s}</Text>
+        ))}
+      </Box>
+    ) : null
 
     return (
       <Box flexDirection="column" width={width}>
         <Box key="top" flexDirection="row" justifyContent="flex-end" width={width}>
           <Button key="hide" label="Hide" dimColor onPress={() => undefined} />
         </Box>
+        {summary}
         {section('todo', 'To-do', plan.steps.length ? `${doneCount} of ${plan.steps.length}` : '', todoBody)}
         {section('connectors', 'Connectors', String(conns.length), connectorBody)}
         {section('files', 'Context files', String(files.length), fileBody)}
