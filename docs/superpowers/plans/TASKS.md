@@ -48,7 +48,7 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T5d | chat-inventory | Restyle, follow `mcp__hq__plan` and `update_plan` | medium | done (06635ad); chat-inventory 0.4.0: failed step shows ✗ in red, update_plan/wrap_up and hq plan feed To-do, progress bar, summary card; 32 tests pass |
 | T6 | done-ping | From MODZ, Windows notification and sound | heavy | done (c8d3f9f); 0.2.0, readable source, PowerShell toast+sound via env values, focus check, 62 tests pass |
 | T7a | filetree | data-goblin's original | light | done (10e4ab7); filetree 0.9.3 copied from 0.9.2 minus media/CI/type dumps; no network, no update check or telemetry; 292 tests pass, validate passes |
-| T7b | replay-theater + install scripts | MODZ's replay-theater 0.3.0; fix install scripts (below) | medium | done (PENDING); replay-theater 0.3.0 from MODZ as readable source, Apache-2.0 kept plus NOTICE, Windows read of big transcripts, install scripts fixed, 88 tests pass, validate passes |
+| T7b | replay-theater + install scripts | MODZ's replay-theater 0.3.0; fix install scripts (below) | medium | done (109ab56); replay-theater 0.3.0 from MODZ as readable source, Apache-2.0 kept plus NOTICE, Windows read of big transcripts, install scripts fixed, 88 tests pass, validate passes |
 | T8a | cache-manager | Cost shown before a cold send (from MODZ cache-tax) | light | todo |
 | T8b | context-bar-plus | Pace marker on limits (from MODZ hud-pro) | light | todo |
 | T8c | effort-optimizer | No judge call on short replies; cap effort near the usage limit (from effortless) | light | todo |
