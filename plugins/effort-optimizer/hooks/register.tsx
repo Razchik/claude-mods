@@ -1,6 +1,7 @@
 import type { ConfigRow, EngineInterface, Register, SessionMessage } from 'claude-code'
 
 import type { Band, Level } from '../types'
+import { capLevel, highestUsage, isShortReply } from './guard'
 
 const BAND = { plugin: 'effort-optimizer', key: 'band' } as const
 const OVERRIDE = { plugin: 'effort-optimizer', key: 'override' } as const
@@ -257,6 +258,27 @@ function parsePick(text: string): Pick | null {
 }
 
 async function pick($: EngineInterface, text: string, now: Level | ''): Promise<Pick | null> {
+  // "ok", "go ahead": nothing to judge, so no model call and the level stays.
+  if (isShortReply(text)) {
+    await log($, 'pick', 'short reply, no judge call')
+    return null
+  }
+  const p = await judge($, text, now)
+  if (!p) return null
+  // Near the usage limit the pick is capped at medium.
+  let used: number | null = null
+  try {
+    used = highestUsage((await $.session.usage({ breakdown: 'summary' })).rateLimits)
+  } catch {
+    // Usage unknown: no cap.
+  }
+  const c = capLevel(p.level, used)
+  if (!c.capped) return p
+  await log($, 'pick', `${p.level} capped to ${c.level}, usage ${used}%`)
+  return { level: c.level, why: 'usage is near the limit' }
+}
+
+async function judge($: EngineInterface, text: string, now: Level | ''): Promise<Pick | null> {
   const messages = await $.session.messages()
   const lastReply = lastAssistantText(messages).slice(0, 1200)
   const r = await $.model.complete({

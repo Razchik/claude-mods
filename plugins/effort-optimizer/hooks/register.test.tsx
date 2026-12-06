@@ -1,0 +1,48 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+type World = { judged: number; usage: number; level: string; used: string[] }
+
+// Every $ call the mod makes, answered here, so no real file is read or written.
+function mockAll(on: any, w: World) {
+  on('session.start', async (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('command.register', async () => ({ value: undefined }))
+  on('prompt.submit', async (_: unknown, e: { text: string }) => ({ text: e.text }))
+  on('config.list', async () => ({ value: [] }))
+  on('session.messages', async () => ({ value: [{ role: 'assistant', text: 'Done.', toolUses: [] }] }))
+  on('session.usage', async () => ({ value: { context: {}, rateLimits: [{ kind: 'five_hour', percentUsed: w.usage, resetsAt: '2030-01-01T00:00:00Z' }] } }))
+  on('model.complete', async () => {
+    w.judged += 1
+    return { value: { isAnswered: true, text: '{"level": "max", "why": "big job"}', usage: {} } }
+  })
+  on('ui.status', async () => ({ value: undefined }))
+  on('state.get', async () => ({ value: { value: null } }))
+  on('state.set', async () => ({ value: undefined }))
+  on('env.get', async () => ({ value: undefined }))
+  on('fs.exists', async () => ({ value: false }))
+  on('fs.read', async () => ({ value: '' }))
+  on('fs.write', async () => ({ value: undefined }))
+  on('store.get', async (_: unknown, e: { key: string }) => ({ value: e.key === 'mode' ? 'auto' : undefined }))
+  on('store.set', async () => ({ value: undefined }))
+}
+
+for (const [name, text, usage, judged, want] of [
+  ['"ok" keeps the effort with no model call', 'ok', 10, 0, 'high'],
+  ['a real prompt is judged and the pick applies', 'build the whole importer', 10, 1, 'max'],
+  ['at 80% used the pick is capped at medium', 'build the whole importer', 80, 1, 'medium'],
+] as const) {
+  test(name, { timeoutMs: 30000 }, async ($, on) => {
+    const w: World = { judged: 0, usage, level: '', used: [] }
+    mockAll(on, w)
+    mock.clock(on, { now: 1_000_000_000_000 })
+    // The request itself: record the effort the mod left on it.
+    on('turn.step', async function* (_: unknown, e: { effort?: string }) {
+      w.used.push(String(e.effort))
+      return { turnId: 't1', index: 0, answer: '', toolUses: [] }
+    } as never)
+    await $.session.start({ source: 'startup', cwd: '/Users/test/p', surface: 'terminal', isInteractive: true } as never)
+    await $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)
+    for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'm', effort: 'high', messageCount: 1 } as never) as never as AsyncIterable<unknown>) void _
+    expect(w.judged).toBe(judged)
+    expect(w.used).toEqual([want])
+  })
+}
