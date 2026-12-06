@@ -13,3 +13,7 @@ Changes made for claude-mods (2026-12-06), each marked in the changed files with
 - Windows paths are read with backslashes and drive letters.
 - hooks.json loads the readable source (hooks/register.tsx) in place of the built bundle.js,
   and MODZ's tests are replaced by this repo's own (tests/).
+- Review round 1 (2026-12-06): a lone `.` after a command is a path, and no parameter is taken as another's
+  value; wildcard writes are measured on what they match; a pipe into Remove-Item, non-file providers,
+  `& $cmd`, `& ( … )`, splatting, robocopy /mir and /purge and .NET deletes and writes are held;
+  Start-Process and wsl are read.

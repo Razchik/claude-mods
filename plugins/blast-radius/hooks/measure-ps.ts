@@ -67,13 +67,17 @@ foreach ($g in $groups) {
 // Per existing non-empty file: `P\tbytes\tstate\tpath`, state clean (git has it unchanged), ignored or other.
 export const WRITE_SCRIPT = `${READ_PATHS}
 foreach ($p in $list) {
-  $q = Expand-Home ([string]$p)
-  $it = Get-Item -LiteralPath $q -Force -ErrorAction SilentlyContinue
-  if ($null -eq $it -or $it.PSIsContainer -or $it.Length -eq 0) { continue }
-  $state = 'other'
-  if (Test-Git @('ls-files', '--error-unmatch', '--', $q)) { if (Test-Git @('diff', '--quiet', 'HEAD', '--', $q)) { $state = 'clean' } }
-  elseif (Test-Git @('check-ignore', '-q', '--', $q)) { $state = 'ignored' }
-  "P\`t$($it.Length)\`t$state\`t$p"
+  # Changed in review round 1: a wildcard (*.md) is measured on every file it matches, as Find-Items reads it.
+  $hits = @(Find-Items ([string]$p))
+  foreach ($it in $hits) {
+    if ($null -eq $it -or $it.PSIsContainer -or $it.Length -eq 0) { continue }
+    $q = $it.FullName
+    $shown = if ($hits.Count -eq 1 -and -not ([string]$p).Contains('*') -and -not ([string]$p).Contains('?')) { [string]$p } else { $q }
+    $state = 'other'
+    if (Test-Git @('ls-files', '--error-unmatch', '--', $q)) { if (Test-Git @('diff', '--quiet', 'HEAD', '--', $q)) { $state = 'clean' } }
+    elseif (Test-Git @('check-ignore', '-q', '--', $q)) { $state = 'ignored' }
+    "P\`t$($it.Length)\`t$state\`t$shown"
+  }
 }
 `
 

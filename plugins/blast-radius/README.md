@@ -21,9 +21,10 @@ When Claude runs one of the commands below, the call stops and a card opens abov
 | `git stash drop`/`clear`, `git branch -D`, `git worktree remove --force` | the same | The stashes, or the commits no other branch has, or the files in the worktree. |
 | `find … -delete`, `xargs rm`, `curl … \| bash` | `… \| Remove-Item -Force`, `Invoke-Expression $x`, `-EncodedCommand` | A note that what it acts on is only known as it runs: always held. |
 | docker, terraform, kubectl, rsync, database clients, migrations | the same | What each would remove, or the statement named. |
-| | `Remove-ItemProperty`, `Format-Volume`, `Clear-Disk`, `Clear-RecycleBin`, `format` | Always held: a registry value or a disk can't be measured first. |
+| | `Remove-ItemProperty`, `Format-Volume`, `Clear-Disk`, `Clear-RecycleBin`, `format`, `robocopy /mir` or `/purge`; a delete or write in the registry or another non-file drive (`HKCU:\…`, `Env:\…`, `Cert:\…`) | Always held: a registry value, a disk or a mirror can't be measured first. |
+| | `… \| Remove-Item` (any switches), `& $cmd`, `& ( … )`, `Remove-Item @args`, `[IO.File]::Delete(…)`, `WriteAllText`, `.Delete()` | Always held: what it acts on, or the command itself, is only known as it runs. |
 
-It follows `cd`, `pushd`/`popd`, `Set-Location`, `Push-Location`/`Pop-Location` and `git -C` on the same line, and reads the command inside `bash -c`, `sh -c`, `eval`, `$(…)`, `powershell -Command`, `pwsh -c`, `cmd /c` and `Invoke-Expression`. In PowerShell it reads `;` chains, backtick line continuation, `( … )`, `$( … )` and `{ … }` script blocks; quoted text and comments are never read as a command. Read-only PowerShell (`Get-ChildItem`, `Get-Content`, `Select-String` …) is never held.
+It follows `cd`, `pushd`/`popd`, `Set-Location`, `Push-Location`/`Pop-Location` and `git -C` on the same line, and reads the command inside `bash -c`, `sh -c`, `eval`, `$(…)`, `powershell -Command`, `pwsh -c`, `cmd /c`, `wsl <command>`, `Start-Process` of cmd, PowerShell, bash or wsl with `-ArgumentList`, and `Invoke-Expression`. In PowerShell it reads `;` chains, backtick line continuation, `( … )`, `$( … )` and `{ … }` script blocks; quoted text and comments are never read as a command. Read-only PowerShell (`Get-ChildItem`, `Get-Content`, `Select-String` …) is never held.
 
 A PowerShell command's files are measured with PowerShell (`powershell.exe` on Windows, `pwsh` elsewhere), with the paths passed as data, so paths with spaces, backslashes or brackets work. A Bash command's are measured with `bash`.
 
@@ -51,7 +52,12 @@ If Claude is about to edit a file that another chat on this machine edited in th
 
 ## Limits
 
-- It reads the command text and does not run it. Aliases, scripts that call `rm` or `Remove-Item`, programs that delete on their own (`node -e`, `python -c`), `Start-Process` arguments, and a plain delete without `-r`/`-f`/`-Recurse`/`-Force` are not caught.
+- It reads the command text and does not run it. Not caught:
+  - aliases and functions you defined, and scripts that call `rm` or `Remove-Item` (`./clean.ps1`, `. ./clean.ps1`)
+  - programs that delete on their own (`node -e`, `python -c`)
+  - `Start-Process` of any program other than cmd, PowerShell, bash or wsl
+  - .NET calls other than the File and Directory deletes, moves and writes
+  - a plain delete without `-r`/`-f`/`-Recurse`/`-Force`, as on the Bash side: `Remove-Item *.ts` and `cmd /c del *.ts` run, just as `rm *.ts` does
 - A write to a path only known when the command runs (`Set-Content $file`, `cp "$a" "$b"`) is not measured and runs.
 - Only the first risky part of a command line is measured. **Run anyway** runs the whole line as written.
 - One command is held at a time. If nobody answers within 10 minutes, or you interrupt the turn, the command is refused.

@@ -8,6 +8,9 @@
 // Bash side holds (docker, terraform, kubectl, a database client …). It follows Set-Location, cd,
 // Push-Location and Pop-Location, and reads the line inside `cmd /c`, `powershell -Command`,
 // `pwsh -c`, `bash -c` and `Invoke-Expression`. A line it can't read (`-EncodedCommand`) is held.
+// Review round 1: a pipe into Remove-Item is held whatever its switches; a registry or other non-file target is
+// held unmeasured; `& $cmd`, `& (…)` and splatting (`@p`) are held; robocopy /mir and /purge, .NET deletes and
+// writes, Start-Process (cmd, powershell, bash, wsl) and `wsl <cmd>` are read.
 // Every risk it finds is marked `shell: 'powershell'`, so it is measured with PowerShell, not bash.
 
 import { classifyGit } from './classify-git'
@@ -87,12 +90,26 @@ function remove(name: string, args: readonly PsWord[], segment: PsSegment, ctx: 
   // `rm -rf`, `rm -f`: Windows PowerShell refuses them, but in PowerShell 7 on macOS or Linux `rm` is the real
   // rm, so the Unix flags count too (-f alone is ambiguous between -Filter and -Force, and held).
   const isUnixFlag = args.some(word => word.isParam && /^-(?:[rR]f?|f[rR]?|f)$/.test(word.text))
-  if (!isOn(parsed, 'recurse') && !isOn(parsed, 'force') && !isUnixFlag) return null
   const targets = [...PATHS.flatMap(param => items(valueOf(parsed, param) ?? '')), ...parsed.positional.flatMap(items)]
   const label = `${name} ${flagsOf(args)}`.trim()
+  // `Get-ChildItem … | Remove-Item`: what it removes comes down the pipe, so it is held whatever its switches.
+  if (targets.length === 0 && segment.isPiped) return { kind: 'rm', label, targets, dir: ctx.dir, isFromInput: true }
+  if (!isOn(parsed, 'recurse') && !isOn(parsed, 'force') && !isUnixFlag) return null
 
-  // `Get-ChildItem … | Remove-Item -Recurse -Force`: what it removes comes down the pipe.
-  return { kind: 'rm', label, targets, dir: ctx.dir, ...(targets.length === 0 && segment.isPiped ? { isFromInput: true } : {}) }
+  return { kind: 'rm', label, targets, dir: ctx.dir }
+}
+
+// A path in a provider other than the file system (`HKCU:\…`, `Env:\X`, `Cert:\…`, `Registry::…`): a drive
+// name longer than one letter. Nothing here can measure what it holds.
+const isProviderPath = (path: string): boolean => /^[A-Za-z][\w.-]+::?/.test(path)
+
+/** The risk itself, or an unmeasured wipe when it reaches outside the file system. */
+function withinFiles(risk: Risk | null, name: string, args: readonly PsWord[], ctx: Context): Risk | null {
+  if (risk === null) return null
+  const paths = risk.kind === 'rm' ? risk.targets : risk.kind === 'overwrite' ? risk.paths : []
+  if (!paths.some(isProviderPath)) return risk
+
+  return { kind: 'tool', tool: 'powershell', label: [name, ...args.map(word => plain(word.text))].join(' ').slice(0, 120), args: [], dir: ctx.dir }
 }
 
 const overwrite = (label: string, paths: string[], ctx: Context): Risk | null =>
@@ -178,24 +195,94 @@ export function shellLine(args: readonly string[]): { line: string } | 'encoded'
 
 const unreadable = (label: string, ctx: Context): Risk => ({ kind: 'tool', tool: 'powershell', label, args: [], dir: ctx.dir })
 
+// Options of wsl.exe before the command it runs: the ones that take a value, and the ones that end the options.
+const WSL_VALUED = new Set(['-d', '--distribution', '-u', '--user', '--cd'])
+const WSL_RUN = new Set(['-e', '--exec', '--'])
+// .NET calls that delete, move or write a file, and an object's own Delete(): only known as they run.
+const DOTNET = /\[(?:System\.)?IO\.(?:File|Directory|FileInfo|DirectoryInfo)\]::(?:Delete|Move|Replace|Write\w*|AppendAll\w*)\b|\.Delete\s*\(/i
+// A splatted argument (`Remove-Item @p`): what it passes is only known as it runs.
+const SPLAT = /^@[A-Za-z_]\w*$/
+
+/** The line a shell started by name runs: cmd /c, powershell -Command, bash -c, wsl. True when `name` is one. */
+function nestedShell(name: string, shown: string, texts: string[], ctx: Context): boolean {
+  if (POWERSHELLS.has(name)) {
+    const inner = shellLine(texts)
+    if (inner === 'encoded') ctx.found.push(ps(unreadable(`${shown} -EncodedCommand`, ctx)))
+    else if (inner !== null) ctx.found.push(...classifyPowerShell(inner.line, ctx.dir, ctx.depth + 1))
+
+    return true
+  }
+  if (name === 'cmd') {
+    const at = texts.findIndex(text => /^\/[ck]$/i.test(text))
+    if (at !== -1) ctx.found.push(...classifyCmd(texts.slice(at + 1).join(' '), ctx.dir, ctx.depth + 1))
+
+    return true
+  }
+  if (BASHES.has(name)) {
+    const at = texts.findIndex(text => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(text))
+    // Bash reads its own line: its risks are measured as Bash's.
+    if (at !== -1 && ctx.depth < MAX_DEPTH) ctx.found.push(...classifyAll(texts[at + 1] ?? ''))
+
+    return true
+  }
+  if (name === 'wsl') {
+    let at = 0
+    while (at < texts.length && (texts[at] ?? '').startsWith('-') && !WSL_RUN.has(texts[at] ?? '')) at += WSL_VALUED.has(texts[at] ?? '') ? 2 : 1
+    if (WSL_RUN.has(texts[at] ?? '')) at += 1
+    // What wsl runs is a Linux command line: read as Bash's.
+    if (at < texts.length && ctx.depth < MAX_DEPTH) ctx.found.push(...classifyAll(texts.slice(at).join(' ')))
+
+    return true
+  }
+
+  return false
+}
+
+const START_SPEC: ParamSpec = { valued: ['filepath', 'argumentlist', 'workingdirectory', 'verb', 'windowstyle', 'credential', 'redirectstandardinput', 'redirectstandardoutput', 'redirectstandarderror'], switches: ['wait', 'passthru', 'nonewwindow', 'loaduserprofile', 'usenewenvironment'], aliases: { args: 'argumentlist', path: 'filepath', lup: 'loaduserprofile', nnw: 'nonewwindow' } }
+
+/** Start-Process cmd/powershell/pwsh/bash/wsl -ArgumentList …: the line that shell runs. */
+function startProcess(args: readonly PsWord[], ctx: Context): void {
+  const parsed = parseParams(args, START_SPEC)
+  const file = valueOf(parsed, 'filepath') ?? parsed.positional[0] ?? ''
+  const list = valueOf(parsed, 'argumentlist') ?? parsed.positional[valueOf(parsed, 'filepath') === undefined ? 1 : 0] ?? ''
+  // Each item of the list is one or more words, as the process will read them.
+  const texts = items(list).flatMap(item => tokenize(item))
+  nestedShell(psName(file), plain(file), texts, ctx)
+}
+
 /** One command's words: risks go into `ctx.found`. */
 function classifySegment(segment: PsSegment, ctx: Context): void {
   for (const target of segment.redirects) {
-    if (!isHarmlessTarget(target)) ctx.found.push(ps({ kind: 'overwrite', label: `> ${target}`, paths: [target], dir: ctx.dir }))
+    const write = withinFiles({ kind: 'overwrite', label: `> ${target}`, paths: [target], dir: ctx.dir }, '>', [{ text: target, isParam: false }], ctx)
+    if (!isHarmlessTarget(target) && write !== null) ctx.found.push(ps(write))
   }
   const [first, ...args] = segment.words
-  if (first === undefined || first.text === SUBEXPR) return
+  if (first === undefined) return
+  // `& $cmd …`, `& ('Remove' + '-Item') …`, `. $script`: the command itself is only known as it runs.
+  if (segment.isInvoked === true && (first.text.includes(SUBEXPR) || first.text.startsWith('$'))) {
+    ctx.found.push(ps(unreadable(`& ${[first.text, ...args.map(word => plain(word.text))].join(' ')}`.slice(0, 120), ctx)))
+
+    return
+  }
+  if (first.text === SUBEXPR) return
   const name = psName(first.text)
   const texts = args.map(word => plain(word.text))
   if (moveFolder(name, args, ctx)) return
-  const own = REMOVE.has(name) ? remove(name, args, segment, ctx) : COPY.has(name) || MOVE.has(name) ? copyOrMove(name, args, ctx) : writes(name, args, ctx)
+  const isGuarded = REMOVE.has(name) || COPY.has(name) || MOVE.has(name) || OWN_NAMES.has(name) || name === 'git'
+  if (isGuarded && name !== 'find' && args.some(word => !word.isParam && SPLAT.test(word.text))) {
+    ctx.found.push(ps(unreadable(`${first.text} ${texts.join(' ')}`.slice(0, 120), ctx)))
+
+    return
+  }
+  const found = REMOVE.has(name) ? remove(name, args, segment, ctx) : COPY.has(name) || MOVE.has(name) ? copyOrMove(name, args, ctx) : writes(name, args, ctx)
+  const own = withinFiles(found, first.text, args, ctx)
   if (own !== null) {
     ctx.found.push(ps(own))
 
     return
   }
   if (OWN_NAMES.has(name)) return
-  if (WIPES.has(name)) {
+  if (WIPES.has(name) || (name === 'robocopy' && texts.some(text => /^\/(?:mir|purge)$/i.test(text)))) {
     ctx.found.push(ps({ kind: 'tool', tool: 'powershell', label: [first.text, ...texts].join(' ').slice(0, 120), args: [], dir: ctx.dir }))
 
     return
@@ -209,26 +296,12 @@ function classifySegment(segment: PsSegment, ctx: Context): void {
 
     return
   }
-  if (POWERSHELLS.has(name)) {
-    const inner = shellLine(texts)
-    if (inner === 'encoded') ctx.found.push(ps(unreadable(`${first.text} -EncodedCommand`, ctx)))
-    else if (inner !== null) ctx.found.push(...classifyPowerShell(inner.line, ctx.dir, ctx.depth + 1))
+  if (name === 'start-process' || name === 'saps' || name === 'start') {
+    startProcess(args, ctx)
 
     return
   }
-  if (name === 'cmd') {
-    const at = texts.findIndex(text => /^\/[ck]$/i.test(text))
-    if (at !== -1) ctx.found.push(...classifyCmd(texts.slice(at + 1).join(' '), ctx.dir, ctx.depth + 1))
-
-    return
-  }
-  if (BASHES.has(name)) {
-    const at = texts.findIndex(text => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(text))
-    // Bash reads its own line: its risks are measured as Bash's.
-    if (at !== -1 && ctx.depth < MAX_DEPTH) ctx.found.push(...classifyAll(texts[at + 1] ?? ''))
-
-    return
-  }
+  if (nestedShell(name, first.text, texts, ctx)) return
   const words = [name, ...texts]
   const risk = name === 'git' ? classifyGit(texts, ctx.dir) : (classifyTool(words, name, ctx.dir) ?? classifyMigrate(words, name, ctx.dir))
   if (risk !== null) ctx.found.push(ps(risk))
@@ -238,6 +311,9 @@ function classifySegment(segment: PsSegment, ctx: Context): void {
 export function classifyPowerShell(command: string, startDir: string | null = null, depth = 0): Risk[] {
   const ctx: Context = { dir: startDir, pushed: [], depth, found: [] }
   if (depth > MAX_DEPTH) return ctx.found
+  // A .NET delete, move or write (`[IO.File]::Delete(…)`, `$f.Delete()`) is read from the line as written.
+  const dotnet = DOTNET.exec(command)
+  if (dotnet !== null) ctx.found.push(ps(unreadable(dotnet[0], ctx)))
   for (const segment of psSegments(command)) classifySegment(segment, ctx)
 
   return ctx.found
@@ -296,7 +372,7 @@ export function classifyCmd(line: string, startDir: string | null = null, depth 
       const target = paths[paths.length - 1] ?? ''
       const sources = paths.slice(0, -1).flatMap(path => path.split('+'))
       ctx.found.push(ps({ kind: 'overwrite', label: `${first} ${paths.join(' ')}`, paths: [target, ...sources.map(source => `${target.replace(/[\\/]+$/, '')}/${baseName(source)}`)], dir: ctx.dir }))
-    } else if (name === 'format') {
+    } else if (name === 'format' || (name === 'robocopy' && args.some(word => /^\/(?:mir|purge)$/i.test(word)))) {
       ctx.found.push(ps({ kind: 'tool', tool: 'powershell', label: part.slice(0, 120), args: [], dir: ctx.dir }))
     } else if (POWERSHELLS.has(name)) {
       const inner = shellLine(args)

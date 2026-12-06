@@ -1,4 +1,5 @@
 // Changed for claude-mods (2026-12-06): new file, the same in blast-radius and checkpoint.
+// Review round 1: dot-sourcing and `&` only at a command's own place (marked `isInvoked`); no parameter is another's value.
 //
 // Reads a PowerShell command line closely enough to find each command in it. Quoted text is
 // text: '…' (with '' for a quote) and "…" (with `x and "" escapes). A backtick before a newline
@@ -15,8 +16,9 @@ export const SUBEXPR = '$(…)'
 
 // One word: `isParam` for an unquoted -Name (PowerShell also takes en and em dashes for the hyphen).
 export type PsWord = { text: string; isParam: boolean }
-// One command: its words, where its redirects write, and whether a pipe feeds it.
-export type PsSegment = { words: PsWord[]; redirects: string[]; isPiped: boolean }
+// One command: its words, where its redirects write, and whether a pipe feeds it. `isInvoked`: it was run through the
+// call operator `&` or dot-sourced with `.`, so its first word may be a value only known at run time (`& $cmd`).
+export type PsSegment = { words: PsWord[]; redirects: string[]; isPiped: boolean; isInvoked?: boolean }
 
 const SINGLE = new Set(["'", '\u2018', '\u2019', '\u201a', '\u201b'])
 const DOUBLE = new Set(['"', '\u201c', '\u201d', '\u201e'])
@@ -53,6 +55,7 @@ export function psSegments(src: string, nest = 0): PsSegment[] {
   let words: PsWord[] = []
   let redirects: string[] = []
   let isPiped = false
+  let isInvoked = false
   let cur = ''
   let has = false
   let isQuotedStart = false
@@ -74,10 +77,11 @@ export function psSegments(src: string, nest = 0): PsSegment[] {
   const endSegment = (piped: boolean): void => {
     endWord()
     isRedirect = false
-    if (words.length > 0 || redirects.length > 0) segments.push({ words, redirects, isPiped })
+    if (words.length > 0 || redirects.length > 0) segments.push({ words, redirects, isPiped, ...(isInvoked ? { isInvoked } : {}) })
     words = []
     redirects = []
     isPiped = piped
+    isInvoked = false
   }
   const start = (quoted: boolean): void => {
     if (!has) isQuotedStart = quoted
@@ -184,9 +188,14 @@ export function psSegments(src: string, nest = 0): PsSegment[] {
         while (BLANK.has(src[j] ?? '')) j += 1
       }
       i = j - 1
+    } else if (c === '&' && !has && words.length === 0) {
+      isInvoked = true
+      // The call operator (`& git …`): not a word.
     } else if (c === '&' && !has) {
-      // The call operator (`& git …`), or PowerShell 7's `&` that runs the line as a job: not a word.
-    } else if (c === '.' && !has && BLANK.has(next)) {
+      // PowerShell 7's `&` after a command runs it as a job: the command ends here.
+      endSegment(false)
+    } else if (c === '.' && !has && words.length === 0 && BLANK.has(next)) {
+      isInvoked = true
       // Dot-sourcing (`. ./script.ps1`): the word after it is what runs.
     } else {
       start(false)
@@ -248,8 +257,11 @@ export function parseParams(args: readonly PsWord[], spec: ParamSpec): Parsed {
     // An unknown or ambiguous parameter: PowerShell refuses the line, so nothing is taken as its value.
     if (name === null) continue
     if (valued.has(name)) {
-      const value = glued ?? args[i + 1]?.text ?? ''
-      if (glued === undefined) i += 1
+      // A parameter is never another's value: `-Path -Recurse` leaves -Recurse a switch.
+      const following = args[i + 1]
+      const isTaken = glued === undefined && following !== undefined && !following.isParam
+      const value = glued ?? (isTaken ? following.text : '')
+      if (isTaken) i += 1
       named.set(name, value)
     } else {
       named.set(name, glued === undefined ? true : !FALSE.test(glued.trim()))
