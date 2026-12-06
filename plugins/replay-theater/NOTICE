@@ -1,0 +1,13 @@
+replay-theater (claude-mods)
+
+This mod is Replay Theater from anthropics/claude-code-playground (claude-code/mods/replay-theater),
+Copyright 2026 Anthropic PBC, licensed under the Apache License, Version 2.0 (see LICENSE),
+as adapted by Faik Emre Partal in partalemre/MODZ (mods/replay-theater).
+
+Changes made for claude-mods (2026-12-06):
+- The built bundle (hooks/bundle.js) is replaced by its readable source; hooks.json loads
+  hooks/register.tsx. MODZ's tests are kept (tests/) and one is added (tests/windows.test.ts).
+- A transcript over 4 MiB was read through `dd`, which Windows does not have. hooks/archive.ts
+  (pieceArgv, marked "Changed for claude-mods") reads the same bytes through powershell.exe on
+  Windows, with the path as a quoted string; hooks/register.tsx picks it by the OS environment value.
+- Version 0.3.0.

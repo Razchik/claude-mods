@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs (or updates) the my-mods marketplace and its mods for this user (macOS / Linux).
-# Safe to run again: it updates the marketplace and skips mods already installed.
+# Safe to run again: it updates the marketplace and every mod already installed, and installs the rest.
+# An optional mod that is not installed yet is skipped; one that is installed is still updated.
 #
 # Usage:
 #   ./install-all.sh                    # the default set
@@ -50,29 +51,46 @@ fi
 
 FAILED=""
 
-# New names whose old copy could not be removed.
+# The installed mods as JSON text on stdout; fails (non-zero) when `claude plugin list` itself fails.
+installed_text() {
+  claude plugin list --json 2>/dev/null
+}
+
+# New names whose old copy could not be removed, or whose old copy could not be checked.
 BLOCKED=" "
 for pair in $RENAMED; do
   old="${pair%%:*}"
   new="${pair#*:}"
   # Says "not installed" on a machine that never had it, so the output is dropped and the list is checked instead.
   claude plugin uninstall "$old@$MARKETPLACE" --scope user --keep-data >/dev/null 2>&1
-  if claude plugin list --json 2>/dev/null | grep -Fq "\"$old@$MARKETPLACE\""; then
-    echo "The old mod $old is still installed, so $new is skipped. Run: claude plugin uninstall $old@$MARKETPLACE"
+  if ! LISTED="$(installed_text)"; then
+    echo "Could not list the installed mods, so $new is skipped (the old $old might still be installed). Run: claude plugin uninstall $old@$MARKETPLACE --scope user (or --scope project / local, wherever it was installed), then run this again."
+    BLOCKED="$BLOCKED$new "
+  elif printf '%s' "$LISTED" | grep -Fq "\"$old@$MARKETPLACE\""; then
+    echo "The old mod $old is still installed, so $new is skipped. Run: claude plugin uninstall $old@$MARKETPLACE --scope user (or --scope project / local, wherever it was installed), then run this again."
     BLOCKED="$BLOCKED$new "
   fi
 done
 
+# Read once, after the old copies are gone; empty when the list could not be read.
+INSTALLED="$(installed_text)" || INSTALLED=""
+
 for name in $(grep -o '"source": *"\./plugins/[^"]*"' "$MANIFEST" | sed 's#.*/plugins/##; s#"$##'); do
-  if [ "$ALL" -eq 0 ] && [[ "$OPTIONAL" == *" $name "* ]]; then
-    echo "Skipping optional mod $name (use --all to include it)"
-    continue
-  fi
   if [[ "$BLOCKED" == *" $name "* ]]; then
     FAILED="$FAILED $name"
     continue
   fi
-  claude plugin install "$name@$MARKETPLACE" --scope user || FAILED="$FAILED $name"
+  IS_INSTALLED=0
+  printf '%s' "$INSTALLED" | grep -Fq "\"$name@$MARKETPLACE\"" && IS_INSTALLED=1
+  IS_OPTIONAL=0
+  [[ "$OPTIONAL" == *" $name "* ]] && IS_OPTIONAL=1
+  if [ "$ALL" -eq 0 ] && [ "$IS_OPTIONAL" -eq 1 ] && [ "$IS_INSTALLED" -eq 0 ]; then
+    echo "Skipping optional mod $name (use --all to include it)"
+    continue
+  fi
+  if [ "$IS_OPTIONAL" -eq 0 ] || [ "$IS_INSTALLED" -eq 0 ]; then
+    claude plugin install "$name@$MARKETPLACE" --scope user || FAILED="$FAILED $name"
+  fi
   # Brings an already-installed mod up to the newest version.
   claude plugin update "$name@$MARKETPLACE" --scope user >/dev/null 2>&1
 done

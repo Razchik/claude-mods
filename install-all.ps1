@@ -1,5 +1,6 @@
 # Installs (or updates) the my-mods marketplace and its mods for this user.
-# Safe to run again: it updates the marketplace and skips mods already installed.
+# Safe to run again: it updates the marketplace and every mod already installed, and installs the rest.
+# An optional mod that is not installed yet is skipped; one that is installed is still updated.
 #
 # Usage:
 #   .\install-all.ps1                  # the default set
@@ -45,28 +46,49 @@ if (-not (Test-Path $manifest)) {
 $names = (Get-Content $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).plugins | ForEach-Object { $_.name }
 $failed = @()
 
-# New names whose old copy could not be removed.
+# The installed mods as text, or $null when `claude plugin list` itself fails (then nothing is known).
+function Get-InstalledText {
+    try {
+        $out = claude plugin list --json 2>$null
+        if ($LASTEXITCODE -ne 0) { return $null }
+        return ($out -join "`n")
+    } catch {
+        return $null
+    }
+}
+
+# New names whose old copy could not be removed, or whose old copy could not be checked.
 $blocked = @()
 foreach ($old in $Renamed.Keys) {
     # Says "not installed" on a machine that never had it, so the output is dropped and the list is checked instead.
     claude plugin uninstall "$old@$Marketplace" --scope user --keep-data *> $null
-    if (((claude plugin list --json) -join "`n").Contains("`"$old@$Marketplace`"")) {
-        Write-Host "The old mod $old is still installed, so $($Renamed[$old]) is skipped. Run: claude plugin uninstall $old@$Marketplace" -ForegroundColor Yellow
+    $listed = Get-InstalledText
+    if ($null -eq $listed) {
+        Write-Host "Could not list the installed mods, so $($Renamed[$old]) is skipped (the old $old might still be installed). Run: claude plugin uninstall $old@$Marketplace --scope user (or --scope project / local, wherever it was installed), then run this again." -ForegroundColor Yellow
+        $blocked += $Renamed[$old]
+    } elseif ($listed.Contains("`"$old@$Marketplace`"")) {
+        Write-Host "The old mod $old is still installed, so $($Renamed[$old]) is skipped. Run: claude plugin uninstall $old@$Marketplace --scope user (or --scope project / local, wherever it was installed), then run this again." -ForegroundColor Yellow
         $blocked += $Renamed[$old]
     }
 }
 
+# Read once, after the old copies are gone.
+$installedText = Get-InstalledText
+
 foreach ($name in $names) {
-    if (-not $All -and $Optional -contains $name) {
-        Write-Host "Skipping optional mod $name (use -All to include it)"
-        continue
-    }
     if ($blocked -contains $name) {
         $failed += $name
         continue
     }
-    claude plugin install "$name@$Marketplace" --scope user
-    if ($LASTEXITCODE -ne 0) { $failed += $name }
+    $isInstalled = ($null -ne $installedText) -and $installedText.Contains("`"$name@$Marketplace`"")
+    if (-not $All -and $Optional -contains $name -and -not $isInstalled) {
+        Write-Host "Skipping optional mod $name (use -All to include it)"
+        continue
+    }
+    if (-not ($Optional -contains $name -and $isInstalled)) {
+        claude plugin install "$name@$Marketplace" --scope user
+        if ($LASTEXITCODE -ne 0) { $failed += $name }
+    }
     # Brings an already-installed mod up to the newest version.
     claude plugin update "$name@$Marketplace" --scope user | Out-Null
 }

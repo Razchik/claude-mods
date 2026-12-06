@@ -60,13 +60,27 @@ claude plugin update <mod>@my-mods --scope user
 | `input-router` *(optional)* | Haiku reads big files and connector results first, and Claude gets short notes plus a path to the full thing. |
 | `model-router` *(optional)* | Haiku picks a cheaper model for subagent tasks when it is confident the task allows it. |
 | `research-router` *(optional)* | Keeps web research out of the main chat: Haiku shortens big search results, and `/research-router` has a cheap worker read pages and return a short brief with sources. |
-| `replay-theater` *(optional)* | Steps through the file edits Claude made in the last turn, one diff at a time. |
+| `replay-theater` *(optional)* | Steps through the file edits Claude made in the last turn, one diff at a time. `/replay turns` and `/replay sessions` go back through earlier turns and this project's past sessions. |
 
-Mods marked *(optional)* are installed only with `-All` or `--all`.
+Mods marked *(optional)* are installed only with `-All` or `--all`. An optional mod you already installed is still updated by a normal run.
 
 ## Renamed mods and commands
 
-`helper-desk` is now `hq` and `cache-clock` is now `cache-manager`. `/helpers` is now `/hq` and `/cacheclock` is now `/cache-manager`; `/keepwarm` is unchanged. The install script removes the old copies, and your On/Off and Shown/Hidden choices move to the new names.
+`helper-desk` is now `hq` and `cache-clock` is now `cache-manager`. `/helpers` is now `/hq` and `/cacheclock` is now `/cache-manager`; `/keepwarm` is unchanged. The install script removes the old copies, and your On/Off and Shown/Hidden choices move to the new names. A mod you had switched off in Claude's own settings (`enabledPlugins`) comes back enabled under its new name; switch it off again.
+
+To do it by hand, for each pair (`helper-desk` to `hq`, `cache-clock` to `cache-manager`):
+
+```
+claude plugin uninstall helper-desk@my-mods --scope user --keep-data
+claude plugin install hq@my-mods --scope user
+```
+
+```
+claude plugin uninstall cache-clock@my-mods --scope user --keep-data
+claude plugin install cache-manager@my-mods --scope user
+```
+
+If the old copy was installed in a project, use `--scope project` (or `--scope local`) in the uninstall line. Then restart Claude Code or run `/reload-plugins`. Run `claude plugin list` to see where each is installed.
 
 ## Adding or changing a mod
 
@@ -89,6 +103,8 @@ Most of these mods come from two packs, benai-mods and token-saving-mods. Where 
 `done-ping` is partalemre's [done-ping](https://github.com/partalemre/MODZ/tree/main/mods/done-ping) (MIT), as readable source with a Windows toast and sound through `powershell.exe` added (text passed as environment values, never in the script) and a focus check that keeps it quiet while your terminal or app is in front. The licence is in `plugins/done-ping/LICENSE`.
 
 `filetree` is Kurt Buhler's (data-goblin) [claude-code-filetree](https://github.com/data-goblin/claude-code-filetree) 0.9.2 (MIT), copied without its screenshots, videos, CI files and bundled type dumps. I read the process, file and network calls: it makes no network calls and has no update check or telemetry. It runs `git`, `find`, `grep`, `zoxide` and an open command on your files; on Windows it uses `powershell.exe` with the path passed as an environment value, and it writes your keybindings file only after you confirm with `/filetree keys`. The licence is in `plugins/filetree/LICENSE`.
+
+`replay-theater` is Replay Theater from Anthropic's [claude-code-playground](https://github.com/anthropics/claude-code-playground) (Apache-2.0), as adapted in partalemre's [MODZ](https://github.com/partalemre/MODZ/tree/main/mods/replay-theater), as readable source, with Windows support for reading large conversations added (they were read through `dd`). The licence is in `plugins/replay-theater/LICENSE` and the changes are listed in `plugins/replay-theater/NOTICE`.
 
 `checkpoint` is partalemre's [checkpoint](https://github.com/partalemre/MODZ/tree/main/mods/checkpoint) (MIT), with PowerShell support, Windows file jobs and the `/mods` switch added. The licence is in `plugins/checkpoint/LICENSE`.
 

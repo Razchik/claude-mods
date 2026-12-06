@@ -1,137 +1,76 @@
-# Replay Theater
+# replay-theater
 
-> Anthropic's sample mod from [anthropics/claude-code-playground](https://github.com/anthropics/claude-code-playground/tree/main/claude-code/mods/replay-theater), Apache License 2.0 (see `LICENSE`). Ben AI added one change: the `/mods` switchboard can turn it off or hide it.
+Records the file edits Claude makes in a turn, then lets you step through them one by one as colored diffs. From the same pane you can go back through any earlier turn of this session and through this project's finished sessions, read from the transcripts Claude Code already keeps. It never blocks, changes or delays an edit.
 
-A Claude Code mod that lets you step through the file edits Claude made in the last turn, one diff at a time. We're sharing it as an example of a mod that records tool calls without changing them and gives you a pane with buttons to review them afterwards.
+## Install
 
-## What this shows
+From this repo's marketplace. It is an optional mod: the install script skips it unless you pass `-All` / `--all` or already have it installed (then it is updated).
 
-While a turn runs, Replay Theater records each file edit Claude makes (the Edit, Write and MultiEdit tool calls): the file, and the text before and after. When the turn ends, a hint appears above the prompt:
-
-```text
-▶ Replay: 5 edits (press r)  [ Replay ]
+```
+claude plugin install replay-theater@my-mods --scope user
 ```
 
-Open it, and a pane shows one edit at a time: the file, the tool, a count of added and removed lines, and a short diff in red and green. A strip of numbered cells shows every step, with the current one highlighted, and the header reads "step 2 of 5". Prev, Next and Close buttons move through the steps.
+This is MODZ's Replay Theater as readable source, with Windows support for large transcripts added (see `NOTICE`; the licence is Apache-2.0, in `LICENSE`). Its tests run with `claude plugin test`.
 
-Replay Theater only watches. It never blocks, changes or delays an edit.
+## What you see
 
-The patterns it demonstrates:
+Nothing appears on its own: no card is drawn after a turn. The `/replay` opens it (and the MODZ panel's **Replay** row, if you run that panel).
 
-- Recording from `tool.call` and always passing the call on with `next(e)`.
-- Grouping work by turn with `turn.start` and `turn.complete`, and skipping subagent turns.
-- A slash command (`/replay`) registered from `session.start` and handled in `command.run`.
-- A `Pane` with `Button` elements and hotkeys, with a fallback to the `AbovePrompt` band.
+**The pane**, from `/replay` or the MODZ row:
 
-## Demo
+- A header with the age of the turn, `4 edits in 4 files`, the lines added and removed, and the request that started the turn.
+- **Edits in order**: numbered circles for each step (the current one filled, finished ones checked, upcoming ones as rings), each with its file, folder and `+N -N`.
+- Below, the current step: `Edit 2 / 4`, the file name, the tool (`Edit`), one line saying what the change does, which plan step it served (`Plan step 3/9 · <task>`), and a diff with changed lines and changed words highlighted, three lines of the file above and below the change where the file before the edit is known, plus a legend (Removed, Added, Changed word, Unchanged).
+- **Changes made by commands.** Files changed through Bash (`sed -i`, `>` into a file, `mv`, `cp`, `rm`, `git checkout`, `--write` / `--fix` and similar) are not edits the replay can show. When a turn ran such commands the pane says so plainly above the steps (`2 commands in this turn may have changed files; those changes cannot be replayed.`), also for a turn whose changes were all made that way. A script that writes files under another name is not recognised.
+- **Previous** (`p`), **Next** (`n`; **Finish** on the last step), **Turns** (`t`) and **Close** (`c`, or Esc).
 
-After a rename, the hint above the prompt:
+**Going back further.** **Turns** lists the turns of this session that edited files, newest first: the prompt that started each one, `Turn 3 · 4 edits · 3 files · 2h ago`, and **Watch** (`1`–`9` for the first nine rows). Watching a turn replays it exactly like the last one (step list, diff, the sentence Claude said before each edit, the plan step); **Finish** brings you back to the turn list. **Past sessions** (`s`) lists this project's newest 20 sessions, each with the date it was last written, its first prompt as a title, and its turns and edits (`This session` is tagged); **Open** shows a session's turns, and **This session** (`t`) goes back to the current one. **More** (`m`) shows the next rows of a long list. The empty pane (no edits yet) has **Past sessions** too.
 
-![The Replay hint above the prompt after a turn with five edits](screenshots/replay-theater-hint.png)
+In the terminal the same information is text, with the diff in Claude Code's own diff colours. If the terminal is too narrow for a pane, the replay is drawn in the band above the prompt. The pane follows Claude Code's `theme` setting.
 
-The pane, on step 1 of 5:
+**What each step does.** The one-line description comes from, in order: the edit call's own `description`; the sentence Claude wrote just before the edit, read from the transcript (main loop and subagents); and, if neither exists, one small model call (see Cost). If none is available the line is left out.
 
-![The Replay Theater pane showing step 1 of 5](screenshots/replay-theater-pane.png)
+**Plan step.** `TodoWrite`, `TaskCreate`, `TaskUpdate` and `TaskList` are watched; each edit records the item that was `in_progress` when it ran. With no task list there is no plan line.
 
-A Write step for a new file, capped at 12 lines:
+## Commands
 
-![A Write step for a new file, with the diff capped at 12 lines](screenshots/replay-theater-write.png)
+- `/replay` opens the pane for the last turn's edits.
+- `/replay turns` opens the list of this session's turns that edited files.
+- `/replay sessions` opens the list of this project's sessions.
 
-Inline above the prompt in an 80-column terminal:
+## Settings
 
-![The pane drawn inline in an 80-column terminal](screenshots/replay-theater-80-columns.png)
+There are no plugin options.
 
-## How it was built
+## Cost
 
-- **Model:** built with Claude in Claude Code. The test runs and screenshots used Claude Sonnet 5. The mod itself doesn't call a model.
-- **Prompt(s):** the mod started as one of ten ideas Claude wrote for mods. This is the idea as written:
+Usually no model tokens; going back through earlier turns and sessions never uses any. Only when some steps have neither a description nor a sentence in the transcript, opening the pane for the first time makes one `haiku` request (low effort, 20-second limit) for those steps. The result is cached for that turn, so reopening makes no call.
 
-  > **Replay Theater.** _Scrub through what Claude just did._ After a turn, a pane opens with a timeline of every edit. Buttons step forward and back, and each step shows its diff. It uses `ui.render` on `Pane`, with `Button` elements, and it records each edit from `tool.call`. It builds on the built-in diff mod. A developer would install it to review a long run in a minute, and it makes a strong demo clip. _A bigger project,_ because the timeline needs its own state.
+## Where past edits come from
 
-  The build prompt, which picked this idea and two others by number:
+Nothing extra is recorded for this. Claude Code writes every session's transcript as JSONL in its configuration folder (`~/.claude/projects/<project>/<session>.jsonl`, and each subagent's under `<session>/subagents/`); the session's own `transcript_path` names that folder. The mod only reads it: the person's prompts start turns, and every `Edit`, `MultiEdit`, `Write` and `NotebookEdit` call that did not fail becomes a step, with the text Claude wrote just before it and the `TodoWrite` / `Task` item in progress at the time. A subagent's edits join the turn whose `Agent` call started it.
 
-  > implement 1,2,7. give me zips for them. test them in claude code and get me screenshots of what they look like when used.
+What a step shows is what the transcript holds, and its note says so:
 
-- **Transcript:** not shared. The build ran in an internal workspace.
-- **Iterations:**
-  - The idea had the pane open by itself after each turn. The built mod shows a one-line hint above the prompt instead, and opens the pane when you ask for it with `/replay` or the Replay button.
-  - A pane only takes the keyboard while nothing else holds it. When the band's Replay button is pressed, the band holds the keys, so the mod hides the band and waits briefly before it opens the pane.
-  - A Write can replace a whole file, so the diff keeps only one line of context around each change, and caps each step at 12 lines.
-  - Tested in Claude Code: a rename across three files made 5 edits, and the pane stepped through all of them with Prev, Next and Close. A Write of a new file showed as one step.
+- **Edit / MultiEdit**: with three lines of the file around the change when the transcript kept the file before it (`originalFile`); otherwise the edited part only (`old_string` to `new_string`), noted `edited part only`.
+- **Write**: a new file is all added lines; a rewrite is a real diff when the transcript kept the earlier text, otherwise the new text alone, noted `whole file; earlier text not in transcript`.
+- **NotebookEdit**: the cell's new source; a replaced or deleted cell's old text is not recorded.
 
-## Run it
+Reading is lazy and bounded: the list shows each session's line as soon as it is known, reading one transcript at a time; a session's turns are rebuilt only when it is opened, and the last three read are kept while their files do not change. Transcripts up to 4 MiB are read whole and larger ones stream through `dd` (through `powershell.exe` on Windows); of one over 48 MiB only the last 48 MiB are read, and its row says `only the newest part of a very large transcript was read`. The list lines (title, turns, edits; a few hundred bytes each, for the 20 sessions listed) are kept in the plugin store so the next listing does not read them again. A line that does not parse is skipped. Past turns make no model call.
 
-**Requirements:**
+When the session has no local transcript (its `transcript_path` is empty), the lists say there is nothing to read.
 
-- Claude Code 2.1.287 or later, where mods load by default. The mod was built and tested on 2.1.280, and `claude plugin validate` passes on 2.1.285.
-- A terminal. The pane is placed inline above the prompt, or docked to the right in the fullscreen layout.
+## Limits
 
-No environment variables or configuration.
+- For `Edit` and `MultiEdit` the file on disk is read just before the edit and the change is shown with three lines of it above and below (an `Edit` with `replace_all` shows the changed strings only); for `Write`, the file's text before the write is read first and shown with one line of context. Each step shows at most 12 lines (`... N more lines`).
+- A rejected or failed edit is not recorded, live or read back.
+- The live replay's state lives in the session; earlier turns and sessions come back from the transcripts for as long as Claude Code keeps them.
+- Only the newest 20 sessions are listed.
 
-**Steps:**
+## Language
 
-1. Clone this repository and go to this folder's parent:
+The interface is English. Set `MODZ_LANG=tr` in the `env` block of `~/.claude/settings.json` for Turkish. The model-written step lines come back in the same language.
 
-   ```bash
-   git clone https://github.com/anthropics/claude-code-playground.git
-   cd claude-code-playground/claude-code/mods
-   ```
+## Credits
 
-2. Check the plugin:
-
-   ```bash
-   claude plugin validate ./replay-theater
-   ```
-
-3. Try it for one session:
-
-   ```bash
-   claude --plugin-dir ./replay-theater
-   ```
-
-   Or install it, with the other mods here, from the local marketplace in this folder (see the [mods README](../README.md)):
-
-   ```bash
-   claude plugin marketplace add ./
-   claude plugin install replay-theater@claude-code-playground-mods --scope user
-   ```
-
-4. Ask Claude for a change that edits files, for example "rename the function greet to welcome everywhere".
-5. When the turn ends, open the replay in one of two ways:
-   - Type `/replay` and press Enter.
-   - Press `ctrl+x` then `Tab` to focus the band above the prompt, then press `r` (or Enter on the Replay button).
-6. In the pane:
-
-   | Key | Does |
-   |---|---|
-   | `n` | Next step |
-   | `p` | Previous step |
-   | `c` or `Escape` | Close the pane |
-
-   Mouse clicks on the buttons work too. The replay stays available until the next turn that edits files. A turn with no edits keeps the previous replay.
-
-## Notes / limitations
-
-- The diff shows up to 12 lines per step, then "… N more lines". Unchanged lines are kept only next to a change, and a skipped run shows as "⋯".
-- For Edit, the diff is between `old_string` and `new_string`, not the whole file. The file's line numbers aren't shown.
-- For Write, the old text is read from disk just before the write. Files over 400 lines are shown as all removed, then all added, with no line matching.
-- Edits are recorded when the tool is called. An edit that you then deny, or that fails, still shows in the replay.
-- The replay is kept in memory for the current session only. It is lost when Claude Code restarts, or when the plugin reloads.
-- Edits made by subagents are included in the main turn's replay.
-- Claude Code 2.1.280 has no MultiEdit tool. The mod handles MultiEdit, one step per edit, for builds that have it. That path is untested.
-- If the terminal can't place a pane, the replay is drawn in the band above the prompt instead. That fallback is untested, because every width we tried (80 and 120 columns) placed the pane.
-- The band above the prompt is shared. If another mod also draws there, only one of them shows.
-
-## Dependencies
-
-| Name | Version | License (SPDX) | Source |
-| --- | --- | --- | --- |
-| None | | | |
-
-## Third-party notices
-
-None.
-
----
-
-Shared as-is as part of claude-code-playground. Not an official Anthropic product; no support or maintenance is implied. See the root README and LICENSE.
+Adapted from [anthropics/claude-code-playground](https://github.com/anthropics/claude-code-playground) (`claude-code/mods/replay-theater`), licensed Apache-2.0. The license file is in this folder.

@@ -1,5 +1,1 @@
-{
-  "modules": [
-    "./replay-theater.mjs"
-  ]
-}
+{ "modules": ["./register.tsx"] }
