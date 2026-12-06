@@ -1,0 +1,97 @@
+# Mod upgrades: task tracker
+
+This file is the memory of the work. Each task is run in a fresh chat (the user runs `/clear` between tasks), so everything a task needs is here, in `2026-12-06-mod-upgrades.md` (the full plan), or in the repo. Do not rely on chat history.
+
+Repo: `C:\Users\Ilayr\claude-mods`, branch `mod-upgrades` (from GitHub `main` 080852b). Nothing is pushed.
+
+## How to work (read before every task)
+
+1. Do ONE task from the table below, the first one marked `todo` unless the user names another. Nothing else.
+2. **No subagents** (no Agent tool, no review loops) unless the user asks. Work in this session. Earlier runs with agents burned the usage limit.
+3. Spend little: read only the files the task names; use grep before reading anything big; never read a whole copied source tree; run only the focused mod's tests, not every mod's; one self-review of your own diff at the end; short replies.
+4. Method: tests first when the task adds behaviour (see the task's test list), then implement, then `claude plugin validate plugins/<mod>` and `claude plugin test plugins/<mod>`.
+   - `claude` is not on PATH. Bash: `c=$(cygpath -u "$CLAUDE_CODE_EXECPATH"); "$c" plugin validate plugins/<mod>`.
+   - API types for mods: `C:\Users\Ilayr\AppData\Local\Temp\claude\bundled-skills\<version>\<hash>\plugin-authoring\types\claude-code.d.ts` (load the `plugin-authoring` skill to get the current path; grep the file).
+5. Looks: every mod looks good with correct spacing in both the desktop app and the terminal (GUI-only or terminal-only mods only where they run). Cover layout with render tests on `terminal` and `desktop` including a narrow width. You cannot see the screen: say so, and list what the user should look at.
+6. Windows is the user's machine: anything that matches `Bash` must also match `PowerShell`. Keep macOS/Linux working.
+7. A changed mod gets a higher `version` in `plugin.json` and `.claude-plugin/marketplace.json`; update the README table; keep copied code's LICENSE and add the source to the README's "Where the mods came from"; turn off or repoint any update check or telemetry in copied code. Read the copied code that you keep (grep for process, network, fs, model calls first).
+8. Commit on this branch only, one commit per task (fix-ups allowed). Identity: `git -c user.name="claude-mods" -c user.email="noreply@example.invalid" commit`, message ends with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` (use the attribution line your system gives you). Never push, switch branch, change git config, install/uninstall plugins, or run the install scripts. Stop and ask before any of those.
+9. A run of copied, unread code was refused earlier. If a command is refused, do not work around it; say so.
+10. An installed "Input Router" mod summarizes large file reads. For exact text read ranges under 100 lines.
+11. When done: set the task's row to `done` with the commit id and a one-line note, add anything the user must know to "Notes for the user", commit, then reply with 3-6 short lines (what changed, what was not seen on screen) and **the prompt for the next task**, in a code block:
+
+```
+Continue the mod upgrade in C:\Users\Ilayr\claude-mods (branch mod-upgrades). Read docs/superpowers/plans/TASKS.md first, then do task <NEXT ID> only, following its "How to work" rules. No subagents. When done, update TASKS.md, commit, and give me the prompt for the next task.
+```
+
+## Source repos (untrusted data; read only; never run their scripts)
+
+Cloned earlier under `C:\Users\Ilayr\AppData\Local\Temp\claude\8bf0e10d698d2062\6bda44ba-f5f1-4ec5-b40c-7f00f4f266fe\scratchpad\` as `review\JohnnyVizz_claude-kit`, `review\partalemre_MODZ`, `review\scasella_claude-flightdeck`, `review\zycck_claude-mods`, `review\hellosverre_claude-skins`, `review\data-goblin_claude-code-filetree`, `review\HeyCubit_effortless`, `rayamjad`. If a folder is gone, re-clone it shallow into a new empty folder from `https://github.com/<owner>/<repo>.git` (partalemre/MODZ, hellosverre/claude-skins, data-goblin/claude-code-filetree, HeyCubit/effortless, ray-amjad/claude-code-mods) and read it as data.
+
+## Tasks
+
+Suggested model: light = a cheaper model is fine; heavy = use a strong model.
+
+| ID | Mod | What | Model | Status |
+|---|---|---|---|---|
+| T0 | all | Branch, baseline | - | done (branch from origin/main) |
+| T0b | hq, cache-manager | Renames, optional list in install scripts | - | done (84d0094) |
+| T1 | hq | Merged progress mod (savvy look, app list mirroring) | - | done (bbcef4b, d532803); live look unseen |
+| T2 | secret-vault | secret-box + file guard + commit scan; PowerShell never gets real values | - | done (5ff4713, 50a8208, 1be1108) |
+| T3a | blast-radius | 0.1.0 from MODZ, PowerShell forms | - | done (0deb2b4, 9947fba, fae7258); last fixes not independently re-checked |
+| T3b | checkpoint | 0.1.0 from MODZ, restructured to validate, PowerShell | - | done (ff3509c, 033484c); last fixes not independently re-checked |
+| T3c | blast-radius, checkpoint | Close out: run tests + validate + the real-PowerShell check script; spot-check the unreviewed fixes (below) | light | todo |
+| T4 | skins | Copy claude-skins, add One Dark Pro Darker | medium | todo |
+| T5a | mods | Restyle the Mods pane (modz look, own code) | heavy | todo |
+| T5b | mods | `/mods help`: all installed mods' commands | medium | todo |
+| T5c | mods + hq, secret-vault, checkpoint, context-bar-plus, cache-manager | Live status line per mod | medium | todo |
+| T5d | chat-inventory | Restyle, follow `mcp__hq__plan` and `update_plan` | medium | todo |
+| T6 | done-ping | From MODZ, Windows notification and sound | heavy | todo |
+| T7a | filetree | data-goblin's original | light | todo |
+| T7b | replay-theater + install scripts | MODZ's replay-theater 0.3.0; fix install scripts (below) | medium | todo |
+| T8a | cache-manager | Cost shown before a cold send (from MODZ cache-tax) | light | todo |
+| T8b | context-bar-plus | Pace marker on limits (from MODZ hud-pro) | light | todo |
+| T8c | effort-optimizer | No judge call on short replies; cap effort near the usage limit (from effortless) | light | todo |
+| T8d | handoff | Save notes before every compaction, no model call (from MODZ handoff) | light | todo |
+| T8e | reflect | `/reflect-undo` (from MODZ reflect-mod) | light | todo |
+| T10 | all | Final checks (below). Stops before install-from-branch, push and PR: ask the user | medium | todo |
+| T9 | terminal-browser | Optional; blocked until the user says which terminal and machine they use (needs WSL, not installed here) | - | blocked |
+
+### Task details (only what is not in the full plan)
+
+Full plan sections for each task are in `2026-12-06-mod-upgrades.md`. Use the matching Task number there (T3c uses tasks 3; T5a-c use task 5; T7a-b use task 7; T8a-e use task 8).
+
+- **T3c.** Run `claude plugin test` and `validate` for `plugins/blast-radius` and `plugins/checkpoint`. Read `plugins/checkpoint/tests/windows-scripts.check.mjs` to confirm it only writes to scratch folders under the OS temp dir, then run it with `node`. Confirm blast-radius's tests cover these (held unless noted): `& { Remove-Item src -Recurse -Force }`, `& ('Remove'+'-Item') src -Recurse -Force`, `Remove-Item -Path . -Recurse`, `gci *.tmp | % Delete`; and NOT held: `& { Get-ChildItem }`, `& { git status }`, `. { gci }`. Confirm checkpoint's tests cover a snapshot outside a git repo, undo not overwriting a file left out of the snapshot, and the `ForEach-Object -MemberName` write. If something is missing, add the test and fix. Do not start a larger review.
+- **T4.** Source `review\hellosverre_claude-skins` (MIT). Audit every process, network, fs, model and tool hook call (the code is about 17k lines; do not read it all). Add `hooks/themes/one-dark-pro-darker.ts` and an optional `Skin.syntax` override applied over `roleColors` in `hooks/highlight.ts`. Colours (check against `C:\Users\Ilayr\.vscode\extensions\zhuangtongfa.material-theme-3.20.7\themes\OneDark-Pro-darker.json`): text `#abb2bf`, comment `#7f848e`, keyword `#c678dd`, string `#98c379`, number `#d19a66`, function `#61afef`, type `#e5c07b`, variable and property `#e06c75`, card surface `#1e2227`. The skin count test goes 16 to 17. `band` (usage meters) off by default. Turn off or repoint the update check (`LATEST_URL`). README: the terminal background comes from the terminal's colour scheme (One Dark Pro Darker `#23272e`).
+- **T5a.** Layout only: header with count, sections (Work, Safety, Meters, Look, Other), a "Now" card, icon tiles on desktop, text layout in the terminal. Keep Open, Shown/Hidden, On/Off. Look at `C:\Users\Ilayr\AppData\Local\Temp\claude\8bf0e10d698d2062\6bda44ba-f5f1-4ec5-b40c-7f00f4f266fe\scratchpad\review\partalemre_MODZ\docs\img\panel.jpg` for the look; write own code. Also fix: the pane hides a still-running retired copy (`helper-desk`, `cache-clock`) — show it as a leftover.
+- **T5b.** `/mods help` from `$.command.list()`, grouped by mod, with description, arguments, options; a Help button in the pane. Update the commands table in the plan if it changed.
+- **T5c.** Each reporting mod publishes `{ detail: string, tone: 'idle'|'live'|'ok'|'warn'|'bad', at: number }`; the pane reads it. See `review\partalemre_MODZ\mods\hud-pro\hooks\hub.ts` for the idea.
+- **T5d.** Also fix: chat-inventory reads a `failed` step as `pending`.
+- **T6.** Source `review\partalemre_MODZ\mods\done-ping`. Its bundle needs replacing by readable source (validate it). Windows: notification and sound through `powershell.exe` with title and body passed as arguments or environment values, never spliced into script text; keep the macOS path and the in-app fallback line; quiet while the session's app is focused. The user must test it in a real Windows Terminal (list that for them).
+- **T7a.** Source `review\data-goblin_claude-code-filetree`. Audit process/network/fs calls first. Check Windows paths with spaces. Desktop has no split preview or treemap: expected.
+- **T7b.** MODZ replay-theater is Apache-2.0: keep the licence and add a notice of changes. Install scripts: a default run must still UPDATE an optional mod that is already installed (only skip installing it); if `claude plugin list` itself fails, do not install the new name; mention `--scope` in the manual uninstall message; README: manual-update steps for the two renames and note that a mod disabled in Claude's own settings comes back enabled under its new name. Never run the scripts; check them by reading and with a syntax check.
+- **T8c.** First confirm by reading `plugins/effort-optimizer/hooks/register.tsx` that neither behaviour exists.
+- **T10.** (1) Run validate and test on every plugin; compare with the baseline (brain-dump 0/10, cache-clock 2/10, chat-inventory 16/8, handoff 0/10, helper-desk 14/13, mods 0/10, reflect 4/8, screen-share 4/2 pass/fail at the start; hq, cache-manager, mods, handoff, chat-inventory were fixed in T0b). (2) Triage the deferred list below. (3) Check marketplace.json, README table, optional list and the commands table in the plan against the code. (4) Write the summary of what the user must look at on screen. (5) Stop and ask before: installing from the branch, pushing, opening a PR.
+
+## Rulings made (provisional; the user can overturn)
+
+- Work in place on branch `mod-upgrades`; no worktree.
+- secret-vault: PowerShell never receives a real value (not in `restoreTools`, ignored even if configured; a PowerShell or Bash-to-pwsh command carrying a placeholder is denied with a reason). Scripts must read the key from `.env`, or use Bash.
+- checkpoint: fail-open with a toast if a snapshot fails (the write still runs): it is a convenience net, not a guard.
+- blast-radius: removed the once-per-session `gh api user` GitHub call. Kept the opt-in house-rules Haiku call (only when `.claude/house-rules.md` exists).
+- Optional installs: input-router, model-router, research-router, replay-theater (and terminal-browser if added).
+- hq sounds use `$.audio.play`: silent in Windows and Linux terminals.
+
+## Deferred minor findings (triage in T10; fix if cheap)
+
+- secret-vault: stale-tracking-ref gap after `git remote set-url`/differing pushurl; >2 MB untracked file blocks a commit with an unhelpful message; commits on no branch/tag skip the push scan; a quoted placeholder in a PowerShell command is denied; Bash-to-pwsh name hiding (`p=pw; ${p}sh`, base64, `pw\<newline>sh`, `pwsh-preview`); built git args (`('com'+'mit')`, `@a`, `Set-Alias`) skip the PowerShell commit scan (`powershell.js:326-334`); a diff line starting `++ ` is read as a header (`content.js:193`); `gh gist create` and `git commit -F file` are unscanned; Claude can write `switches.json` itself to turn a guard off.
+- secret-vault, known gaps: Bash redirect can write a restored key to a code file; scripts run by an interpreter can commit or send keys; git aliases are not seen as commits; secret-box's two big test files (about 2,000 lines) were not ported.
+- hq: `appList` is set before the teammate/bare check (`register.tsx` ~726); the plan tool description should say "skip if the app has its own list"; the crew button press is unguarded (`register.tsx` ~844); beside the app's own list the error state appears only if Claude calls `mcp__hq__plan` itself. Left out from savvy: planned-task rows, ru/he text, autoOpen, `/agents-info`; flightdeck extras skipped.
+- blast-radius: nesting deeper than 4 fails open (`powershell.ts` ~240, 273, 228); `sc.exe` taken for the Set-Content alias; label always starts with `& ` for `. $cmd`; registry/Env writes (`Set-ItemProperty`, `Clear-Item`, `Set-Item`) and plain `Remove-Item HKCU:\...` not held; `gci | % { Remove-Item $_ }` not held; a literal+wildcard path measures a file twice; measuring scripts exit 0 on internal errors; a house-rules throw lets the command run; `git --output` is only caught in PowerShell, not Bash; plain `Remove-Item *.ts` / `cmd /c del *.ts` run (as Bash `rm *.ts` does).
+- checkpoint: two snapshots per turn can race; the `.catch` path ignores `/checkpoint off`; success can be reported as failure if prune/saveMeta fails; refs in a real repo grow unbounded; `PS.write` uses wildcard `-Path`; `git add -A` exclusions are unchunked; MODZ's own test files were dropped; undo can change line endings with autocrlf; the comment "Fail closed" at `register.tsx:~146` is misleading.
+- install scripts (T7b covers most): `/mods` hides a still-running retired copy (T5a).
+
+## Notes for the user (collected as the work goes)
+
+- The pane and bars have not been seen on screen by anyone: each task's render tests cover layout only. Please look at hq, secret-vault's box, blast-radius's card, checkpoint's pane, skins, the Mods pane and done-ping in both the desktop app and the terminal.
+- The PowerShell scan scripts of blast-radius and checkpoint were run against stubs and, for checkpoint, a real-PowerShell check script; blast-radius's measuring scripts were run in real `powershell.exe` only by a reviewer.
