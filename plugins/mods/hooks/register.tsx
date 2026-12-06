@@ -22,7 +22,8 @@ const GOOD = '#16a34a'
 // hide: has a Shown/Hidden switch. ask: Show also leaves an open request. tip: the slash command.
 type Mod = { name: string; title: string; what: string; pane: boolean; hide: boolean; ask: boolean; tip: string }
 // A row in the pane: a known mod or one found on disk. switchable: its source reads switches.json.
-type Row = Mod & { switchable: boolean; chatOnly: boolean }
+// leftover: the title of the mod that replaced a retired name still running on disk, else ''.
+type Row = Mod & { switchable: boolean; chatOnly: boolean; leftover: string }
 
 const MODS: readonly Mod[] = [
   { name: 'cache-manager', title: 'Cache Manager', what: 'Counts down until the cache goes cold', pane: false, hide: true, ask: false, tip: '/cache-manager to show or hide' },
@@ -34,8 +35,27 @@ const MODS: readonly Mod[] = [
   { name: 'chat-inventory', title: 'Chat Inventory', what: 'Connectors, files and skills this chat used', pane: true, hide: true, ask: true, tip: '/inventory to open' },
 ]
 
-// Names a mod no longer goes by: a leftover copy of one on disk gets no row.
-const RETIRED: ReadonlySet<string> = new Set(['helper-desk', 'cache-clock'])
+// Names a mod no longer goes by, and what replaced it. A copy still found on disk is
+// listed as a leftover (no switches), not hidden: it keeps running until it is removed.
+const RETIRED: Readonly<Record<string, string>> = { 'helper-desk': 'HQ', 'cache-clock': 'Cache Manager' }
+
+// The pane groups mods under these headings. A mod not named here goes under Other.
+const SECTIONS = ['Work', 'Safety', 'Meters', 'Look', 'Other'] as const
+type Section = (typeof SECTIONS)[number]
+const SECTION_OF: Readonly<Record<string, Section>> = {
+  hq: 'Work', 'chat-inventory': 'Work', handoff: 'Work', 'brain-dump': 'Work', reflect: 'Work',
+  'input-router': 'Work', 'model-router': 'Work', 'research-router': 'Work', 'replay-theater': 'Work',
+  'efficient-browser-use': 'Work', 'effort-optimizer': 'Work',
+  'secret-vault': 'Safety', 'blast-radius': 'Safety', checkpoint: 'Safety', 'screen-share': 'Safety',
+  'cache-manager': 'Meters', 'context-bar-plus': 'Meters', 'savings-proof': 'Meters',
+  skins: 'Look',
+}
+const sectionOf = (name: string): Section => SECTION_OF[name] ?? 'Other'
+// A tile colour per heading, for the desktop icon.
+const TILE: Readonly<Record<Section, string>> = { Work: '#2563eb', Safety: '#dc2626', Meters: '#d97706', Look: '#9333ea', Other: '#6b7280' }
+const TILE_COLS = 4
+// Below this width the buttons go under the text instead of beside it.
+const NARROW = 48
 
 // Module variables reset on a reload; the switches themselves live in the file.
 let sid = ''
@@ -271,7 +291,11 @@ async function inspect($: EngineInterface, dir: string, chatOnly: boolean): Prom
   const plugin = parse(pluginRaw)
   const folder = dir.split('/').pop() ?? ''
   const name = typeof plugin.name === 'string' && plugin.name ? plugin.name : folder
-  if (!name || name === 'mods' || RETIRED.has(name)) return null
+  if (!name || name === 'mods') return null
+  const retired = RETIRED[name]
+  if (retired) {
+    return { name, title: titleCase(name), what: `Old name of ${retired}. Still running: remove this copy.`, tip: '', pane: false, hide: false, ask: false, switchable: false, chatOnly, leftover: retired }
+  }
   const source = await hooksSource($, dir)
   const known = MODS.find(m => m.name === name)
   const commands = commandsIn(source).map(c => `/${c}`)
@@ -285,6 +309,7 @@ async function inspect($: EngineInterface, dir: string, chatOnly: boolean): Prom
     ask: known?.ask ?? false,
     switchable: source.includes('switches.json'),
     chatOnly,
+    leftover: '',
   }
 }
 
@@ -308,10 +333,11 @@ async function scan($: EngineInterface): Promise<Row[]> {
   const rows: Row[] = MODS.map(m => {
     const hit = found.get(m.name)
     found.delete(m.name)
-    return { ...m, switchable: hit ? hit.switchable : true, chatOnly: hit ? hit.chatOnly : false }
+    return { ...m, switchable: hit ? hit.switchable : true, chatOnly: hit ? hit.chatOnly : false, leftover: '' }
   })
   const rest = [...found.values()].sort((a, b) => a.title.localeCompare(b.title))
-  return [...rows, ...rest.filter(r => !r.chatOnly), ...rest.filter(r => r.chatOnly)]
+  const mods = rest.filter(r => !r.leftover)
+  return [...rows, ...mods.filter(r => !r.chatOnly), ...mods.filter(r => r.chatOnly), ...rest.filter(r => r.leftover)]
 }
 
 // The scan is kept for 10 seconds, so drawing stays fast.
@@ -323,7 +349,7 @@ async function getRows($: EngineInterface, force = false) {
   return rows
 }
 
-const sigOf = (rows: readonly Row[]) => rows.map(r => `${r.name}|${r.title}|${r.what}|${r.tip}|${r.switchable}|${r.chatOnly}`).join('\n')
+const sigOf = (rows: readonly Row[]) => rows.map(r => `${r.name}|${r.title}|${r.what}|${r.tip}|${r.switchable}|${r.chatOnly}|${r.leftover}`).join('\n')
 
 // While the pane is open, look again every 10 seconds and redraw when the list changed.
 async function scanPoll($: EngineInterface) {
@@ -432,38 +458,60 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const els = $.ui.resolve(e)
+    const { Box, Text, Button } = els
     const noop = () => undefined
     const note = (await $.state.get(NOTE)).value ?? ''
     const json = await readSwitches($)
     const cols = Math.max(24, e.props.bodyColumns)
-    const left = Math.max(10, cols - BUTTONS_COLS)
 
     let list: Row[] = []
     try {
       list = await getRows($)
     } catch (err) {
       await log($, 'scan', err)
-      list = MODS.map(m => ({ ...m, switchable: true, chatOnly: false }))
+      list = MODS.map(m => ({ ...m, switchable: true, chatOnly: false, leftover: '' }))
     }
 
-    const rows = list.map(m => {
+    const desktop = e.surface !== 'terminal' && 'Svg' in els
+    const narrow = cols < NARROW
+    const live = list.filter(m => !m.leftover)
+    const offCount = live.filter(m => m.switchable && isOff(json, m.name)).length
+    const hiddenCount = live.filter(m => m.hide && m.switchable && !isOff(json, m.name) && isHidden(json, m.name)).length
+    const summary = `${live.length - offCount} on · ${offCount} off · ${hiddenCount} hidden`
+    const leftovers = list.filter(m => m.leftover)
+
+    const renderRow = (m: Row, section: Section) => {
       const off = m.switchable && isOff(json, m.name)
       const hidden = isHidden(json, m.name)
-      const width = m.switchable ? left : cols
+      const tile = desktop ? TILE_COLS + 1 : 2
+      const buttons = m.switchable && !narrow ? BUTTONS_COLS : 0
+      const width = Math.max(10, cols - tile - buttons - (buttons ? 1 : 0))
+      const dim = off || !!m.leftover
+      const marker = desktop ? (
+        <Box width={TILE_COLS} height={1} justifyContent="center" backgroundColor={dim ? '#4b5563' : TILE[section]}>
+          <Text bold color="#ffffff">
+            {(m.title.match(/[A-Za-z0-9]/)?.[0] ?? '?').toUpperCase()}
+          </Text>
+        </Box>
+      ) : (
+        <Text color={m.leftover ? 'yellow' : off ? undefined : GOOD} dimColor={off}>
+          {m.leftover ? '!' : off ? '○' : '●'}
+        </Text>
+      )
       const about = (
         <Box flexDirection="column" width={width}>
-          <Text bold dimColor={off} wrap="truncate-end">
+          <Text bold dimColor={dim} wrap="truncate-end">
             {cut(m.title, width)}
           </Text>
           {m.what ? (
-            <Text dimColor wrap="truncate-end">
-              {cut(m.what, width)}
+            <Text dimColor wrap="wrap">
+              {m.what}
             </Text>
           ) : null}
           {m.tip ? (
-            <Text dimColor italic wrap="truncate-end">
-              {cut(m.tip, width)}
+            <Text dimColor italic wrap="wrap">
+              {m.tip}
             </Text>
           ) : null}
           {m.chatOnly ? (
@@ -471,59 +519,101 @@ export const register: Register = on => {
               This chat only
             </Text>
           ) : null}
-          {m.switchable ? null : (
+          {m.switchable || m.leftover ? null : (
             <Text dimColor wrap="wrap">
               {NOT_SWITCHABLE}
             </Text>
           )}
         </Box>
       )
+      const head = (
+        <Box flexDirection="row" gap={1}>
+          {marker}
+          {about}
+        </Box>
+      )
       if (!m.switchable) {
         return (
           <Box key={`row-${m.name}`} flexDirection="row" marginTop={1}>
-            {about}
+            {head}
           </Box>
         )
       }
-      return (
+      const buttonsRow = (
+        <Box flexDirection="row" gap={1} marginLeft={narrow ? tile : 0}>
+          {m.pane ? (
+            off || hidden ? (
+              <Text dimColor>Open</Text>
+            ) : (
+              <Button key={`open-${m.name}`} onPress={noop}>
+                Open
+              </Button>
+            )
+          ) : null}
+          {m.hide ? (
+            off ? (
+              <Text dimColor>{hidden ? 'Hidden' : 'Shown'}</Text>
+            ) : (
+              <Button key={`show-${m.name}`} onPress={noop}>
+                {hidden ? <Text dimColor>Hidden</Text> : <Text color={GOOD}>Shown</Text>}
+              </Button>
+            )
+          ) : null}
+          <Button key={`toggle-${m.name}`} onPress={noop}>
+            {off ? <Text dimColor>Off</Text> : <Text color={GOOD}>On</Text>}
+          </Button>
+        </Box>
+      )
+      return narrow ? (
+        <Box key={`row-${m.name}`} flexDirection="column" marginTop={1}>
+          {head}
+          {buttonsRow}
+        </Box>
+      ) : (
         <Box key={`row-${m.name}`} flexDirection="row" justifyContent="space-between" gap={1} marginTop={1}>
-          {about}
-          <Box flexDirection="row" gap={1}>
-            {m.pane ? (
-              off || hidden ? (
-                <Text dimColor>Open</Text>
-              ) : (
-                <Button key={`open-${m.name}`} onPress={noop}>
-                  Open
-                </Button>
-              )
-            ) : null}
-            {m.hide ? (
-              off ? (
-                <Text dimColor>{hidden ? 'Hidden' : 'Shown'}</Text>
-              ) : (
-                <Button key={`show-${m.name}`} onPress={noop}>
-                  {hidden ? <Text dimColor>Hidden</Text> : <Text color={GOOD}>Shown</Text>}
-                </Button>
-              )
-            ) : null}
-            <Button key={`toggle-${m.name}`} onPress={noop}>
-              {off ? <Text dimColor>Off</Text> : <Text color={GOOD}>On</Text>}
-            </Button>
-          </Box>
+          {head}
+          {buttonsRow}
+        </Box>
+      )
+    }
+
+    const sections = SECTIONS.map(section => {
+      const items = list.filter(m => (m.leftover ? 'Other' : sectionOf(m.name)) === section)
+      if (!items.length) return null
+      const count = items.filter(m => !m.leftover).length
+      return (
+        <Box key={`section-${section}`} flexDirection="column" marginTop={1}>
+          <Text bold wrap="truncate-end">
+            {section}
+            <Text dimColor>{count ? `  ${count}` : ''}</Text>
+          </Text>
+          {items.map(m => renderRow(m, section))}
         </Box>
       )
     })
 
     return (
       <Box flexDirection="column" width={cols}>
-        {rows}
-        <Box marginTop={1} flexDirection="column">
+        <Box flexDirection="row" gap={1}>
+          <Text bold>Mods</Text>
+          <Text dimColor>{`${live.length} found`}</Text>
+        </Box>
+        <Box marginTop={1} flexDirection="column" borderStyle="round" paddingX={1} width={cols}>
+          <Text bold>Now</Text>
+          <Text wrap="truncate-end">{summary}</Text>
+          {leftovers.length ? (
+            <Text color="yellow" wrap="wrap">
+              {`${leftovers.length} old ${leftovers.length === 1 ? 'copy is' : 'copies are'} still running`}
+            </Text>
+          ) : null}
           {note ? (
             <Text color={note.startsWith('Could not') ? 'red' : GOOD} wrap="wrap">
               {note}
             </Text>
           ) : null}
+        </Box>
+        {sections}
+        <Box marginTop={1} flexDirection="column">
           <Text dimColor wrap="wrap">
             Off means off in every chat. Hidden keeps it on but out of sight. Changes apply within 3 seconds.
           </Text>

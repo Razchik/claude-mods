@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 // The engine hands Windows paths over with backslashes; the fake disk is keyed with slashes.
 const posix = (p: string) => p.split(String.fromCharCode(92)).join('/')
 
-const props = { title: 'Mods', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } as never
+const props = { title: 'Mods', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } as never
 
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`switches a mod off, and Show opens a side pane (${surface})`, { timeoutMs: 20000 }, async ($, on) => {
@@ -261,7 +261,15 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await v.find({ text: 'Not A Mod' }), 'no modules key, not a mod').toBeUndefined()
     expect(await v.find({ key: 'toggle-mods' }), 'the switchboard skips itself').toBeUndefined()
 
-    expect(await v.find({ key: 'toggle-cache-clock' }), 'a retired name gets no row').toBeUndefined()
+    // A retired name still running is shown as a leftover, with no switches.
+    expect(await v.find({ key: 'toggle-cache-clock' }), 'a leftover has no switch').toBeUndefined()
+    expect(await v.find({ key: 'row-cache-clock' }), 'a leftover keeps a row').toBeDefined()
+    expect(await v.find({ text: 'Old name of Cache Manager. Still running: remove this copy.' }), 'and says what to do').toBeDefined()
+    expect(await v.find({ text: '1 old copy is still running' }), 'the Now card counts it').toBeDefined()
+    expect(await v.find({ text: /^\d+ found$/ }), 'header count').toBeDefined()
+    expect(await v.find({ text: /\d+ on · \d+ off · \d+ hidden/ }), 'Now card summary').toBeDefined()
+    for (const heading of ['Work', 'Safety', 'Meters', 'Other']) expect(await v.find({ key: `section-${heading}` }), `${heading} section`).toBeDefined()
+    expect(await v.find({ key: 'section-Look' }), 'no Look section while skins is absent').toBeUndefined()
 
     // Known ones keep their rows, names and extras.
     expect(await v.find({ text: 'HQ' }), 'hq keeps its known name').toBeDefined()
@@ -271,16 +279,22 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await v.find({ key: 'toggle-brain-dump' }), 'Brain-Dump keeps On/Off').toBeDefined()
     expect(await v.find({ key: 'show-zeta-notes' }), 'a new mod has no Shown/Hidden').toBeUndefined()
 
-    // Order: the old table, then new ones A to Z, then this chat's own.
+    // Order: by section (Work, Safety, Meters, Other); inside one, the old table, then new ones A to Z, then this chat's own, then leftovers.
     const order = (await v.findAll({ type: 'Box' })).map(b => b.key ?? '').filter(k => k.startsWith('row-')).map(k => k.slice(4))
-    expect(order.slice(0, 7), 'old table first').toEqual(['cache-manager', 'handoff', 'screen-share', 'brain-dump', 'reflect', 'hq', 'chat-inventory'])
-    expect(order.slice(7), 'then A to Z, then this chat only').toEqual(['alpha-env', 'plain-tool', 'replay-theater', 'zeta-notes', 'brand-new'])
+    expect(order, 'grouped by section').toEqual(['handoff', 'brain-dump', 'reflect', 'hq', 'chat-inventory', 'replay-theater', 'screen-share', 'cache-manager', 'alpha-env', 'plain-tool', 'zeta-notes', 'brand-new', 'cache-clock'])
 
     // A found mod switches like a known one.
     await v.press({ key: 'toggle-zeta-notes' })
     const sw = Object.keys(files).find(k => k.endsWith('/.claude/mods/switches.json')) ?? ''
     expect(JSON.parse(files[sw] ?? '{}'), 'zeta-notes off').toEqual({ 'zeta-notes': false })
     expect(await v.find({ text: 'Zeta Notes is off in every chat.' }), 'note').toBeDefined()
+
+    // A narrow pane still lists every row and keeps the buttons.
+    await v.unmount()
+    const n = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props: { ...(props as object), bodyColumns: 30 } as never })
+    expect(await n.find({ key: 'toggle-hq' }), 'narrow: On/Off still there').toBeDefined()
+    expect(await n.find({ key: 'show-hq' }), 'narrow: Shown/Hidden still there').toBeDefined()
+    expect(await n.find({ key: 'open-hq' }), 'narrow: Open still there').toBeDefined()
   })
 }
 
