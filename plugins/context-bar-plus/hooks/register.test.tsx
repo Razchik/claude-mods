@@ -24,7 +24,7 @@ const usage = {
 
 for (const surface of ['desktop', 'terminal'] as const) {
   for (const columns of [120, 70]) {
-    test(`limit bars carry a pace marker when they fit (${surface}, ${columns} columns)`, { timeoutMs: 30000 }, async ($, on) => {
+    test(`limit bars have no pace tick (${surface}, ${columns} columns)`, { timeoutMs: 30000 }, async ($, on) => {
       on('session.start', async ($, e) => ({ cwd: (e as { cwd: string }).cwd }) as never)
       on('command.register', async () => ({ value: undefined }) as never)
       mock.clock(on, { now: NOW })
@@ -53,20 +53,12 @@ for (const surface of ['desktop', 'terminal'] as const) {
       expect(await v.find({ text: /5h/ }), 'the 5-hour label').toBeDefined()
       expect(await v.find({ text: /wk/ }), 'the weekly label').toBeDefined()
       const root = String(((await v.findAll({ text: /5h/ }))[0] as { text?: string } | undefined)?.text)
-      if (columns >= 100) {
-        // 5-hour window half spent, 20% used: the tick is ahead of the fill. Week 7% spent, 90% used: tick at the start.
-        if (surface === 'terminal') {
-          expect(root).toContain('5h ━──│─── 20%')
-          expect(root).toContain('wk │━━━━━─ 90%')
-        } else {
-          expect(root).toContain('5h │20%')
-          expect(root).toContain('wk │90%')
-        }
-      } else {
-        // Narrow: the bars are dropped, so no tick, and the percents stay.
-        expect(root).not.toContain('│')
-        expect(root).toContain('20%')
-        expect(root).toContain('90%')
+      // No pace tick on the limit bars; the percents stay at every width.
+      expect(root).not.toContain('│')
+      expect(root).toContain('20%')
+      expect(root).toContain('90%')
+      if (columns >= 100 && surface === 'terminal') {
+        expect(root).toContain('5h ━───── 20%')
       }
     })
   }
