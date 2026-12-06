@@ -13,14 +13,14 @@ import {
   type WalkState,
 } from './detect.ts'
 import { gitRuns } from './commit-guard.js'
-import { psRestoreSafe, psValueSafe } from './powershell.js'
 import { isSwitchedOff } from './switch.js'
 
 // Secret Vault's redactor, from secret-box (MIT, Ray Amjad), which took it from
-// transcript-redactor. Secret Vault adds: PowerShell gets real values only for
-// a command psRestoreSafe passes; a Bash publish is found in more spellings
-// (git.exe, quotes and line breaks inside the words, wrappers); and every hook
-// steps aside when the mod is switched off in /mods (host.isOff).
+// transcript-redactor. Secret Vault adds: PowerShell never gets a real value,
+// and a PowerShell command that carries a placeholder is refused; a Bash
+// publish is found in more spellings (git.exe, quotes and line breaks inside
+// the words, wrappers); and every hook steps aside when the mod is switched
+// off in /mods (switch.js).
 //
 // transcript-redactor: keeps secrets (and, if asked, email addresses) out of
 // the session transcript. Everything that decides what a secret is lives in
@@ -82,11 +82,21 @@ function bashPublishes(command: string): boolean {
   return /\b(?:commit|send-email)\b/.test(flat) && /\beval\b|\$\{?[A-Za-z_]|\$\(|`/.test(flat)
 }
 
-// Whether a shell command keeps its placeholders as written
+// Whether a Bash command keeps its placeholders as written
 function keepsPlaceholders(tool: string, command: unknown): boolean {
-  if (tool !== 'Bash' && tool !== 'PowerShell') return false
-  if (typeof command !== 'string') return true
-  return tool === 'PowerShell' ? !psRestoreSafe(command) : bashPublishes(command)
+  if (tool !== 'Bash') return false
+  return typeof command !== 'string' || bashPublishes(command)
+}
+
+// Whether a tool input holds a live placeholder: one this session can turn
+// back into a real secret
+function holdsPlaceholder(input: unknown): boolean {
+  let found = false
+  walk(input, (s) => {
+    if (!found && s.includes('[REDACTED-SECRET-')) for (const t of s.match(SECRET_TAG) ?? []) if (restore(t) !== t) found = true
+    return s
+  })
+  return found
 }
 
 // A restored value goes into Bash as shell source. One holding any of these
@@ -148,6 +158,13 @@ export function redact(on: Parameters<Register>[0], options: Parameters<Register
   //    result, the text the model reads and any attached context are scanned.
   on('tool.call', async ($, e, next) => {
     if (await isOff($)) return next(e)
+    // PowerShell never gets a real value (detect.ts keeps it out of the restore
+    // tools). A command that needs one is refused, not run with the placeholder.
+    if (e.tool === 'PowerShell' && holdsPlaceholder({ ...e })) {
+      return {
+        deny: `${host.name}: PowerShell never gets the real value behind a placeholder, so this command was not run. Have the script read the key itself (read it from .env inside the script, for example with dotenv), or use Bash, where a placeholder becomes the real value for local commands.`,
+      }
+    }
     const command = (e as { command?: unknown }).command
     const isLocal = cfg.restore && cfg.restoreTools.has(e.tool) && !keepsPlaceholders(e.tool, command)
     // The real values this call was handed. Whatever the tool prints of them
@@ -167,7 +184,7 @@ export function redact(on: Parameters<Register>[0], options: Parameters<Register
       return out
     }
     const input = isLocal ? (walk({ ...e }, restoreTracked) as typeof e) : e
-    if ((e.tool === 'Bash' && [...handed].some((v) => SHELL_ACTIVE.test(v))) || (e.tool === 'PowerShell' && [...handed].some((v) => !psValueSafe(v)))) {
+    if (e.tool === 'Bash' && [...handed].some((v) => SHELL_ACTIVE.test(v))) {
       return {
         deny: `${host.name}: a secret in this command holds characters the shell reads as code, so its real value was not put into ${e.tool}. Keep it in .env and have the program read it from there instead.`,
       }

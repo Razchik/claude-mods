@@ -1,6 +1,6 @@
 // Secret Vault's detector, from secret-box (MIT, Ray Amjad), which took it from
-// transcript-redactor unchanged. Secret Vault adds knownSecretsIn and PowerShell
-// in the default restore list; the rest is as it came.
+// transcript-redactor unchanged. Secret Vault adds knownSecretsIn and keeps
+// PowerShell out of the restore tools; the rest is as it came.
 //
 // The pure half of transcript-redactor: the config, the vault, the detectors,
 // and the walkers. Nothing in here touches `$` or registers a hook, so another
@@ -42,9 +42,11 @@ export type Config = {
 // its real value in these: a tool that hands its input to another model or to
 // the network (Agent, WebFetch, WebSearch, SendMessage, an MCP tool) gets the
 // placeholder as written.
-// PowerShell is listed because redact.ts keeps the placeholder in any PowerShell
-// command it cannot show to be local (see powershell.js).
-const DEFAULT_RESTORE_TOOLS = 'Bash,PowerShell,Write,Edit,MultiEdit,NotebookEdit'
+const DEFAULT_RESTORE_TOOLS = 'Bash,Write,Edit,MultiEdit,NotebookEdit'
+// Secret Vault: PowerShell never gets a real value, whatever the option says:
+// its commands can't be read reliably enough to show a value stays on this
+// machine. A PowerShell command that carries a placeholder is refused (redact.ts).
+const NEVER_RESTORED = new Set(['PowerShell'])
 
 // ---------------------------------------------------------------- the vault
 
@@ -1743,7 +1745,7 @@ export function makeConfig(options: Record<string, unknown>): Config {
     emails: bool(options.hideEmails, true),
     privateIps: bool(options.redactPrivateIps, false),
     restore: bool(options.restoreInToolInputs, true),
-    restoreTools: new Set(strings(tools)),
+    restoreTools: new Set(strings(tools).filter((t) => !NEVER_RESTORED.has(t))),
     notify: bool(options.notify, true),
     minEntropy: num(options.minEntropy, 3.6),
     minLength: Math.max(8, num(options.minLength, 24)),

@@ -121,8 +121,11 @@ const isServiceRoleJwt = (token) => /"role"\s*:\s*"service_role"/.test(decodeBas
  * Each: { label, line, value, envName, isMovable, kind }. `value` is only for the move to .env.
  */
 export function findSecrets(text, path = '') {
-  const s = String(text ?? '')
-  const scanned = s.length > SCAN_MAX_CHARS ? s.slice(0, SCAN_MAX_CHARS) : s
+  const scanned = String(text ?? '')
+  // Never cut short: a key past the cap would pass unseen. Refused instead.
+  if (scanned.length > SCAN_MAX_CHARS) {
+    throw new Unreadable(`${path || 'the text'} is too large to scan (${scanned.length} characters; the scan reads up to ${SCAN_MAX_CHARS})`)
+  }
   const found = []
   for (const rule of RULES) {
     for (const m of scanned.matchAll(rule.pattern)) {
@@ -226,7 +229,39 @@ const NOT_A_REPO = /^fatal: not a git repository\b/m
 export const isNotARepo = (r) => r.exitCode === 128 && NOT_A_REPO.test(String(r.stderr || ''))
 const UNTRACKED_MAX = 300
 const UNPUSHED_MAX = 1000
-const UNPUSHED = ['--branches', '--tags', '--not', '--remotes']
+
+// Where each push in a command goes, from its own arguments: a remote's name,
+// DEFAULT (git push with no remote: its push remote, asked of git), or null
+// for one that can't be told (a URL, a variable, quotes, --repo, gh repo
+// create): null is scanned as a new remote, everything reachable.
+export const DEFAULT_REMOTE = 'DEFAULT'
+const PUSH_VALUED = /^(?:-o|--push-option|--receive-pack|--exec|--repo)$/
+export function pushTargets(argTexts) {
+  const out = []
+  for (const text of argTexts) {
+    const words = String(text || '')
+      .replace(/(?:^|\s)\d?>>?&?\d?\S*/g, ' ')
+      .match(/"(?:[^"\\]|\\.)*"|'[^']*'|\S+/g) || []
+    let target = DEFAULT_REMOTE
+    for (let k = 0; k < words.length; k++) {
+      const w = words[k]
+      if (/^--repo(?:=|$)/.test(w)) {
+        target = null
+        break
+      }
+      if (PUSH_VALUED.test(w)) k++
+      else if (w === '--') {
+        target = words[k + 1] === undefined ? DEFAULT_REMOTE : /^[\w.-]+$/.test(words[k + 1]) ? words[k + 1] : null
+        break
+      } else if (!w.startsWith('-')) {
+        target = /^[\w.-]+$/.test(w) ? w : null
+        break
+      }
+    }
+    out.push(target)
+  }
+  return out
+}
 
 // A git answer the scan can't use. `notRepo` only for "not a git repository".
 class Unreadable extends Error {
@@ -239,7 +274,7 @@ class Unreadable extends Error {
 
 /**
  * Scans what a commit or push in `dir` ('' = the session's directory) would
- * take. `what`: { commit, stages, push }. Answers { hits, envFiles } or throws
+ * take. `what`: { commit, stages, push: push targets (see pushTargets) }. Answers { hits, envFiles } or throws
  * Unreadable (with .notRepo when git says the folder is in no repository).
  * Every git answer that failed or came back cut short is a throw, never a pass.
  */
@@ -279,13 +314,28 @@ export async function scanRepo($, dir, what, isEnvFile) {
       }
     }
   }
-  if (what.push) {
-    const count = Number((await git(['rev-list', '--count', ...UNPUSHED])).trim())
+  // A push sends what its target remote lacks, not what no remote has: a key
+  // already on a private origin still goes out with git push public. A remote
+  // with no tracking refs, or one that can't be told, gets everything reachable.
+  const ranges = new Map()
+  for (const target of what.push || []) {
+    let remote = target
+    if (remote === DEFAULT_REMOTE) {
+      const r = await $.process.run(['git', ...(dir ? ['-C', dir] : []), 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{push}'], { env: ENGLISH, timeoutMs: 60_000 })
+      const ref = r.exitCode === 0 && !r.isStdoutTruncated ? String(r.stdout ?? '').trim() : ''
+      remote = /^[\w.-]+\/\S+$/.test(ref) ? ref.split('/')[0] : null
+    }
+    const tracking = remote ? (await git(['for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/${remote}/`])).trim() !== '' : false
+    const range = tracking ? ['--branches', '--tags', '--not', `--remotes=${remote}`] : ['--branches', '--tags']
+    ranges.set(range.join(' '), range)
+  }
+  for (const range of ranges.values()) {
+    const count = Number((await git(['rev-list', '--count', ...range])).trim())
     if (!Number.isFinite(count)) throw new Unreadable('could not count the commits this push would send')
     if (count > UNPUSHED_MAX) throw new Unreadable(`this push would send ${count} commits, more than the scan reads (${UNPUSHED_MAX})`)
     if (count > 0) {
-      envFiles.push(...(await git(['-c', 'core.quotePath=false', 'log', '--name-only', '--format=', ...UNPUSHED])).split('\n').filter(isEnvFile))
-      hitsInDiff(await git(['-c', 'core.quotePath=false', 'log', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--format=', ...UNPUSHED]), hits)
+      envFiles.push(...(await git(['-c', 'core.quotePath=false', 'log', '--name-only', '--format=', ...range])).split('\n').filter(isEnvFile))
+      hitsInDiff(await git(['-c', 'core.quotePath=false', 'log', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--format=', ...range]), hits)
     }
   }
   return { hits, envFiles: [...new Set(envFiles)] }

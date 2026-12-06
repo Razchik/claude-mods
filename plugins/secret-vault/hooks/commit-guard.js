@@ -5,7 +5,7 @@
 // carry is scanned for keys too (content.js), and psBlockReason does the same
 // for PowerShell (powershell.js).
 
-import { describe, findSecrets, scanRepo } from './content.js'
+import { describe, findSecrets, pushTargets, scanRepo } from './content.js'
 import { psGitPlan } from './powershell.js'
 
 // .env, .env.local, .env.production ... but not .env.example and friends
@@ -779,8 +779,13 @@ export async function commitBlockReason($, cmd) {
     return 'staging a .env file is blocked.'
   }
   const commits = gitRuns(cmd, 'commit')
-  const pushes = gitRuns(cmd, 'push') || GH_REPO_PUSH.test(cmd)
-  if (!commits && !pushes) return ''
+  // Each push's target remote, from its own arguments; gh repo create --push
+  // goes to a new remote
+  const pushes = [
+    ...pushTargets([...cmd.matchAll(gitRunPattern('push', 'g'))].map((m) => m[2])),
+    ...(GH_REPO_PUSH.test(cmd) ? [null] : []),
+  ]
+  if (!commits && pushes.length === 0) return ''
   // The index is read before the command runs. If the same command stages
   // (git add ... && git commit, commit -a, commit <paths>), count what it
   // could stage too: every changed or untracked file git does not ignore.
@@ -805,7 +810,8 @@ async function repoBlockReason($, cmd, what, dirs) {
   if (inText.length > 0) {
     return `this command's own text holds ${describe(inText)}, and a commit or push would carry it off this machine. Keep the key in .env and leave it out of messages.`
   }
-  const action = what.commit && what.push ? 'commit and push' : what.commit ? 'commit' : 'push'
+  const pushes = what.push.length > 0
+  const action = what.commit && pushes ? 'commit and push' : what.commit ? 'commit' : 'push'
   dirs: for (const dir of dirs) {
     if (typeof dir !== 'string') {
       return dir.kind === 'cd'
@@ -827,7 +833,7 @@ async function repoBlockReason($, cmd, what, dirs) {
     if (found.envFiles.length > 0) {
       const env = found.envFiles[0]
       if (what.stages) return `this command could stage and commit ${env}. Add it to .gitignore, or stage named files in a separate step.`
-      return what.commit && !what.push
+      return what.commit && !pushes
         ? 'this commit would include a .env file. Unstage it with git rm --cached.'
         : `this ${action} would send ${env}. Take it out of history (and add it to .gitignore) before pushing.`
     }
@@ -841,10 +847,10 @@ async function repoBlockReason($, cmd, what, dirs) {
 // Why a PowerShell command must be blocked: it stages a .env file, or commits
 // or pushes a key or a .env file. A command the guard can't read is blocked.
 export async function psBlockReason($, cmd) {
-  const plan = psGitPlan(cmd, isEnvFile, commitTakesTree)
+  const plan = psGitPlan(cmd, isEnvFile, commitTakesTree, pushTargets)
   if (plan.encoded) return "an encoded PowerShell command (-EncodedCommand) can't be checked for a commit or a push. Run the command as plain text."
   if (plan.envNames.length > 0) return `a git add in this command may stage ${plan.envNames.join(', ')}. Stage named files in a separate call, and keep .env in .gitignore.`
-  if (!plan.commit && !plan.push) return ''
+  if (!plan.commit && plan.push.length === 0) return ''
   const dirs = plan.unresolved !== null ? [{ unresolved: plan.unresolved, kind: '-C' }] : plan.dirs
   return repoBlockReason($, cmd, { commit: plan.commit, stages: plan.stages, push: plan.push, runsGit: plan.realGit }, dirs)
 }

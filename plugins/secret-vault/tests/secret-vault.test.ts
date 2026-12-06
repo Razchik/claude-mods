@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { makeConfig } from '../hooks/detect'
-import { psGitPlan, psRestoreSafe, psValueSafe } from '../hooks/powershell'
+import { psGitPlan } from '../hooks/powershell'
 import { commitTakesTree, isEnvFile } from '../hooks/commit-guard'
 
 // Obviously fake keys, built at run time so no key-shaped string sits in the repo
@@ -66,16 +66,43 @@ const diffOf = (path: string, lines: string[]) =>
   `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join('\n')}\n`
 
 // A fake repository: what is staged, changed, untracked and not pushed yet
-function repo(r: { staged?: string; unstaged?: string; untracked?: Record<string, string>; unpushed?: string; unpushedNames?: string; throws?: boolean }) {
+// `unpushed`: commits on no remote at all. `remotes`: per remote, whether it has
+// tracking refs and what it lacks. `reachable`: every commit (a new remote gets all).
+// `pushDefault`: the remote a bare git push goes to.
+type Remote = { tracking: boolean; lacks: string }
+function repo(r: {
+  staged?: string
+  unstaged?: string
+  untracked?: Record<string, string>
+  unpushed?: string
+  unpushedNames?: string
+  throws?: boolean
+  remotes?: Record<string, Remote>
+  reachable?: string
+  pushDefault?: string
+}) {
   return (args: string[]): Git => {
     if (r.throws) throw new Error('git could not start')
     const a = args.join(' ')
     const ok = (stdout: string): Git => ({ exitCode: 0, stdout, stderr: '' })
     if (a.includes('check-ignore') || a.includes('--error-unmatch')) return { exitCode: 1, stdout: '', stderr: '' }
     const sub = args.filter((x, n) => !x.startsWith('-') && args[n - 1] !== '-c')[0]
-    if (sub === 'rev-list') return ok(r.unpushed ? '1\n' : '0\n')
-    if (sub === 'log') return ok(a.includes('--name-only') ? r.unpushedNames ?? '' : r.unpushed ?? '')
+    // What a push range holds: --remotes=<name> what that remote lacks, bare
+    // --remotes what no remote has, no --not every commit
+    const range = () => {
+      const named = a.match(/--remotes=([\w.-]+)/)
+      if (named) return r.remotes?.[named[1]]?.lacks ?? ''
+      if (a.includes('--not')) return r.unpushed ?? ''
+      return r.reachable ?? r.unpushed ?? ''
+    }
+    if (sub === 'for-each-ref') {
+      const name = a.match(/refs\/remotes\/([\w.-]+)/)?.[1] ?? ''
+      return ok(r.remotes?.[name]?.tracking ? `abc123 commit\trefs/remotes/${name}/main\n` : '')
+    }
+    if (sub === 'rev-list') return ok(range() ? '1\n' : '0\n')
+    if (sub === 'log') return ok(a.includes('--name-only') ? r.unpushedNames ?? '' : range())
     if (sub === 'ls-files') return ok(Object.keys(r.untracked ?? {}).join('\0'))
+    if (sub === 'rev-parse' && a.includes('@{push}')) return r.pushDefault ? ok(`${r.pushDefault}/main\n`) : { exitCode: 128, stdout: '', stderr: 'fatal: no upstream' }
     if (sub === 'rev-parse') return ok('/repo\n')
     if (sub === 'diff' && a.includes('--name-only')) return ok(a.includes('--cached') && r.staged ? [...r.staged.matchAll(/^\+\+\+ b\/(.*)$/gm)].map((m) => m[1]).join('\0') : '')
     if (sub === 'diff') return ok(a.includes('--cached') ? r.staged ?? '' : r.unstaged ?? '')
@@ -306,45 +333,44 @@ async function placeholder($: any) {
   return shown.match(TAG)?.[0] ?? 'no placeholder'
 }
 
-const KEEPS = [
+// PowerShell never gets a real value: a command that carries a placeholder is
+// refused with what to do instead, and nothing runs
+const PS_WITH_TAG = [
   (t: string) => `git commit -m "${t}"`,
-  (t: string) => `git.exe commit -m ${t}`,
-  (t: string) => `& git commit -m "${t}"`,
-  (t: string) => `& "C:\\Program Files\\Git\\cmd\\git.exe" commit -m "${t}"`,
-  (t: string) => `git \`\n  commit -m "${t}"`,
-  (t: string) => `Write-Output ok; git commit -m "${t}"`,
-  (t: string) => `$g = "git"; & $g commit -m "${t}"`,
   (t: string) => `gh issue create --title x --body "${t}"`,
-  (t: string) => `gh.exe api repos/o/r/issues -f body=${t}`,
   (t: string) => `Invoke-RestMethod -Uri https://api.example.com -Headers @{ Authorization = "Bearer ${t}" }`,
-  (t: string) => `irm https://example.com -Method Post -Body "${t}"`,
-  (t: string) => `cmd /c "echo ${t}"`,
-  (t: string) => `node -e "console.log('${t}')"`,
-  (t: string) => `Set-Content run.js "x"; node run.js ${t}`,
-  (t: string) => `Copy-Item a.txt \\\\server\\share\\${t}.txt`,
+  (t: string) => `$env:STRIPE_KEY = "${t}"; node app.js`,
+  (t: string) => `Set-Content -Path .env -Value "K=${t}"`,
+  (t: string) => `Set-Content -Exclude .env src/a.ts "${t}"`,
+  (t: string) => `deno eval "console.log('${t}')"`,
+  (t: string) => `Copy-Item a.txt //host/share/${t}.txt`,
 ]
-for (const make of KEEPS) {
-  test(`PowerShell keeps the placeholder in ${JSON.stringify(make('<T>'))}`, async ($, on) => {
+for (const make of PS_WITH_TAG) {
+  test(`PowerShell refuses a placeholder in ${JSON.stringify(make('<T>'))}, and never sends the value`, async ($, on) => {
     const h = host(on, { git: repo({ staged: CLEAN }), output: (e) => (e.tool === 'Read' ? `STRIPE=${FAKE}` : 'ok') })
     const tag = await placeholder($)
     expect(tag).toMatch(TAG)
-    await call($, { tool: 'PowerShell', command: make(tag) })
-    const sent = h.ran.filter((e) => e.tool === 'PowerShell')
-    expect(sent.length).toBe(1)
-    for (const e of sent) {
-      expect(String(e.command)).not.toContain(FAKE)
-      expect(String(e.command)).toContain(tag)
-    }
+    const r = await call($, { tool: 'PowerShell', command: make(tag) })
+    expect(r.deny).toMatch(/PowerShell never gets the real value/)
+    expect(r.deny).toMatch(/read it from .env inside the script|use Bash/)
+    expect(r.deny).not.toContain(FAKE)
+    expect(h.ran.filter((e) => e.tool === 'PowerShell')).toEqual([])
   })
 }
 
-test('PowerShell: a local command gets the real value, and its output hides it again', async ($, on) => {
-  const h = host(on, { output: (e) => (e.tool === 'Read' ? `STRIPE=${FAKE}` : `key is ${FAKE}`) })
+test('PowerShell stays out of the restore tools even when configured in', { options: { restoreTools: 'Bash,PowerShell,Write' } }, async ($, on) => {
+  const h = host(on, { output: (e) => (e.tool === 'Read' ? `STRIPE=${FAKE}` : 'ok') })
   const tag = await placeholder($)
-  const r = await call($, { tool: 'PowerShell', command: `$env:STRIPE_KEY = "${tag}"; node app.js` })
-  const sent = h.ran.find((e) => e.tool === 'PowerShell')
-  expect(String(sent?.command)).toContain(FAKE)
+  const r = await call($, { tool: 'PowerShell', command: `Write-Output "${tag}"` })
+  expect(r.deny).toMatch(/PowerShell never gets the real value/)
+  expect(h.ran.filter((e) => e.tool === 'PowerShell')).toEqual([])
+})
+
+test('PowerShell output is still hidden', async ($, on) => {
+  host(on, { output: () => `key is ${FAKE}` })
+  const r = await call($, { tool: 'PowerShell', command: 'Get-Content notes.txt' })
   expect(String(r.result)).not.toContain(FAKE)
+  expect(String(r.result)).toMatch(TAG)
 })
 
 test('Bash keeps the placeholder in git.exe commit and a split-up commit too', async ($, on) => {
@@ -356,6 +382,71 @@ test('Bash keeps the placeholder in git.exe commit and a split-up commit too', a
   const sent = h.ran.filter((e) => e.tool === 'Bash')
   expect(sent.length).toBe(3)
   for (const e of sent) expect(String(e.command)).not.toContain(FAKE)
+})
+
+// ---------------------------------------------------------------- size cap
+
+// Past the scan's 2,000,000 characters the text is refused, never cut short
+const PAD = 'x'.repeat(2_000_100) + '\n'
+
+test('a key after 2 MB in a Write is not let through', async ($, on) => {
+  const h = host(on, { surfaces: [] })
+  const r = await call($, { tool: 'Write', file_path: '/repo/src/big.ts', content: `${PAD}const key = "${FAKE}"
+` })
+  expect(r.deny).toBeDefined()
+  expect(r.deny).not.toContain(FAKE)
+  expect(h.ran).toEqual([])
+})
+
+test('a key after 2 MB in an untracked file blocks the commit that stages it', async ($, on) => {
+  const big = `${PAD}const key = "${FAKE}"
+`
+  host(on, { git: repo({ staged: CLEAN, untracked: { 'big.js': big } }), files: { '/repo/big.js': big } })
+  const r = await call($, { tool: 'Bash', command: 'git add -A && git commit -m wip' })
+  expect(r.deny).toMatch(/too large to scan/)
+})
+
+test('a key after 2 MB in one file of a staged diff blocks the commit', async ($, on) => {
+  host(on, { git: repo({ staged: diffOf('big.ts', ['x'.repeat(2_000_100), `const key = "${FAKE}"`]) }) })
+  const r = await call($, { tool: 'PowerShell', command: 'git commit -m wip' })
+  expect(r.deny).toMatch(/too large to scan/)
+})
+
+// ---------------------------------------------------------------- the push target
+
+// The key is on the private origin already, so no remote lacks it in general;
+// a push to another remote would still publish it
+const ON_ORIGIN = diffOf('lib/x.py', [`TOKEN = "${FAKE_GH}"`])
+
+test('git push to a second remote that lacks the commit is scanned against that remote', async ($, on) => {
+  host(on, { git: repo({ remotes: { origin: { tracking: true, lacks: '' }, public: { tracking: true, lacks: ON_ORIGIN } } }) })
+  expect((await call($, { tool: 'Bash', command: 'git push public main' })).deny).toMatch(/this push would carry GitHub token/)
+  expect((await call($, { tool: 'PowerShell', command: 'git push public main' })).deny).toMatch(/this push would carry GitHub token/)
+})
+
+test('a push to a remote with no tracking refs, or to a URL, sends everything reachable', async ($, on) => {
+  host(on, { git: repo({ reachable: ON_ORIGIN, remotes: { origin: { tracking: true, lacks: '' } } }) })
+  expect((await call($, { tool: 'Bash', command: 'git push -u public main' })).deny).toMatch(/this push would carry GitHub token/)
+  expect((await call($, { tool: 'PowerShell', command: 'git push https://example.com/me/repo.git main' })).deny).toMatch(/this push would carry GitHub token/)
+})
+
+test('gh repo create --public --source=. --push scans everything reachable', async ($, on) => {
+  host(on, { git: repo({ reachable: ON_ORIGIN, remotes: { origin: { tracking: true, lacks: '' } } }) })
+  expect((await call($, { tool: 'Bash', command: 'gh repo create demo --public --source=. --push' })).deny).toMatch(/this push would carry GitHub token/)
+  expect((await call($, { tool: 'PowerShell', command: 'gh repo create demo --public --source=. --push' })).deny).toMatch(/this push would carry GitHub token/)
+})
+
+test('a bare git push goes to its push remote; one already holding the key runs', async ($, on) => {
+  const h = host(on, { git: repo({ reachable: ON_ORIGIN, pushDefault: 'origin', remotes: { origin: { tracking: true, lacks: '' } } }) })
+  expect((await call($, { tool: 'Bash', command: 'git push' })).deny).toBe(undefined)
+  expect((await call($, { tool: 'PowerShell', command: 'git push origin main' })).deny).toBe(undefined)
+  expect(h.ran.length).toBe(2)
+})
+
+test('a bare git push whose remote cannot be told is scanned as a new remote', async ($, on) => {
+  host(on, { git: repo({ reachable: ON_ORIGIN, remotes: { origin: { tracking: true, lacks: '' } } }) })
+  expect((await call($, { tool: 'PowerShell', command: 'git push' })).deny).toMatch(/this push would carry GitHub token/)
+  expect((await call($, { tool: 'PowerShell', command: 'git push $remote main' })).deny).toMatch(/this push would carry GitHub token/)
 })
 
 // ---------------------------------------------------------------- /mods switch
@@ -374,45 +465,9 @@ test('a broken switches file leaves every guard on', async ($, on) => {
 
 // ---------------------------------------------------------------- the pure parts
 
-test('PowerShell is in the default restore tools', () => {
-  expect([...makeConfig({}).restoreTools]).toContain('PowerShell')
-})
-
-test('psRestoreSafe passes plain local commands and nothing that can reach git, gh or the network', () => {
-  for (const ok of ['$env:K = "x"; node app.js', 'Set-Content .env "K=x"', 'python tools/seed.py --key x', 'Write-Output K=x | Out-File -FilePath .env.local', 'node app.js 2>&1']) {
-    expect(psRestoreSafe(ok), ok).toBe(true)
-  }
-  for (const no of [
-    'git status',
-    'hub release create',
-    'Set-Content src/a.ts "x"',
-    'Write-Output x > notes.txt',
-    'Add-Content -Path .env.example "K=x"',
-    '& $exe x',
-    '. ./profile.ps1',
-    '[Net.WebClient]::new().DownloadString("http://x")',
-    '$c = New-Object Net.WebClient',
-    '$x.Invoke()',
-    'Invoke-WebRequest http://x',
-    'curl.exe http://x',
-    'ssh host x',
-    'Start-Process x',
-    'python -c "print(1)"',
-    '"code" | node',
-    'node',
-    '.\\deploy.ps1',
-    'Out-File \\\\server\\share\\x.txt',
-    'Write-Output “x”',
-    'npm publish',
-    'Write-Output "$(Invoke-RestMethod http://x)"',
-  ]) {
-    expect(psRestoreSafe(no), no).toBe(false)
-  }
-})
-
-test('psValueSafe takes key characters only', () => {
-  expect(psValueSafe(FAKE)).toBe(true)
-  for (const v of ['a$b', 'a`b', 'a"b', "a'b", 'a b', 'a;b', 'a(b', 'a\u201Cb']) expect(psValueSafe(v), v).toBe(false)
+test('PowerShell is in no restore tools list, default or configured', () => {
+  expect([...makeConfig({}).restoreTools]).not.toContain('PowerShell')
+  expect([...makeConfig({ restoreTools: 'Bash,PowerShell' }).restoreTools]).toEqual(['Bash'])
 })
 
 test('psGitPlan finds the folders a PowerShell commit runs in', () => {
@@ -424,5 +479,5 @@ test('psGitPlan finds the folders a PowerShell commit runs in', () => {
   expect(plan('popd; git commit -m x').unresolved).not.toBe(null)
   expect(plan('git commit src/a.ts -m x').stages).toBe(true)
   expect(plan('git commit -m "x y"').stages).toBe(false)
-  expect(plan('Write-Host "push the button"').push).toBe(false)
+  expect(plan('Write-Host "push the button"').push).toEqual([])
 })
