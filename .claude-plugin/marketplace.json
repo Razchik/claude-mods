@@ -42,6 +42,12 @@
       "version": "0.1.9"
     },
     {
+      "name": "done-ping",
+      "source": "./plugins/done-ping",
+      "description": "A notification when a long turn finishes or Claude waits on you: the desktop app's own, a Windows toast with a sound, or a macOS banner. Quiet while the app or terminal running the session is in front",
+      "version": "0.2.0"
+    },
+    {
       "name": "efficient-browser-use",
       "source": "./plugins/efficient-browser-use",
       "description": "Cheaper browser tasks: shrinks every screenshot Claude takes while it drives a browser, or has Haiku describe it in words. /efficient-browser full lets one full-size screenshot through",

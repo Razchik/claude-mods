@@ -45,6 +45,7 @@ claude plugin update <mod>@my-mods --scope user
 | `chat-inventory` | A side pane, "In this chat", listing the to-do list (with a progress bar and failed steps; fed by hq, the app list and Claude's list tools), a summary card, connectors, context files and skills this chat used. |
 | `checkpoint` | Quietly saves a restore point before each turn's first file change, including a Bash or PowerShell command that may write. `/checkpoints` lists the turns and undoes one after you confirm. `/checkpoint off` stops it. |
 | `context-bar-plus` | A context bar showing what fills the window, with 5-hour and weekly plan limits. It sits under the prompt in the terminal and above it in the desktop app. `/context-bar-plus` shows or hides it. |
+| `done-ping` | A notification when a long turn finishes or Claude waits on you: the desktop app's own, a Windows toast with a sound, or a macOS banner (project, what happened, short detail). It stays quiet while the terminal or app running the chat is in front. If no notification can show, a line above the prompt says it. `/done-ping` sets the shortest turn that pings. |
 | `efficient-browser-use` | Makes browser tasks cheaper: it shrinks the screenshots Claude takes, or has Haiku describe them in words. `/efficient-browser full` lets one full-size screenshot through. |
 | `effort-optimizer` | Reads each prompt, picks the effort level it needs, and offers to switch to it. In auto mode it switches on its own. |
 | `handoff` | At 250k tokens, offers Refresh: writes a handoff of the whole chat, then copies it or starts a new chat with it. |
@@ -83,6 +84,8 @@ Most of these mods come from two packs, benai-mods and token-saving-mods. Where 
 `secret-vault` is Ray Amjad's [secret-box](https://github.com/ray-amjad/claude-code-mods/tree/main/plugins/secret-box) (MIT), renamed, with the content scan of partalemre's [secret-guard](https://github.com/partalemre/MODZ/tree/main/mods/secret-guard) (MIT) ported in. Both notices are in `plugins/secret-vault/LICENSE`.
 
 `blast-radius` is Blast Radius from Anthropic's [claude-code-playground](https://github.com/anthropics/claude-code-playground) (Apache-2.0), as adapted in partalemre's [MODZ](https://github.com/partalemre/MODZ/tree/main/mods/blast-radius), with PowerShell support added and its `gh api user` push check removed. The licence is in `plugins/blast-radius/LICENSE` and the changes are listed in `plugins/blast-radius/NOTICE`.
+
+`done-ping` is partalemre's [done-ping](https://github.com/partalemre/MODZ/tree/main/mods/done-ping) (MIT), as readable source with a Windows toast and sound through `powershell.exe` added (text passed as environment values, never in the script) and a focus check that keeps it quiet while your terminal or app is in front. The licence is in `plugins/done-ping/LICENSE`.
 
 `checkpoint` is partalemre's [checkpoint](https://github.com/partalemre/MODZ/tree/main/mods/checkpoint) (MIT), with PowerShell support, Windows file jobs and the `/mods` switch added. The licence is in `plugins/checkpoint/LICENSE`.
 

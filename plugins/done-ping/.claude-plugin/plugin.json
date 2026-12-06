@@ -1,0 +1,53 @@
+{
+  "name": "done-ping",
+  "version": "0.2.0",
+  "description": "A notification when a long turn (your message and its answer) finishes or Claude waits on you (a permission or a question): the desktop app's own notification where it can, else a Windows toast with a sound or a macOS banner, with the project, what happened and a short detail. Quiet while the app or terminal running the session is in front",
+  "author": {
+    "name": "Faik Emre Partal"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "thresholdSeconds": {
+      "type": "number",
+      "title": "Shortest turn to notify (seconds)",
+      "description": "A finished turn pings only when it ran at least this long",
+      "default": 60
+    },
+    "pingOnPermission": {
+      "type": "boolean",
+      "title": "Ping when waiting",
+      "description": "Also ping when Claude asks for permission or asks you a question",
+      "default": true
+    },
+    "sound": {
+      "type": "string",
+      "title": "Sound",
+      "description": "The notification's sound: a Windows system sound (Asterisk, Beep, Exclamation, Hand, Question) or a macOS one (Glass, Hero, Ping, Purr, Submarine, Funk, Pop) by name, a path to a sound file (.wav on Windows), or none. A sound pack replaces it",
+      "default": "Glass"
+    },
+    "soundPack": {
+      "type": "string",
+      "title": "Sound pack",
+      "description": "Play the mod's own short sounds, one for a finished turn and one for waiting on you: chime, soft or retro; off keeps only the banner's sound",
+      "options": [
+        "off",
+        "chime",
+        "soft",
+        "retro"
+      ],
+      "default": "off"
+    },
+    "quietWhenFocused": {
+      "type": "boolean",
+      "title": "Quiet while you look",
+      "description": "Skip the notification while the app this chat runs in (Claude, your terminal) is the one in front",
+      "default": true
+    },
+    "appNotification": {
+      "type": "boolean",
+      "title": "Use the app's notification",
+      "description": "In the desktop app, notify through Claude's own notification (Claude icon) when it can do so without asking you first",
+      "default": true
+    }
+  }
+}
