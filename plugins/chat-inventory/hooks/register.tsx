@@ -946,13 +946,18 @@ export const register: Register = on => {
     const doneCount = plan.steps.filter(st => st.status === 'completed').length
     const failedCount = plan.steps.filter(st => st.status === 'failed').length
     // The progress bar: filled cells for done steps, in hq's colours; red when a step failed.
-    const barCells = Math.max(4, Math.min(inner - 6, 40))
-    const filled = plan.steps.length ? Math.round((doneCount / plan.steps.length) * barCells) : 0
+    // One row the width of the pane: the bar takes what is left after the fixed-width percentage,
+    // drawn as filled and empty blocks that grow in proportion, so it never wraps or overflows.
+    const pct = plan.steps.length ? Math.round((doneCount / plan.steps.length) * 100) : 0
     const progress = plan.steps.length ? (
-      <Box key="bar" flexDirection="row" width={inner} gap={1} flexShrink={0}>
-        <Text color={failedCount ? BAD : GOOD}>{'█'.repeat(filled)}</Text>
-        <Text dimColor>{'░'.repeat(barCells - filled)}</Text>
-        <Text dimColor>{`${Math.round((doneCount / plan.steps.length) * 100)}%`}</Text>
+      <Box key="bar" flexDirection="row" width={inner} gap={1} flexShrink={0} overflow="hidden">
+        <Box flexGrow={1} flexShrink={1} flexDirection="row" height={1} overflow="hidden">
+          {pct > 0 ? <Box flexGrow={pct} height={1} backgroundColor={failedCount ? BAD : GOOD} /> : null}
+          {pct < 100 ? <Box flexGrow={100 - pct} height={1} backgroundColor="#6b7280" /> : null}
+        </Box>
+        <Box width={4} flexShrink={0} justifyContent="flex-end">
+          <Text dimColor>{`${pct}%`}</Text>
+        </Box>
       </Box>
     ) : null
     const todoBody = plan.steps.length
