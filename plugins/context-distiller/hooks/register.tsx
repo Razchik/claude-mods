@@ -1093,7 +1093,7 @@ async function chooseModel($: EngineInterface, path: string, stat: { mtimeMs: nu
     try {
       const yes = await $.ui.ask(`Distill ${name}?`, { options: ['Yes', 'No'], header: 'Distill' })
       if (yes !== 'Yes') return null
-      const model = await $.ui.ask(`Which model should distill ${name}?`, { options: ['haiku', 'sonnet'], header: 'Model' })
+      const model = await $.ui.ask(`Which model should distill ${name}?`, { options: ['Haiku', 'Sonnet'], header: 'Model' })
       return /sonnet/i.test(model) ? 'sonnet' : 'haiku'
     } catch (err) {
       await log($, 'file', 'ask', err)

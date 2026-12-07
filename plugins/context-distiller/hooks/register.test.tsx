@@ -9,13 +9,14 @@ const BIG = Array.from({ length: 400 }, (_, i) => `Line ${i + 1}: the quarterly 
 
 type World = {
   asked: string[]
+  options: string[][]
   /** What the dialog answers, by order: the first question, then the second. */
   answers: string[]
   models: string[]
   files: Record<string, string>
 }
 
-const world = (answers: string[]): World => ({ asked: [], answers, models: [], files: { [PATH]: BIG } })
+const world = (answers: string[]): World => ({ asked: [], options: [], answers, models: [], files: { [PATH]: BIG } })
 // The engine may hand paths back with a drive letter and backslashes.
 const norm = (p: string) => p.replace(/^[A-Za-z]:/, "").split(String.fromCharCode(92)).join("/")
 
@@ -28,11 +29,12 @@ function mockAll(on: On, w: World) {
     w.models.push(String((e as { model: string }).model))
     return { value: { isAnswered: true, text: '- North region figures rose steadily (L1-L400).', usage: { input_tokens: 9000, output_tokens: 80 } } } as never
   })
-  const onLoose = on as unknown as (event: string, match: object, hook: (_$: unknown, e: { questions: { question: string }[] }) => Promise<unknown>) => void
+  const onLoose = on as unknown as (event: string, match: object, hook: (_$: unknown, e: { questions: { question: string; options?: { label: string }[] }[] }) => Promise<unknown>) => void
   onLoose('tool.call', { tool: 'AskUserQuestion' }, async (_$, e) => {
     const questions = e.questions
     const q = questions[0]?.question ?? ''
     w.asked.push(q)
+    w.options.push((questions[0]?.options ?? []).map(o => o.label))
     const answer = w.answers[w.asked.length - 1]
     if (answer === undefined) throw new Error('dismissed')
     return { result: { questions, answers: { [q]: answer } } }
@@ -86,20 +88,21 @@ for (const surface of ['desktop', 'terminal'] as const) {
   })
 
   test(`yes asks for the model; haiku is the first option and the default (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
-    const w = world(['Yes', 'haiku'])
+    const w = world(['Yes', 'Haiku'])
     mockAll(on, w)
     const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
     await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
     const out = await ($.tool.call as unknown as Call)({ tool: 'Read', tool_use_id: 't1', file_path: PATH })
     await clock.settle()
     expect(w.asked, 'file question, then model question').toEqual(['Distill big-report.md?', 'Which model should distill big-report.md?'])
+    expect(w.options[1], 'the model options start with capitals').toEqual(['Haiku', 'Sonnet'])
     expect(w.models.length > 0, 'the model ran').toBe(true)
     expect(w.models.every(m => /haiku/.test(m)), 'every call used haiku').toBe(true)
     expect(JSON.stringify(out), 'notes name Haiku').toContain('Haiku (a helper model)')
   })
 
   test(`choosing sonnet uses sonnet (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
-    const w = world(['Yes', 'sonnet'])
+    const w = world(['Yes', 'Sonnet'])
     mockAll(on, w)
     const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
     await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
@@ -123,7 +126,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
   // The pane is mounted first (as the app does), then a sonnet hand-off lands in it at three widths.
   for (const bodyColumns of [80, 40, 24]) {
     test(`the pane shows the hand-off at ${bodyColumns} columns (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
-      const w = world(['Yes', 'sonnet'])
+      const w = world(['Yes', 'Sonnet'])
       mockAll(on, w)
       on('ui.toast', async () => ({ value: undefined }) as never)
       const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
