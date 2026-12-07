@@ -337,6 +337,12 @@ function planAfter(cur: Plan, tool: string, input: Record<string, unknown>, resu
   return null
 }
 
+/** The plan with every open step marked done, for a turn that ended normally; failed steps stay failed. */
+function closeOpen(cur: Plan, time: number): Plan {
+  if (!cur.steps.some(st => st.status === 'pending' || st.status === 'in_progress')) return cur
+  return { ...cur, steps: cur.steps.map(st => (st.status === 'pending' || st.status === 'in_progress' ? { ...st, status: 'completed' as const } : st)), updatedAt: time }
+}
+
 /** Watches a plan tool call in the main chat, so the list works with hq off. */
 async function watchPlan($: EngineInterface, call: Record<string, unknown> & { tool: string }, result: unknown, time: number) {
   if (!PLAN_TOOLS.has(call.tool) || call.agentId) return false
@@ -689,6 +695,19 @@ export const register: Register = on => {
       }
     } catch (err) {
       await logError($, 'tool.call', err)
+    }
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  // A turn that ends with an answer closes the to-dos the model left open. A stop, an error or a refusal
+  // leaves them open, and a failed step stays failed in every case.
+  on('turn.complete', async ($, e, next) => {
+    const ran = await next(e)
+    if (off || e.agentId || e.reason !== 'answer') return ran
+    try {
+      await update($, planAtom, cur => closeOpen(cur, Math.max(0, cur.updatedAt + 1)))
+    } catch (err) {
+      await logError($, 'turn.complete', err)
     }
     return ran
   }).catch(($, e, next) => next(e))

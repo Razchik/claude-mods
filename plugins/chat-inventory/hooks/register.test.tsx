@@ -443,6 +443,48 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await ui.find({ type: 'Text', text: /^Write the code$/ }), 'the next step is now at work').toBeDefined()
   })
 
+  for (const [reason, closes] of [['answer', true], ['aborted', false], ['error', false], ['refusal', false]] as const) {
+    test(`a turn that ends with reason ${reason} ${closes ? 'marks the open to-dos done' : 'keeps the to-dos open'} (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+      const clock = setup(on, {}, [], [])
+      on('turn.complete', async () => ({ text: '' }) as never)
+      await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+      await clock.settle()
+      const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+      await call({
+        tool: 'mcp__hq__plan',
+        tool_use_id: 'h1',
+        title: 'Job',
+        steps: [
+          { text: 'Pull the data', status: 'completed' },
+          { text: 'Upload the sheet', status: 'failed' },
+          { text: 'Write it up', status: 'in_progress' },
+          { text: 'Send the mail', status: 'pending' },
+        ],
+      })
+      await clock.settle()
+      await $.turn.complete({ answer: 'ok', durationMs: 5, isAborted: reason === 'aborted', turnId: 't1', reason, ...(reason === 'refusal' ? { refusal: { category: null, explanation: null } } : {}) } as never)
+      await clock.settle()
+      const ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+      expect((await ui.findAll({ type: 'Text', text: /^✓$/ })).length, 'done marks').toBe(closes ? 3 : 1)
+      expect(await ui.find({ type: 'Text', text: /^✗$/ }), 'a failed step stays failed').toBeDefined()
+      expect(await ui.find({ type: 'Text', text: /^1 failed$/ }), 'the failure count stays').toBeDefined()
+      expect((await ui.findAll({ type: 'Text', text: /^[○●]$/ })).length, 'steps still open').toBe(closes ? 0 : 2)
+    })
+  }
+
+  test(`a helper's turn ending does not close the main to-dos (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const clock = setup(on, {}, [], [])
+    on('turn.complete', async () => ({ text: '' }) as never)
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    await call({ tool: 'mcp__hq__plan', tool_use_id: 'h1', title: 'Job', steps: [{ text: 'Write it up', status: 'pending' }] })
+    await $.turn.complete({ answer: 'ok', durationMs: 5, isAborted: false, turnId: 't2', reason: 'answer', agentId: 'sub1' } as never)
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    expect((await ui.findAll({ type: 'Text', text: /^○$/ })).length, 'still pending').toBe(1)
+  })
+
   test(`the summary card counts steps done, files used and connector calls like the rows (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
     const clock = setup(on, {}, [], [])
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
