@@ -27,7 +27,7 @@
       "name": "chat-inventory",
       "source": "./plugins/chat-inventory",
       "description": "A side pane, In this chat, that lists the to-do list, connectors, context files and skills this chat used",
-      "version": "0.5.0"
+      "version": "0.5.1"
     },
     {
       "name": "checkpoint",

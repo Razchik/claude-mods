@@ -763,6 +763,8 @@ export const register: Register = on => {
     const open = await read($, openKey)
     const folded = await read($, foldedAtom)
     const Svg = e.surface !== 'terminal' && 'Svg' in els ? els.Svg : undefined
+    // The app draws a card border tight to its text and edge to edge: give each card air and a gap. The terminal's border cells already do.
+    const air = e.surface === 'terminal' ? 0 : 1
 
     // The header is the toggle: an arrow, the title, and the count on the right.
     const header = (key: string, title: string, right: string, isOpen: boolean) => (
@@ -778,7 +780,7 @@ export const register: Register = on => {
     const section = (key: string, title: string, right: string, body: unknown) => {
       const isOpen = !folded.includes(key)
       return (
-        <Box key={key} flexDirection="column" borderStyle="round" paddingX={1} width={width} flexShrink={0}>
+        <Box key={key} flexDirection="column" borderStyle="round" paddingX={1} paddingY={air} width={width} flexShrink={0}>
           {header(key, title, right, isOpen)}
           {isOpen ? (body as never) : null}
         </Box>
@@ -970,7 +972,7 @@ export const register: Register = on => {
       calls ? plural(calls, 'connector call') : '',
     ].filter(Boolean)
     const summary = stats.length ? (
-      <Box key="summary" flexDirection="column" borderStyle="round" paddingX={1} width={width} flexShrink={0}>
+      <Box key="summary" flexDirection="column" borderStyle="round" paddingX={1} paddingY={air} width={width} flexShrink={0}>
         {stats.map(s => (
           <Text key={s} wrap="truncate-end">{s}</Text>
         ))}
@@ -978,7 +980,7 @@ export const register: Register = on => {
     ) : null
 
     return (
-      <Box flexDirection="column" width={width}>
+      <Box flexDirection="column" width={width} gap={air}>
         <Box key="top" flexDirection="row" justifyContent="flex-end" width={width}>
           <Button key="hide" label="Hide" dimColor onPress={() => undefined} />
         </Box>
