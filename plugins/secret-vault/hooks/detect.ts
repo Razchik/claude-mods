@@ -701,9 +701,9 @@ const COOKIES_TXT =
   /^((?:#HttpOnly_)?\.?[\w.-]+\t(?:TRUE|FALSE)\t\S+\t(?:TRUE|FALSE)\t\d+\t[^\t\n]+\t)([^\t\r\n]{16}[^\t\r\n]*)$/gm
 const HAR_COOKIE = /("name"\s*:\s*"[^"]*(?:sess|sid|token|auth)[^"]*"\s*,\s*"value"\s*:\s*")([^"]{16}[^"]*)"/gi
 
-// Basic auth and Docker `auth`: base64 of `user:password`, often short.
+// Basic auth and Docker `auth` entries: a base64 login, often short.
 const BASIC_AUTH = /((?:["']auth["'][ \t]*:[ \t]*["']|\b[Bb]asic[ \t]+))([A-Za-z0-9+/]{8,200}={0,2})(?![A-Za-z0-9+/=])/g
-// A Kubernetes bootstrap token: six characters, a dot, then sixteen.
+// A Kubernetes bootstrap token: six characters, a dot, then sixteen (lowercase letters and digits).
 const BOOTSTRAP = /\b([a-z0-9]{6})\.([a-z0-9]{16})\b/g
 
 // Inline media in a data: URI. Only media types: a key put in a JSON or text
