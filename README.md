@@ -2,38 +2,57 @@
 
 My Claude Code mods, as one plugin marketplace called `my-mods`. Each mod works in the terminal and in the Claude desktop app.
 
-## Install on a new machine
+## Install
 
-You need Claude Code installed, and Git signed in to GitHub, because this repo is private. On Windows, Git for Windows signs you in the first time it asks. On macOS or Linux, use `gh auth login` or an SSH key.
+**You need:** [Claude Code](https://claude.com/claude-code) installed, and Git signed in to GitHub (this repo is private). On Windows, Git for Windows asks you to sign in the first time. On macOS or Linux, run `gh auth login` or set up an SSH key.
 
-**Windows (PowerShell):**
+**1. Open a terminal and run the two lines for your system.**
+
+Windows (PowerShell):
 
 ```powershell
 claude plugin marketplace add Razchik/claude-mods
 & "$HOME\.claude\plugins\marketplaces\my-mods\install-all.ps1"
 ```
 
-**macOS / Linux:**
+macOS / Linux:
 
 ```bash
 claude plugin marketplace add Razchik/claude-mods
 bash ~/.claude/plugins/marketplaces/my-mods/install-all.sh
 ```
 
-Then restart Claude Code, or run `/reload-plugins` in an open chat.
+The first line downloads the mods. The second installs them.
 
-The first line downloads the marketplace, and the second installs every mod in it except the optional ones (see the table). To include those too, add `-All` on Windows or `--all` on macOS and Linux.
+**2. Restart Claude Code**, or type `/reload-plugins` in an open chat.
 
-You can run the script again at any time. It updates the marketplace, installs any new mods, and updates the ones you already have.
+**3. Type `/mods`** to see everything that is installed and switch any mod on or off.
 
-## Keep mods up to date
+That is all. The script installs every mod except the ones marked *(optional)* in the table below. To get those too, add `-All` on Windows or `--all` on macOS and Linux.
 
-On a machine that already has them, run the same script again, or:
+### Install only one mod
+
+```
+claude plugin marketplace add Razchik/claude-mods
+claude plugin install hq@my-mods --scope user
+```
+
+Replace `hq` with any mod name from the table.
+
+### Update
+
+Run the same script again. It updates the marketplace, installs new mods and updates the ones you have. By hand:
 
 ```
 claude plugin marketplace update my-mods
 claude plugin update <mod>@my-mods --scope user
 ```
+
+### If something goes wrong
+
+- `claude` not found: install Claude Code first, then open a new terminal.
+- Download asks for a password or fails: sign in to GitHub (see "You need" above).
+- A mod does not show up: restart Claude Code, then run `claude plugin list`.
 
 ## The mods
 
@@ -49,7 +68,7 @@ claude plugin update <mod>@my-mods --scope user
 | `efficient-browser-use` | Makes browser tasks cheaper: it shrinks the screenshots Claude takes, or has Haiku describe them in words. `/efficient-browser full` lets one full-size screenshot through. |
 | `filetree` | A file tree pane: git status, search (`s`, `i`, `q`), diffs (`d`), and a shimmer on the files Claude reads, writes and commits. On the desktop app there is no split preview or size treemap; the terminal has both. Image previews need Linux or macOS. |
 | `effort-optimizer` | Reads each prompt, picks the effort level it needs, and offers to switch to it. In auto mode it switches on its own. A short reply like "ok" is not judged (no model call), and near the usage limit (80%) the pick is capped at medium. |
-| `handoff` | At 250k tokens, offers Refresh: writes a handoff of the whole chat, then copies it or starts a new chat with it. | Before every compaction it also saves plain notes (requests, files, links) to `~/.claude/handoffs/`, with no model call.
+| `handoff` | At 250k tokens, offers Refresh: writes a handoff of the whole chat, then copies it or starts a new chat with it. Before every compaction it also saves plain notes (requests, files, links) to `~/.claude/handoffs/`, with no model call. |
 | `hq` | Savvy's progress bar above the prompt for the chat's plan or to-do list (Claude's own list, TodoWrite, tasks, or the desktop app's plan). It turns amber when Claude waits on you and red when a step fails, keeps the plan through `/clear` and compaction, and plays a short sound for each (the `sounds` option turns them off; a Windows or Linux terminal plays nothing). `/hq` opens Savvy's agents pane: one crab per subagent, with model, context, estimated cost and time. |
 | `mods` | `/mods` opens a pane that finds every mod on this computer and groups them under Work, Safety, Meters, Look and Other, with a count and a "Now" card on top. A mod that reports (hq, secret-vault, checkpoint, context-bar-plus, cache-manager) shows a live one-line status under its name, and the "Now" card lists the ones that are active or need you; a line older than 15 minutes is dropped. Each one turns on or off in every chat, and the ones with a side pane open from it. A retired copy that is still running is listed as a leftover; folders the plugin cache keeps after an uninstall are not running and are not listed. `/mods help` (or the Help button) lists every mod's slash commands with their descriptions. |
 | `reflect` | When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose. `/reflect-undo` removes the last rule it added and nothing else. |
