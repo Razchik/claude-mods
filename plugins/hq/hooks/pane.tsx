@@ -37,7 +37,7 @@ export function stepText(a: AgentRun): string {
 }
 
 const tierLabel = (a: AgentRun): string => {
-  const tier = tierOf(a.type)
+  const tier = tierOf(a.type, a.model)
   return tier === 'other' ? a.type : tier
 }
 
@@ -90,7 +90,7 @@ function headerSvg(W: number, t: Totals): string {
 }
 
 export function agentSvg(W: number, a: AgentRun, at: number): string {
-  const tier = tierOf(a.type)
+  const tier = tierOf(a.type, a.model)
   const color = colorOf(tier)
   const ctx = ctxOf(a)
   const textW = W - 42 - 22
@@ -107,7 +107,7 @@ export function agentSvg(W: number, a: AgentRun, at: number): string {
   return svg(
     W,
     AGENT_H,
-    `${crab(0, 14, costumeOf(a.type), false, a.status === 'running', CRAB_SCALE)}
+    `${crab(0, 14, costumeOf(a.type, a.model), false, a.status === 'running', CRAB_SCALE)}
 <text class="t" x="42" y="18" font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(a.description || a.type, 13, textW))}</text>
 <text x="42" y="34" font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(tierLabel(a))}</tspan><tspan class="s">  ${xml(meta.join('  ·  '))}</tspan></text>
 ${steps && stepsW > 30 ? `<text class="t" x="42" y="49" font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${xml(fitText(steps, 11, stepsW))}</text>` : ''}
@@ -120,8 +120,8 @@ ${statusMark(W - 8, 16, a.status, color)}
 
 function compactSvg(W: number, list: readonly AgentRun[], t: Totals): string {
   const icons = [...list.filter(a => a.status === 'running'), ...list.filter(a => a.status !== 'running')].map(a => ({
-    k: costumeOf(a.type),
-    c: colorOf(tierOf(a.type)),
+    k: costumeOf(a.type, a.model),
+    c: colorOf(tierOf(a.type, a.model)),
     s: a.status,
   }))
   const fit = Math.max(1, Math.floor((W - 150) / 36))
@@ -249,7 +249,7 @@ export function drawPaneTerminal(els: Elements['terminal'], p: PaneInput) {
   const cols = Math.max(24, p.cols || 40)
   const barW = Math.max(6, Math.min(20, cols - 34))
   const row = (a: AgentRun) => {
-    const tier = tierOf(a.type)
+    const tier = tierOf(a.type, a.model)
     const color = colorOf(tier)
     const ctx = ctxOf(a)
     const progress = progressOf(a)
@@ -298,7 +298,7 @@ export function drawPaneTerminal(els: Elements['terminal'], p: PaneInput) {
       {p.view.isCompact ? (
         <Text wrap="truncate-end">
           {[...running, ...finished].map(a => (
-            <Text key={a.id} color={colorOf(tierOf(a.type))}>
+            <Text key={a.id} color={colorOf(tierOf(a.type, a.model))}>
               {STATUS_GLYPH[a.status]}{' '}
             </Text>
           ))}

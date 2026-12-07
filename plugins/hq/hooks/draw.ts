@@ -51,10 +51,14 @@ export const TIER_COLOR: Record<string, string> = {
 export const colorOf = (tier: string): string => TIER_COLOR[tier] ?? '#888780'
 
 // `savvy-careful`, or `savvy-flow:savvy-careful` when the agents ship in a plugin.
-export const tierOf = (type: string): string => {
+export const tierOf = (type: string, model = ''): string => {
   const bare = type.replace(/^[^:]*:/, '')
   const t = bare.replace(/^savvy-/, '').toLowerCase()
-  return Object.hasOwn(TIER_COLOR, t) && bare.startsWith('savvy-') ? t : 'other'
+  if (Object.hasOwn(TIER_COLOR, t) && bare.startsWith('savvy-')) return t
+  // Any other agent is dressed for its model, so a plain subagent still gets a costume.
+  const family = /(fable|mythos|opus|sonnet|haiku)/i.exec(model)?.[1]?.toLowerCase()
+
+  return family === 'haiku' ? 'light' : family === 'sonnet' ? 'medium' : family === 'opus' ? 'careful' : family === 'fable' || family === 'mythos' ? 'fable' : 'other'
 }
 
 // Pixel Clawd from DockCrab (Clawdy): a 24×18 crab on a 30×28 grid, one costume per tier.
@@ -158,7 +162,7 @@ const COSTUMES: Record<string, (f: Fill, t: string) => void> = {
   other: f => crabBody(f),
 }
 
-export const costumeOf = (type: string): string => (type === 'Explore' ? 'explore' : tierOf(type))
+export const costumeOf = (type: string, model = ''): string => (type === 'Explore' ? 'explore' : tierOf(type, model))
 
 export const CRAB_SCALE = 1.1
 // The crab's drawing grid is 30 units wide, props included.
