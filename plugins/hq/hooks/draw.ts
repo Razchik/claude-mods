@@ -44,6 +44,12 @@ export const TIER_COLOR: Record<string, string> = {
   careful: '#BA7517',
   medium: '#378ADD',
   light: '#1D9E75',
+  coder: '#4C8DF6',
+  builder: '#F58A1F',
+  designer: '#D4537E',
+  reviewer: '#8C6A3F',
+  planner: '#8E6BD1',
+  tester: '#2BA89A',
   other: '#888780',
 }
 
@@ -51,11 +57,30 @@ export const TIER_COLOR: Record<string, string> = {
 export const colorOf = (tier: string): string => TIER_COLOR[tier] ?? '#888780'
 
 // `savvy-careful`, or `savvy-flow:savvy-careful` when the agents ship in a plugin.
-export const tierOf = (type: string, model = ''): string => {
+// The job an agent was given, read from its type and its description: the first kind whose words appear.
+const ROLES: [string, RegExp][] = [
+  ['reviewer', /review|audit|critique|inspect|code.?smell|lint|proofread/],
+  ['tester', /\btests?\b|testing|\bqa\b|verif|validat|assert|coverage|reproduc/],
+  ['designer', /design|\bui\b|\bux\b|style|css|layout|mock.?up|logo|palette|paint|visual|icon|theme|colou?r/],
+  ['builder', /build|compile|bundle|deploy|install|package|release|scaffold|\bci\b|pipeline|setup|set up/],
+  ['planner', /plan|outline|draft|write|document|\bdocs?\b|readme|summar|brainstorm|idea|names?\b|list|research|roadmap|spec\b/],
+  ['coder', /code|implement|fix|refactor|function|\bbug|script|patch|\bapi\b|feature|endpoint|\badd\b|rewrite|program/],
+]
+
+export const roleOf = (type: string, description = ''): string | null => {
+  const text = `${type} ${description}`.toLowerCase()
+
+  return ROLES.find(([, words]) => words.test(text))?.[0] ?? null
+}
+
+// `savvy-careful`, or `savvy-flow:savvy-careful` when the agents ship in a plugin. Any other agent is dressed
+// for the job in its description, else for its model, so a plain subagent still gets a costume.
+export const tierOf = (type: string, model = '', description = ''): string => {
   const bare = type.replace(/^[^:]*:/, '')
   const t = bare.replace(/^savvy-/, '').toLowerCase()
   if (Object.hasOwn(TIER_COLOR, t) && bare.startsWith('savvy-')) return t
-  // Any other agent is dressed for its model, so a plain subagent still gets a costume.
+  const role = type === 'Explore' ? null : roleOf(type, description)
+  if (role) return role
   const family = /(fable|mythos|opus|sonnet|haiku)/i.exec(model)?.[1]?.toLowerCase()
 
   return family === 'haiku' ? 'light' : family === 'sonnet' ? 'medium' : family === 'opus' ? 'careful' : family === 'fable' || family === 'mythos' ? 'fable' : 'other'
@@ -112,6 +137,19 @@ export const CRAB_CSS = `<style>
 @keyframes wave{50%{transform:skewY(-12deg) scaleX(.85)}}
 .c-explore.run .it{transform-origin:50% 100%;animation:fence .5s ease-in-out infinite}
 @keyframes fence{50%{transform:rotate(25deg)}}
+.c-coder.run .cur{animation:blink .5s steps(1) infinite}
+.c-coder.run .it{animation:type .25s steps(1) infinite}
+@keyframes type{50%{transform:translateY(-1px)}}
+.c-builder.run .it{transform-origin:50% 100%;animation:hammer .5s ease-in-out infinite}
+@keyframes hammer{50%{transform:rotate(-40deg)}}
+.c-designer.run .it{animation:dab .5s ease-in-out infinite}
+@keyframes dab{50%{transform:translate(-2px,2px)}}
+.c-reviewer.run .it{animation:scan 1s steps(1) infinite}
+.c-reviewer.run .gl{animation:blink 1s steps(1) infinite -.5s}
+.c-planner.run .it{animation:write .5s steps(1) infinite}
+@keyframes write{50%{transform:translate(-1px,1px)}}
+.c-tester.run .bub{animation:rise 1s linear infinite}
+@keyframes rise{0%{transform:translateY(3px);opacity:1}100%{transform:translateY(-3px);opacity:0}}
 @media (prefers-reduced-motion: reduce){.run,.run g{animation:none!important}}
 </style>`
 
@@ -159,10 +197,55 @@ const COSTUMES: Record<string, (f: Fill, t: string) => void> = {
     f(7, 11, 11, 1, INK); f(18, 11, 4, 3, INK)
     f(27, 6, 1, 9, '#C9CCD2', 'it'); f(26, 15, 3, 1, '#7A4A26', 'it')
   },
+  // Coder: headphones on, typing on a laptop whose cursor blinks.
+  coder: (f, t) => {
+    crabBody(f, -4, 'it')
+    f(8, 8, 14, 1, '#3A3A3C'); f(7, 9, 1, 2, '#3A3A3C'); f(22, 9, 1, 2, '#3A3A3C')
+    f(5, 10, 3, 5, t); f(22, 10, 3, 5, t)
+    f(22, 4, 7, 5, '#3A3A3C', 'it'); f(23, 5, 5, 3, '#14213D', 'it'); f(24, 6, 2, 1, '#6BE58C', 'it'); f(26, 6, 1, 1, '#6BE58C', 'cur'); f(21, 9, 9, 1, '#8E929A', 'it')
+  },
+  // Builder: orange helmet, hi-vis vest, swings a hammer.
+  builder: (f, t) => {
+    crabBody(f, -4, 'it')
+    stamp(f, 6, 5, ['....oooooooooo....', '..oooooooooooooo..', '.oooooooooooooooo.', '.oooooooooooooooo.', 'dddddddddddddddddd'], { o: t, d: '#B8620F' })
+    f(9, 16, 12, 5, t); f(9, 18, 12, 1, '#F2F2EC'); f(14, 16, 2, 5, '#F2F2EC')
+    f(26, 6, 1, 8, '#7A4A26', 'it'); f(24, 4, 5, 3, '#8E929A', 'it')
+  },
+  // Designer: red beret, a palette on the claw, a brush that dabs.
+  designer: (f, t) => {
+    crabBody(f, -4, 'it')
+    stamp(f, 8, 4, ['.....rrrrr......', '..rrrrrrrrrrr...', '.rrrrrrrrrrrrr..', 'rrrrrrrrrrrrrrr.', 'dddddddddddddddd'], { r: t, d: '#8E3556' })
+    f(14, 2, 2, 2, '#8E3556')
+    f(21, 6, 8, 5, '#C79A63', 'it'); f(22, 7, 1, 1, '#E24B4A', 'it'); f(24, 7, 1, 1, '#F5C542', 'it'); f(26, 7, 1, 1, '#378ADD', 'it'); f(23, 9, 1, 1, '#6BCB77', 'it')
+    f(19, 2, 1, 7, '#7A4A26', 'it'); f(18, 1, 3, 2, t, 'it')
+  },
+  // Reviewer: old-school detective in a fedora and trench collar; the magnifier sweeps and glints.
+  reviewer: (f, t) => {
+    crabBody(f, -4, 'it')
+    f(3, 8, 24, 2, '#2E2E33'); f(8, 3, 14, 5, '#3B3B42'); f(8, 6, 14, 2, t); f(13, 3, 4, 1, '#2E2E33')
+    f(8, 19, 4, 3, '#B59A6A'); f(18, 19, 4, 3, '#B59A6A'); f(12, 21, 6, 1, '#8C7449')
+    stamp(f, 23, 1, ['.kkk.', 'k...k', 'k...k', 'k...k', '.kkk.'], { k: '#3A3A3C' }, 'it')
+    f(24, 2, 3, 3, 'rgba(169,214,245,.7)', 'it'); f(25, 6, 1, 4, '#7A4A26', 'it'); f(24, 2, 1, 1, '#fff', 'gl')
+  },
+  // Planner: the author, in round glasses with a notebook, writing with a quill.
+  planner: (f, t) => {
+    crabBody(f, -4, 'it')
+    stamp(f, 8, 11, ['kkkk', 'k..k', 'k..k', 'kkkk'], { k: t }); stamp(f, 18, 11, ['kkkk', 'k..k', 'k..k', 'kkkk'], { k: t }); f(12, 12, 6, 1, t)
+    f(11, 17, 8, 4, '#F4E7C1'); f(12, 18, 6, 1, '#B8A06A'); f(12, 20, 4, 1, '#B8A06A')
+    stamp(f, 24, 3, ['...ww', '..www', '.www.', 'www..', 'k....'], { w: '#F4F3EE', k: INK }, 'it')
+  },
+  // Tester: lab coat and goggles, a flask that bubbles.
+  tester: (f, t) => {
+    crabBody(f, -4, 'it')
+    f(7, 17, 16, 5, '#F4F3EE'); f(14, 17, 2, 5, '#C9CCD2')
+    stamp(f, 8, 11, ['kkkk', 'kllk', 'kllk', 'kkkk'], { k: '#3A3A3C', l: 'rgba(120,220,200,.6)' }); stamp(f, 18, 11, ['kkkk', 'kllk', 'kllk', 'kkkk'], { k: '#3A3A3C', l: 'rgba(120,220,200,.6)' })
+    f(12, 12, 6, 2, '#3A3A3C'); f(7, 12, 1, 2, t); f(22, 12, 1, 2, t)
+    f(25, 5, 2, 3, '#C9CCD2', 'it'); stamp(f, 23, 8, ['.gggg.', 'gggggg', 'gggggg'], { g: t }, 'it'); f(25, 3, 1, 1, t, 'bub'); f(27, 4, 1, 1, t, 'bub')
+  },
   other: f => crabBody(f),
 }
 
-export const costumeOf = (type: string, model = ''): string => (type === 'Explore' ? 'explore' : tierOf(type, model))
+export const costumeOf = (type: string, model = '', description = ''): string => (type === 'Explore' ? 'explore' : tierOf(type, model, description))
 
 export const CRAB_SCALE = 1.1
 // The crab's drawing grid is 30 units wide, props included.
