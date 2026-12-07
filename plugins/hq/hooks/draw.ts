@@ -44,9 +44,9 @@ export const TIER_COLOR: Record<string, string> = {
   careful: '#BA7517',
   medium: '#378ADD',
   light: '#1D9E75',
-  coder: '#4C8DF6',
+  coder: '#8B7CF6',
   builder: '#F58A1F',
-  designer: '#D4537E',
+  designer: '#378ADD',
   reviewer: '#8C6A3F',
   planner: '#8E6BD1',
   tester: '#2BA89A',
@@ -197,33 +197,30 @@ const COSTUMES: Record<string, (f: Fill, t: string) => void> = {
     f(7, 11, 11, 1, INK); f(18, 11, 4, 3, INK)
     f(27, 6, 1, 9, '#C9CCD2', 'it'); f(26, 15, 3, 1, '#7A4A26', 'it')
   },
-  // Coder: headphones on, typing on a laptop whose cursor blinks.
+  // Coder: dark headphones with violet cups, a laptop held in front of the belly (the cursor blinks).
   coder: (f, t) => {
-    crabBody(f, -4, 'it')
-    f(8, 8, 14, 1, '#3A3A3C'); f(7, 9, 1, 2, '#3A3A3C'); f(22, 9, 1, 2, '#3A3A3C')
-    f(5, 10, 3, 5, t); f(22, 10, 3, 5, t)
-    f(22, 4, 7, 5, '#3A3A3C', 'it'); f(23, 5, 5, 3, '#14213D', 'it'); f(24, 6, 2, 1, '#6BE58C', 'it'); f(26, 6, 1, 1, '#6BE58C', 'cur'); f(21, 9, 9, 1, '#8E929A', 'it')
+    crabBody(f)
+    f(8, 7, 14, 2, '#2E2E33'); f(7, 9, 1, 3, '#2E2E33'); f(22, 9, 1, 3, '#2E2E33')
+    f(5, 9, 3, 6, '#2E2E33'); f(6, 10, 1, 4, t); f(22, 9, 3, 6, '#2E2E33'); f(23, 10, 1, 4, t)
+    f(10, 15, 10, 5, '#C9CCD2', 'it'); f(11, 16, 8, 3, '#8E929A', 'it'); f(13, 16, 4, 3, '#8B7CF6', 'it'); f(15, 17, 1, 1, '#E6E1FF', 'cur'); f(9, 20, 12, 1, '#8E929A', 'it')
   },
-  // Builder: orange helmet, hi-vis vest, swings a hammer.
+  // Builder: yellow hard hat with an orange stripe; a small hammer in the left claw swings.
   builder: (f, t) => {
-    crabBody(f, -4, 'it')
-    stamp(f, 6, 5, ['....oooooooooo....', '..oooooooooooooo..', '.oooooooooooooooo.', '.oooooooooooooooo.', 'dddddddddddddddddd'], { o: t, d: '#B8620F' })
-    f(9, 16, 12, 5, t); f(9, 18, 12, 1, '#F2F2EC'); f(14, 16, 2, 5, '#F2F2EC')
-    f(26, 6, 1, 8, '#7A4A26', 'it'); f(24, 4, 5, 3, '#8E929A', 'it')
+    crabBody(f)
+    stamp(f, 7, 4, ['.....yyyyyyy.....', '...yyyyyooyyyyy..', '..yyyyyyooyyyyyy.', '..yyyyyyyyyyyyyy.', 'yyyyyyyyyyyyyyyyyy'], { y: '#F5C542', o: t })
+    f(0, 12, 5, 2, '#8E929A', 'it'); f(1, 10, 2, 2, '#8E929A', 'it'); f(3, 13, 1, 3, '#7A4A26', 'it')
   },
-  // Designer: red beret, a palette on the claw, a brush that dabs.
+  // Designer: red beret, a palette in the left claw, a blue-tipped brush raised in the right that dabs.
   designer: (f, t) => {
     crabBody(f, -4, 'it')
-    stamp(f, 8, 4, ['.....rrrrr......', '..rrrrrrrrrrr...', '.rrrrrrrrrrrrr..', 'rrrrrrrrrrrrrrr.', 'dddddddddddddddd'], { r: t, d: '#8E3556' })
-    f(14, 2, 2, 2, '#8E3556')
-    f(21, 6, 8, 5, '#C79A63', 'it'); f(22, 7, 1, 1, '#E24B4A', 'it'); f(24, 7, 1, 1, '#F5C542', 'it'); f(26, 7, 1, 1, '#378ADD', 'it'); f(23, 9, 1, 1, '#6BCB77', 'it')
-    f(19, 2, 1, 7, '#7A4A26', 'it'); f(18, 1, 3, 2, t, 'it')
+    stamp(f, 5, 5, ['......rrrrrr......', '...rrrrrrrrrrrr...', '.rrrrrrrrrrrrrrrr.', 'dddddddddddddddddd'], { r: '#D14B52', d: '#A33940' })
+    f(0, 12, 6, 5, '#E8C78A'); f(1, 13, 1, 1, '#E24B4A'); f(3, 13, 1, 1, '#378ADD'); f(2, 15, 1, 1, '#F5C542'); f(4, 15, 1, 1, '#6BCB77')
+    f(27, 4, 1, 8, '#C79A63', 'it'); f(26, 0, 3, 4, t, 'it')
   },
-  // Reviewer: old-school detective in a fedora and trench collar; the magnifier sweeps and glints.
+  // Reviewer: old-school detective in a checked deerstalker; the magnifier sweeps and glints.
   reviewer: (f, t) => {
     crabBody(f, -4, 'it')
-    f(3, 8, 24, 2, '#2E2E33'); f(8, 3, 14, 5, '#3B3B42'); f(8, 6, 14, 2, t); f(13, 3, 4, 1, '#2E2E33')
-    f(8, 19, 4, 3, '#B59A6A'); f(18, 19, 4, 3, '#B59A6A'); f(12, 21, 6, 1, '#8C7449')
+    stamp(f, 6, 3, ['......bbbbbb......', '....bbcbbcbbbb....', '...bbbbbbbbbbbb...', '..bcbbcbbcbbcbbb..', '.bbbbbbbbbbbbbbbb.', 'dddddddddddddddddd'], { b: '#7A4A26', c: '#A0703F', d: '#5A3519' })
     stamp(f, 23, 1, ['.kkk.', 'k...k', 'k...k', 'k...k', '.kkk.'], { k: '#3A3A3C' }, 'it')
     f(24, 2, 3, 3, 'rgba(169,214,245,.7)', 'it'); f(25, 6, 1, 4, '#7A4A26', 'it'); f(24, 2, 1, 1, '#fff', 'gl')
   },
