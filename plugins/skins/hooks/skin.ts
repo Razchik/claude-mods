@@ -33,6 +33,9 @@ export type Skin = {
   // Code colours that win over the ones `roleColors` derives from the palette, role by role.
   // For the dark palette only: a light background and the terminal's own colours drop them.
   readonly syntax?: Partial<Record<Role, string>>
+  // Draw a tool's vector icon in its kind's colour (the colour of the command word beside it)
+  // instead of its status colour. A failed or interrupted call still turns it red or amber.
+  readonly kindIcons?: boolean
 }
 
 export type IconSet = 'unicode' | 'ascii'

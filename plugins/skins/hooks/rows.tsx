@@ -187,7 +187,9 @@ function stack(look: Look, line: ReturnType<Ui['Text']>) {
 // On a surface with vector icons, the icon leads the row in place of the status glyph.
 function iconRow(look: Look, Svg: SvgElement, kind: Kind, calls: readonly Call[], line: ReturnType<Ui['Text']>) {
   const { Box } = look.ui
-  const { color } = status(look, calls)
+  const state = status(look, calls)
+  const failed = calls.some(call => call.isInterrupted || call.isErrored)
+  const color = look.skin.kindIcons === true && !failed ? look.skin.palette[kind] : state.color
   // Calm keeps a running icon still.
   const source = toolIcon(kind, color, look.prefs.calm === null && calls.some(call => call.isRunning))
 

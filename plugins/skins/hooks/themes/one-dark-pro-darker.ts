@@ -54,6 +54,7 @@ const skin: Skin = {
     variable: '#e06c75',
     property: '#e06c75',
   },
+  kindIcons: true,
   spinner: ['Compiling', 'Linting', 'Atomizing', 'Bundling', 'Indexing', 'Parsing'],
   done: ['Built', 'Linted', 'Bundled', 'Indexed'],
 }

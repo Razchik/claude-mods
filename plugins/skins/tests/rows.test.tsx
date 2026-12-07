@@ -188,6 +188,38 @@ test('the terminal skin paints rows in the terminal\u2019s ANSI colours and band
   await desktop.unmount()
 })
 
+test('the One Dark skins draw each tool icon in its command word\u2019s colour; a failure still turns it red', async ($, on) => {
+  stubEngine(on)
+  const strokeOf = async (props: ReturnType<typeof call>) => {
+    const row = await $.ui.mount(toolUse(props, 'desktop'))
+    const source = ((await row.find({ type: 'Svg' })) as { props: { source: string } } | undefined)?.props.source ?? ''
+    await row.unmount()
+    return /stroke="(#[0-9a-f]{6})"/.exec(source)?.[1]
+  }
+  const kinds = [
+    ['Bash', { command: 'ls' }, 'run'],
+    ['Read', { file_path: '/work/a.ts' }, 'read'],
+    ['Edit', { file_path: '/work/a.ts' }, 'write'],
+    ['Grep', { pattern: 'x' }, 'search'],
+  ] as const
+
+  for (const [name, expected] of [
+    ['one-dark', { run: '#e5c07b', read: '#56b6c2', write: '#d19a66', search: '#c678dd' }],
+    ['one-dark-pro-darker', { run: '#98c379', read: '#56b6c2', write: '#d19a66', search: '#c678dd' }],
+  ] as const) {
+    await runSkin($, name)
+    for (const [tool, input, kind] of kinds) {
+      expect(await strokeOf(call(tool, input)), `${name} ${tool}`).toBe(expected[kind])
+    }
+    expect(await strokeOf(call('Bash', { command: 'ls' }, { isErrored: true })), `${name} failed`).toBe('#e06c75')
+    expect(await strokeOf(call('Bash', { command: 'ls' }, { isRunning: true })), `${name} running`).toBe(expected.run)
+  }
+
+  // Other skins keep the status colour: green when a call succeeded.
+  await runSkin($, 'dracula')
+  expect(await strokeOf(call('Bash', { command: 'ls' }))).toBe('#50fa7b')
+})
+
 test('a Bash call is a node on the terminal\u2019s rail and an icon row on the desktop', async ($, on) => {
   stubEngine(on)
 

@@ -37,6 +37,7 @@ const skin: Skin = {
     err: '#e45649',
     warn: '#c18401',
   },
+  kindIcons: true,
   spinner: ['Compiling', 'Linting', 'Atomizing', 'Bundling', 'Indexing', 'Parsing'],
   done: ['Built', 'Linted', 'Bundled', 'Indexed'],
 }
