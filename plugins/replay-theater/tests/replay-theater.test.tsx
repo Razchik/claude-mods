@@ -5,9 +5,9 @@ import type { Surface, World } from './fixtures'
 
 const OPEN_WAIT_MS = 200
 
-// /replay opens the pane; a terminal with no room for it draws the replay in the band, returned here.
+// /replay-theater opens the pane; a terminal with no room for it draws the replay in the band, returned here.
 async function openFromBand($: any, clock: any, surface: Surface) {
-  const opening = $.command.run({ command: 'replay', args: '' })
+  const opening = $.command.run({ command: 'replay-theater', args: '' })
   await clock.advance(OPEN_WAIT_MS)
   await opening
 
@@ -93,20 +93,20 @@ test('a tool description explains its edit at no cost, and the lines are cached'
   const pane = await $.ui.mount(paneOf('terminal'))
 
   expect(await texts(pane)).toContain('› Çağrıyı yeni adla değiştirir')
-  const again = $.command.run({ command: 'replay', args: '' })
+  const again = $.command.run({ command: 'replay-theater', args: '' })
   await clock.advance(OPEN_WAIT_MS)
   expect(await again).toMatchObject({ text: 'Tekrar: 1 düzenleme' })
   expect(world.modelCalls).toHaveLength(0)
 })
 
-test('a refused edit is not recorded; /replay opens the pane on its empty state, with no transcript text', async ($: any, on: any) => {
+test('a refused edit is not recorded; /replay-theater opens the pane on its empty state, with no transcript text', async ($: any, on: any) => {
   const world = newWorld()
   world.isDenying = true
   const clock = await setup($, on, world)
   await oneEdit($, world, {})
 
   expect(await texts(await $.ui.mount(bandOf('terminal')))).toEqual(['engine'])
-  const opening = $.command.run({ command: 'replay', args: '' })
+  const opening = $.command.run({ command: 'replay-theater', args: '' })
   await clock.advance(OPEN_WAIT_MS)
   expect((await opening)?.text).toBeUndefined()
   expect(world.opened).toEqual(['replay-theater'])
@@ -117,11 +117,11 @@ test('a refused edit is not recorded; /replay opens the pane on its empty state,
   }
 })
 
-test('with no room for the pane and nothing to replay, /replay says so in one line', async ($: any, on: any) => {
+test('with no room for the pane and nothing to replay, /replay-theater says so in one line', async ($: any, on: any) => {
   const world = newWorld()
   world.isPlaced = false
   const clock = await setup($, on, world)
-  const opening = $.command.run({ command: 'replay', args: '' })
+  const opening = $.command.run({ command: 'replay-theater', args: '' })
   await clock.advance(OPEN_WAIT_MS)
   expect(await opening).toMatchObject({ text: 'Tekrar: henüz düzenleme yok.' })
   expect(await texts(await $.ui.mount(bandOf('terminal')))).toEqual(['engine'])

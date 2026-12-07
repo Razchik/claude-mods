@@ -6,136 +6,136 @@
   "description": "Ilay's Claude Code mods: panes, bands, a context bar with plan limits, and token-saving helpers.",
   "plugins": [
     {
-      "name": "blast-radius",
-      "source": "./plugins/blast-radius",
-      "description": "Blast Radius: holds a Bash or PowerShell command that could lose your work (rm -rf, Remove-Item -Recurse -Force, git reset --hard, git clean, a force push, writing over a file) and shows what would be lost; you pick Run anyway or Keep my work. Also holds an edit to a file another chat just changed",
-      "version": "0.1.1"
+      "name": "command-guard",
+      "source": "./plugins/command-guard",
+      "description": "Stops commands that could lose your work, and shows what would be lost.",
+      "version": "0.1.2"
     },
     {
       "name": "brain-dump",
       "source": "./plugins/brain-dump",
-      "description": "Offers to shape a long, loose prompt into a four-part brief (the job, the why, the guardrails, done means), asking up to three questions about real gaps first",
-      "version": "0.3.0"
+      "description": "Turns a long, rambling prompt into a clear brief.",
+      "version": "0.3.1"
     },
     {
       "name": "cache-manager",
       "source": "./plugins/cache-manager",
-      "description": "Counts down until the chat's prompt cache goes cold, above the prompt. When a big chat goes cold, offers a handoff to a fresh chat. Keep warm pings the cache in the background so it does not go cold",
-      "version": "0.6.0"
+      "description": "Shows when the prompt cache goes cold, and can keep it warm.",
+      "version": "0.6.1"
     },
     {
       "name": "chat-inventory",
       "source": "./plugins/chat-inventory",
-      "description": "A side pane, In this chat, that lists the to-do list, connectors, context files and skills this chat used",
-      "version": "0.5.3"
+      "description": "Lists the to-dos, connectors, files and skills this chat used.",
+      "version": "0.5.4"
     },
     {
       "name": "checkpoint",
       "source": "./plugins/checkpoint",
-      "description": "Checkpoint: quietly saves a restore point before each turn's first file change, including a Bash or PowerShell command that may write; /checkpoints lists the turns and undoes one after you confirm",
-      "version": "0.1.1"
+      "description": "Saves a restore point before files change. /checkpoints to undo.",
+      "version": "0.1.2"
     },
     {
-      "name": "context-bar-plus",
-      "source": "./plugins/context-bar-plus",
-      "description": "Context bar with a coloured breakdown of what fills the window, plus 5-hour and weekly plan limits. Under the prompt in the terminal, above it in the desktop app. /context-bar-plus shows or hides it",
-      "version": "0.3.0"
+      "name": "usage-bar",
+      "source": "./plugins/usage-bar",
+      "description": "Shows what fills the context window, and your plan limits.",
+      "version": "0.3.1"
     },
     {
       "name": "done-ping",
       "source": "./plugins/done-ping",
-      "description": "A notification when a long turn finishes or Claude waits on you: the desktop app's own, a Windows toast with a sound, or a macOS banner. Quiet while the app or terminal running the session is in front",
-      "version": "0.2.1"
+      "description": "Notifies you when a long task finishes or Claude needs you.",
+      "version": "0.2.2"
     },
     {
       "name": "efficient-browser-use",
       "source": "./plugins/efficient-browser-use",
-      "description": "Cheaper browser tasks: shrinks every screenshot Claude takes while it drives a browser, or has Haiku describe it in words. /efficient-browser full lets one full-size screenshot through",
-      "version": "0.2.1"
+      "description": "Shrinks browser screenshots so browsing costs less.",
+      "version": "0.2.2"
     },
     {
       "name": "effort-optimizer",
       "source": "./plugins/effort-optimizer",
-      "description": "Reads each prompt, picks the effort level it needs with Ben's four-question framework, and offers Switch to that level, or sets it by itself in auto mode",
-      "version": "0.3.0"
+      "description": "Picks the effort level each prompt needs.",
+      "version": "0.3.1"
     },
     {
       "name": "filetree",
       "source": "./plugins/filetree",
-      "description": "A file tree pane: git status, search, diffs, and a shimmer on the files Claude reads, writes and commits. Based on claude-code-filetree by Kurt Buhler (MIT)",
-      "version": "0.9.4"
+      "description": "A file tree that shows what Claude is reading and changing.",
+      "version": "0.9.5"
     },
     {
       "name": "handoff",
       "source": "./plugins/handoff",
-      "description": "At 250k tokens, offers Refresh: writes a handoff of the whole chat, shows the steps with progress bars, then copies it or starts a new chat with it. Logs every run to ~/.claude/handoffs/handoff.log and saves a draft first",
-      "version": "0.3.0"
+      "description": "Moves a long chat into a fresh one with a written summary.",
+      "version": "0.3.1"
     },
     {
-      "name": "hq",
-      "source": "./plugins/hq",
-      "description": "HQ: Savvy's progress bar above the prompt for the chat's plan or to-do list (with needs-input and error states), and Savvy's agents pane with one crab per subagent",
-      "version": "0.9.1"
+      "name": "task-progress",
+      "source": "./plugins/task-progress",
+      "description": "A progress bar for the current plan, and a pane showing subagents.",
+      "version": "0.9.2"
     },
     {
       "name": "context-distiller",
       "source": "./plugins/context-distiller",
-      "description": "Big connector results are read by Haiku first, and big files once you say yes and pick haiku or sonnet; Claude gets short notes and a path to the full thing. A side pane shows each hand-off live. /context-distiller full lets the next one through whole",
-      "version": "0.4.1"
+      "description": "A cheaper model summarizes big files and results, so Claude reads less.",
+      "version": "0.5.0"
     },
     {
-      "name": "model-router",
-      "source": "./plugins/model-router",
-      "description": "BenAI copy of claude-code-templates' Jev Model Router (MIT), changed to use Haiku in place of Jev. Haiku reads each subagent task at agent.spawn and answers in JSON with a tier and a confidence from 0 to 1; a task moves to a cheaper model only when that confidence is at least minDowngradeConfidence. Logs every pick, the model it replaced and the estimated cost difference to ~/.claude/mods-logs/savings.jsonl. No API key and no network call of its own. Never changes the main chat's model; main-chat effort routing is off by default.",
-      "version": "0.6.1"
+      "name": "model-picker",
+      "source": "./plugins/model-picker",
+      "description": "Runs each subagent on the cheapest model that can do its task.",
+      "version": "0.6.2"
     },
     {
       "name": "mods",
       "source": "./plugins/mods",
-      "description": "A Mods pane that finds every mod on this computer by itself, also the ones installed from a marketplace, turns each one on or off in every chat, and opens the side-pane ones",
-      "version": "0.7.2"
+      "description": "The Mods pane: turn your mods on or off.",
+      "version": "0.7.3"
     },
     {
-      "name": "reflect",
-      "source": "./plugins/reflect",
-      "description": "When you correct Claude, offers to save the fix as a lasting rule in CLAUDE.md or in a rules folder you choose. /reflect-undo takes back the last one",
-      "version": "0.3.0"
+      "name": "rule-saver",
+      "source": "./plugins/rule-saver",
+      "description": "Offers to save your corrections as lasting rules.",
+      "version": "0.3.1"
     },
     {
       "name": "replay-theater",
       "source": "./plugins/replay-theater",
-      "description": "Replay Theater: step through the file edits of the last turn, or of any earlier turn and past session read from the saved conversations, with what each step does, the plan step it served and the changed lines in color.",
-      "version": "0.3.1"
+      "description": "Steps through Claude's file edits, one change at a time.",
+      "version": "0.3.2"
     },
     {
-      "name": "research-router",
-      "source": "./plugins/research-router",
-      "description": "Keeps web research out of the main chat: Haiku shortens Claude's own big search results, and /research-router has a cheap worker or subagents read real pages and give Claude a short brief with sources",
-      "version": "0.3.1"
+      "name": "search-distiller",
+      "source": "./plugins/search-distiller",
+      "description": "Shortens big web searches, and researches questions into short briefs.",
+      "version": "0.5.0"
     },
     {
       "name": "savings-proof",
       "source": "./plugins/savings-proof",
-      "description": "/savings opens the Savings Proof pane: every token the other mods saved, with today's and this chat's totals",
-      "version": "0.2.0"
+      "description": "Shows how many tokens your mods saved (/savings-proof).",
+      "version": "0.2.1"
     },
     {
       "name": "screen-share",
       "source": "./plugins/screen-share",
-      "description": "/screen-share draws emails, phone numbers, money amounts and names as shaded bars on screen for recording, while Claude still reads the real data",
-      "version": "0.3.0"
+      "description": "Covers emails, phone numbers, amounts and names while you record.",
+      "version": "0.3.1"
     },
     {
       "name": "secret-vault",
       "source": "./plugins/secret-vault",
-      "description": "Secret Vault: Claude uses your keys without seeing them. Keys come back as placeholders, a key written into a file other than .env is stopped (with an offer to move it to .env), and a commit or push carrying a key or .env is refused, in Bash and PowerShell",
-      "version": "0.1.2"
+      "description": "Lets Claude use your API keys without seeing them.",
+      "version": "0.1.3"
     },
     {
       "name": "skins",
       "source": "./plugins/skins",
-      "description": "Skins for Claude Code: tool rows with icons, diff, table and Mermaid cards, highlighted code and seventeen themes, including One Dark Pro Darker. /skin swaps them live. No network calls; the usage band is off by default",
-      "version": "0.6.4"
+      "description": "Themes and cleaner cards for tool output (/skins).",
+      "version": "0.6.5"
     }
   ]
 }

@@ -282,7 +282,7 @@ async function judge($: EngineInterface, text: string, now: Level | ''): Promise
   const messages = await $.session.messages()
   const lastReply = lastAssistantText(messages).slice(0, 1200)
   const r = await $.model.complete({
-    model: 'claude-sonnet-5-5',
+    model: 'haiku',
     prompt: pickPrompt(text.slice(0, 4000), lastReply, now),
     maxTokens: 120,
     effort: 'low',

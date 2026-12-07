@@ -1,7 +1,7 @@
 {
   "name": "checkpoint",
-  "version": "0.1.1",
-  "description": "Checkpoint: quietly saves a restore point (a git snapshot) before each turn's first file change, including a Bash or PowerShell command that may write; /checkpoints lists the turns and undoes one after you confirm. /checkpoint on|off",
+  "version": "0.1.2",
+  "description": "Saves a restore point before files change. /checkpoints to undo.",
   "author": {
     "name": "Faik Emre Partal (MODZ)",
     "url": "https://github.com/partalemre/MODZ"

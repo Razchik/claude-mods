@@ -33,7 +33,7 @@ function stub(on: On, copied: string[] = [], logs: string[] = []) {
 }
 
 const skin = ($: Engine, args: string) =>
-  $.command.run({ command: 'skin', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+  $.command.run({ command: 'skins', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
 
 const reply = (text: string, surface: 'terminal' | 'desktop' = 'terminal', columns = 100, requestId = 'm1') =>
   ({ plugin: 'skins', viewport: { columns, rows: 30 }, surface, component: 'AssistantMessage', requestId, props: { text, isFirstOfReply: true } }) as const
@@ -153,7 +153,7 @@ test('inline code sits on its band with a cell of room each side', async ($, on)
   expect(await token(ui, 'npm test')).toBeUndefined()
 })
 
-test('/skin code accent draws inline code as a red word on its band, /skin code skin in the skin’s colour', async ($, on) => {
+test('/skins code accent draws inline code as a red word on its band, /skins code skin in the skin’s colour', async ($, on) => {
   stub(on)
   await skin($, 'noir')
 

@@ -14,10 +14,16 @@ param(
 $ErrorActionPreference = 'Continue'
 $Marketplace = 'my-mods'
 # In the marketplace, but not installed unless -All is given.
-$Optional = @('context-distiller', 'model-router', 'research-router', 'replay-theater', 'screen-share')
+$Optional = @('context-distiller', 'model-picker', 'search-distiller', 'replay-theater', 'screen-share')
 # Renamed mods, old name = new name. The old copy goes first, so no mod runs twice.
-$Renamed = @{ 'helper-desk' = 'hq'; 'cache-clock' = 'cache-manager'; 'input-router' = 'context-distiller' }
+$Renamed = @{ 'helper-desk' = 'task-progress'; 'cache-clock' = 'cache-manager'; 'input-router' = 'context-distiller'; 'research-router' = 'search-distiller'; 'hq' = 'task-progress'; 'blast-radius' = 'command-guard'; 'model-router' = 'model-picker'; 'reflect' = 'rule-saver'; 'context-bar-plus' = 'usage-bar' }
 
+if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+    # The desktop app brings its own claude.exe but does not put it on PATH: use the newest one.
+    $bundled = Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe", "$env:APPDATA\Claude\claude-code\*\claude.exe" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime | Select-Object -Last 1
+    if ($bundled) { Set-Alias claude $bundled.FullName }
+}
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     Write-Host "Claude Code's 'claude' command was not found. Install Claude Code first." -ForegroundColor Red
     exit 1
@@ -59,8 +65,12 @@ function Get-InstalledText {
 
 # New names whose old copy could not be removed, or whose old copy could not be checked.
 $blocked = @()
+# New names whose old copy was installed here: they are installed even when optional.
+$wanted = @()
+$before = Get-InstalledText
 foreach ($old in $Renamed.Keys) {
     # Says "not installed" on a machine that never had it, so the output is dropped and the list is checked instead.
+    if ($before -and $before.Contains("`"$old@$Marketplace`"")) { $wanted += $Renamed[$old] }
     claude plugin uninstall "$old@$Marketplace" --scope user --keep-data *> $null
     $listed = Get-InstalledText
     if ($null -eq $listed) {
@@ -72,6 +82,18 @@ foreach ($old in $Renamed.Keys) {
     }
 }
 
+# On/Off and Shown/Hidden choices made in /mods move to the new names. A choice already saved under a new name wins.
+$switches = Join-Path $HOME '.claude\mods\switches.json'
+if (Test-Path $switches) {
+    $text = [IO.File]::ReadAllText($switches)
+    foreach ($old in $Renamed.Keys) {
+        foreach ($tail in '', ':hidden') {
+            if (-not $text.Contains("`"$($Renamed[$old])$tail`"")) { $text = $text.Replace("`"$old$tail`"", "`"$($Renamed[$old])$tail`"") }
+        }
+    }
+    [IO.File]::WriteAllText($switches, $text)
+}
+
 # Read once, after the old copies are gone.
 $installedText = Get-InstalledText
 
@@ -81,7 +103,7 @@ foreach ($name in $names) {
         continue
     }
     $isInstalled = ($null -ne $installedText) -and $installedText.Contains("`"$name@$Marketplace`"")
-    if (-not $All -and $Optional -contains $name -and -not $isInstalled) {
+    if (-not $All -and $Optional -contains $name -and -not $isInstalled -and $wanted -notcontains $name) {
         Write-Host "Skipping optional mod $name (use -All to include it)"
         continue
     }

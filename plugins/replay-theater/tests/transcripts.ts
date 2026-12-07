@@ -53,7 +53,7 @@ const OLD: Line[] = [
   use(12, 'w2', 'Write', { file_path: '/w/notes.txt', content: 'notes v2\nsame\n' }),
   result(12, 'w2', { detail: { type: 'update', originalFile: 'notes v1\nsame\n' } }),
   use(13, 'w3', 'Write', { file_path: '/w/other.txt', content: 'only the new text\n' }),
-  prompt(20, '<command-name>/replay</command-name><command-args>sessions</command-args>'),
+  prompt(20, '<command-name>/replay-theater</command-name><command-args>sessions</command-args>'),
   () => 'not json at all',
 ]
 

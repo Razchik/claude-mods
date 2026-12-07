@@ -1,7 +1,7 @@
 {
   "name": "effort-optimizer",
-  "version": "0.3.0",
-  "description": "Reads each prompt, picks the effort level it needs with Ben's four-question framework, and offers Switch to that level, or sets it by itself in auto mode",
+  "version": "0.3.1",
+  "description": "Picks the effort level each prompt needs.",
   "author": {
     "name": "Ben AI",
     "url": "https://www.benai.co"

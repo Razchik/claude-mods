@@ -52,7 +52,7 @@ const claudeDirOf = ($: EngineInterface) => claudeDir || `${fromRoot($)}/.claude
 let session = ''
 let off = false
 let settings: Settings = { ...DEFAULTS }
-// /efficient-browser full: how many tool results may still pass at full size.
+// /efficient-browser-use full: how many tool results may still pass at full size.
 let fullPasses = 0
 let seq = 0
 let describerReady = false
@@ -551,7 +551,7 @@ export const register: Register = on => {
     // A reload starts the module over; the chat's totals live on in $.state.
     Object.assign(totals, await loadTotals($).catch(() => totals))
     await $.command.register({
-      name: 'efficient-browser',
+      name: 'efficient-browser-use',
       description: 'Efficient Browser Use. pane: open the pane. full: let the next picture through at full size. shrink, describe, scale 0.5, min 512',
       argumentHint: '[pane|full|shrink|describe|scale <0.2-0.9>|min <px>]',
       immediate: true,
@@ -636,7 +636,7 @@ export const register: Register = on => {
     let replaced: unknown = undefined
     let newest: { card: number; base64: string } | null = null
 
-    const work = mine.map((hit, i) => ({ hit, i, why: own[i] ?? (full ? 'let through at full size (/efficient-browser full)' : null) }))
+    const work = mine.map((hit, i) => ({ hit, i, why: own[i] ?? (full ? 'let through at full size (/efficient-browser-use full)' : null) }))
     const todo = work.filter(w => !w.why)
     for (const w of work) if (w.why) leave(w.i, w.why)
 
@@ -662,7 +662,7 @@ export const register: Register = on => {
           try {
             const d = await describe($, s.file)
             const after = Math.ceil(d.text.length / 4)
-            const note = `[${LABEL}: this ${s.w}x${s.h} picture was described in words by Haiku instead of shown. To click on it, use read_page or find, or ask the user to type /efficient-browser full and take it again.]\n${d.text}`
+            const note = `[${LABEL}: this ${s.w}x${s.h} picture was described in words by Haiku instead of shown. To click on it, use read_page or find, or ask the user to type /efficient-browser-use full and take it again.]\n${d.text}`
             if (isObj(hit.block.file)) {
               // Read: a text result in Read's own shape.
               replaced = { type: 'text', file: { filePath: String(input.file_path ?? ''), content: note, numLines: note.split('\n').length, startLine: 1, totalLines: note.split('\n').length } }
@@ -738,12 +738,12 @@ export const register: Register = on => {
 
     if (!changed) return r
     $.ui.status(statusLine())
-    if (notes.length > 0) notes.push('For small text, use zoom or read the page as text. The user can type /efficient-browser full to let one full-size picture through.')
+    if (notes.length > 0) notes.push('For small text, use zoom or read the page as text. The user can type /efficient-browser-use full to let one full-size picture through.')
     return { result: (replaced ?? result) as never, ...(notes.length > 0 ? { context: [notes.join('\n')] } : {}) }
   // If anything above throws, the tool's own result stands: next(e) replays it, nothing runs twice.
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'efficient-browser' }, async ($, e) => {
+  on('command.run', { command: 'efficient-browser-use' }, async ($, e) => {
     if (off) return { text: `${LABEL} is off. Turn it on with /mods.` }
     const [word = '', value = ''] = e.args.trim().toLowerCase().split(/\s+/)
     const added = await showPane($)
@@ -765,13 +765,13 @@ export const register: Register = on => {
         text:
           word === 'shrink'
             ? `${LABEL}: shrink. Pictures come through at ${settings.scale} of their size, never under ${settings.min} px.`
-            : `${LABEL}: describe. Haiku writes each picture out in words, and Claude gets no picture. Type /efficient-browser shrink to go back.`,
+            : `${LABEL}: describe. Haiku writes each picture out in words, and Claude gets no picture. Type /efficient-browser-use shrink to go back.`,
       }
     }
     if (word === 'scale' || word === 'min') {
       const n = Number(value)
       const ok = word === 'scale' ? n >= 0.2 && n <= 0.9 : Number.isInteger(n) && n >= 256 && n <= 1568
-      if (!ok) return { text: word === 'scale' ? 'Give a scale from 0.2 to 0.9, for example /efficient-browser scale 0.5' : 'Give a size from 256 to 1568 px, for example /efficient-browser min 512' }
+      if (!ok) return { text: word === 'scale' ? 'Give a scale from 0.2 to 0.9, for example /efficient-browser-use scale 0.5' : 'Give a size from 256 to 1568 px, for example /efficient-browser-use min 512' }
       settings = { ...settings, [word]: n }
       await save()
       return { text: `${LABEL}: ${word} is now ${n}.` }
@@ -781,7 +781,7 @@ export const register: Register = on => {
         `${LABEL} is on, mode: ${settings.mode}, scale ${settings.scale}, never under ${settings.min} px.`,
         `This chat: ${totals.seen} picture${totals.seen === 1 ? '' : 's'} seen, ${totals.images} shrunk, ~${fmt(totals.before)} tokens before, ~${fmt(totals.after)} after.`,
         ...(totals.pasted > 0 ? [`${totals.pasted} pasted picture(s) went through as they were: mods cannot shrink pasted pictures.`] : []),
-        'Type /efficient-browser pane, full, shrink, describe, scale 0.5 or min 512.',
+        'Type /efficient-browser-use pane, full, shrink, describe, scale 0.5 or min 512.',
       ].join('\n'),
     }
   })

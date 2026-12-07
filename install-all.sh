@@ -13,9 +13,9 @@ REPO="Razchik/claude-mods"
 ALL=0
 MARKETPLACE="my-mods"
 # In the marketplace, but not installed unless --all is given.
-OPTIONAL=" context-distiller model-router research-router replay-theater screen-share "
+OPTIONAL=" context-distiller model-picker search-distiller replay-theater screen-share "
 # Renamed mods, old:new. The old copy goes first, so no mod runs twice.
-RENAMED="helper-desk:hq cache-clock:cache-manager input-router:context-distiller"
+RENAMED="helper-desk:task-progress cache-clock:cache-manager input-router:context-distiller research-router:search-distiller hq:task-progress blast-radius:command-guard model-router:model-picker reflect:rule-saver context-bar-plus:usage-bar"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -58,9 +58,13 @@ installed_text() {
 
 # New names whose old copy could not be removed, or whose old copy could not be checked.
 BLOCKED=" "
+# New names whose old copy was installed here: they are installed even when optional.
+WANTED=" "
+BEFORE="$(installed_text)" || BEFORE=""
 for pair in $RENAMED; do
   old="${pair%%:*}"
   new="${pair#*:}"
+  printf '%s' "$BEFORE" | grep -Fq "\"$old@$MARKETPLACE\"" && WANTED="$WANTED$new "
   # Says "not installed" on a machine that never had it, so the output is dropped and the list is checked instead.
   claude plugin uninstall "$old@$MARKETPLACE" --scope user --keep-data >/dev/null 2>&1
   if ! LISTED="$(installed_text)"; then
@@ -71,6 +75,20 @@ for pair in $RENAMED; do
     BLOCKED="$BLOCKED$new "
   fi
 done
+
+# On/Off and Shown/Hidden choices made in /mods move to the new names. A choice already saved under a new name wins.
+SWITCHES="$HOME/.claude/mods/switches.json"
+if [ -f "$SWITCHES" ]; then
+  for pair in $RENAMED; do
+    old="${pair%%:*}"
+    new="${pair#*:}"
+    for tail in "" ":hidden"; do
+      if ! grep -Fq "\"$new$tail\"" "$SWITCHES"; then
+        sed "s/\"$old$tail\"/\"$new$tail\"/g" "$SWITCHES" > "$SWITCHES.tmp" && mv "$SWITCHES.tmp" "$SWITCHES"
+      fi
+    done
+  done
+fi
 
 # Read once, after the old copies are gone; empty when the list could not be read.
 INSTALLED="$(installed_text)" || INSTALLED=""
@@ -84,7 +102,7 @@ for name in $(grep -o '"source": *"\./plugins/[^"]*"' "$MANIFEST" | sed 's#.*/pl
   printf '%s' "$INSTALLED" | grep -Fq "\"$name@$MARKETPLACE\"" && IS_INSTALLED=1
   IS_OPTIONAL=0
   [[ "$OPTIONAL" == *" $name "* ]] && IS_OPTIONAL=1
-  if [ "$ALL" -eq 0 ] && [ "$IS_OPTIONAL" -eq 1 ] && [ "$IS_INSTALLED" -eq 0 ]; then
+  if [ "$ALL" -eq 0 ] && [ "$IS_OPTIONAL" -eq 1 ] && [ "$IS_INSTALLED" -eq 0 ] && [[ "$WANTED" != *" $name "* ]]; then
     echo "Skipping optional mod $name (use --all to include it)"
     continue
   fi

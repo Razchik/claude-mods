@@ -5,7 +5,7 @@ import { claudeDirOf, findPaths, mkdirs } from './platform'
 // the four-part brief first. Shaped text goes back in the prompt box for the
 // person to read and edit; their next Enter sends it, since it holds THE JOB.
 
-const CMD = 'shape'
+const CMD = 'brain-dump'
 const MIN_WORDS = 120
 const MODEL = 'sonnet'
 const QUESTION = 'This looks like a brain dump. Shape it into a clear brief first?'

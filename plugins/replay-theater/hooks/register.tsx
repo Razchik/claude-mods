@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Replay Theater: records the file edits Claude makes in a turn, then lets you step through them in a pane,
-// one diff at a time. Modified 2026 (MODZ): Tidemark drawing, no card nobody asked for (/replay and the hub's row
+// one diff at a time. Modified 2026 (MODZ): Tidemark drawing, no card nobody asked for (/replay-theater and the hub's row
 // open it), what each change does (Claude's own words first, one Haiku call at most), the plan step each edit
 // served, the file around each edit, and a plain word on changes made by commands.
 
@@ -72,7 +72,7 @@ function archiveIo($: EngineInterface): ArchiveIo {
     }, log: line => $.ui.log(line, { to: 'debug' }), kept }
 }
 
-// Every open of the pane is a person's (a press, /replay, the hub's row): placed, it tells a running hub it holds
+// Every open of the pane is a person's (a press, /replay-theater, the hub's row): placed, it tells a running hub it holds
 // the panel, so the hub and every other pane step aside (kit/stage.ts).
 async function reportShown($: EngineInterface): Promise<void> {
   try {
@@ -148,7 +148,7 @@ function hookSession(on: On): void {
     setLang(await $.env.get('MODZ_LANG').catch(() => undefined))
     const r = await next(e)
     flags.cwd = e.cwd.replace(/\/$/, '')
-    await $.command.register({ name: 'replay', description: words().command, argumentHint: '[turns|sessions]' })
+    await $.command.register({ name: 'replay-theater', description: words().command, argumentHint: '[turns|sessions]' })
     await refreshTheme($)
     await writeHub($)
 
@@ -179,7 +179,7 @@ function hookSession(on: On): void {
   }).catch(($, e, next) => next(e))
 }
 
-// `/replay` opens the last turn; `/replay turns` this session's turns, `/replay sessions` the project's sessions.
+// `/replay-theater` opens the last turn; `/replay-theater turns` this session's turns, `/replay-theater sessions` the project's sessions.
 function hookCommand(on: On): void {
   // The transcript's path comes with the classic start, and again after /clear, a resume or a fork.
   on('classic.SessionStart', async ($, e, next) => {
@@ -188,7 +188,7 @@ function hookCommand(on: On): void {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'replay' }, async ($, e) => {
+  on('command.run', { command: 'replay-theater' }, async ($, e) => {
     if (await isSwitchedOff($)) return { text: 'Replay Theater is off. Turn it on with /mods.' }
     const list = String(e.args ?? '').trim().toLowerCase()
     if (list === 'turns' || list === 'sessions') {
@@ -219,7 +219,7 @@ function hookRecording(on: On): void {
   })
 
   // At the end of a main-loop turn the pending edits, and the commands that may have changed files, become the
-  // replay; nothing is shown until /replay or the hub's row asks.
+  // replay; nothing is shown until /replay-theater or the hub's row asks.
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     if (await isSwitchedOff($)) return r

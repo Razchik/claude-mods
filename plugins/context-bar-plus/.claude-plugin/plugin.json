@@ -1,7 +1,0 @@
-{
-  "name": "context-bar-plus",
-  "version": "0.3.0",
-  "description": "ContextLab's stacked context bar under the prompt, with the 5-hour and weekly plan limits (their reset countdowns and a pace tick) in the header; /context-bar-plus toggles it",
-  "author": { "name": "Razchik" },
-  "types": "./types/index.d.ts"
-}

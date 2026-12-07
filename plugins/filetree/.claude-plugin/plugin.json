@@ -1,7 +1,7 @@
 {
   "name": "filetree",
-  "version": "0.9.4",
-  "description": "An IDE-style file tree for Claude Code that shows what Claude is doing and where in files",
+  "version": "0.9.5",
+  "description": "A file tree that shows what Claude is reading and changing.",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Kurt Buhler"

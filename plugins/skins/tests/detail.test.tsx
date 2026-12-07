@@ -160,8 +160,8 @@ test('PowerShell gets the shell card and the clip as Bash does', async ($, on) =
   await desktop.unmount()
 
   // With the card off, long output is still clipped to its head and tail.
-  await $.command.run({ command: 'skin', args: 'shell off', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
-  await $.command.run({ command: 'skin', args: 'clip on', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+  await $.command.run({ command: 'skins', args: 'shell off', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+  await $.command.run({ command: 'skins', args: 'clip on', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
   const stdout = Array.from({ length: 40 }, (_, i) => `row ${i}`).join('\n')
   await $.ui.mount(toolResult(id, 'PowerShell', { stdout, stderr: '', interrupted: false }))
   expect(JSON.stringify(seen.at(-1))).toContain('lines hidden')

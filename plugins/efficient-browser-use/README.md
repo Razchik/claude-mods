@@ -4,6 +4,10 @@ Makes browser tasks cheaper. When Claude drives a browser, it takes a screenshot
 
 It was called Image Offload. It does the same job under a name that says where the saving is.
 
+## Token use
+
+The default `shrink` mode uses no tokens: screenshots are resized on your computer. `/efficient-browser-use describe` runs a Haiku subagent for each screenshot.
+
 ## What it watches
 
 - Browser pane screenshots (the built-in browser in the desktop app).
@@ -22,7 +26,7 @@ It was called Image Offload. It does the same job under a name that says where t
 
 The "Efficient Browser Use" pane opens by itself when the mod shrinks a picture.
 
-- Reopen it with every card from this chat: type `/efficient-browser pane` (or `/efficient-browser` with nothing after it), or press Open in `/mods`.
+- Reopen it with every card from this chat: type `/efficient-browser-use pane` (or `/efficient-browser-use` with nothing after it), or press Open in `/mods`.
 - If you close it, it stays closed until you ask for it again.
 - `"efficient-browser-use:hidden": true` in switches.json (the Shown/Hidden button in `/mods`) stops it opening by itself. The mod still shrinks pictures.
 
@@ -40,17 +44,17 @@ What it shows:
 
 ## Commands
 
-- `/efficient-browser`: status and tokens saved in this chat. It opens the pane too.
-- `/efficient-browser pane`: open the pane with every card from this chat.
-- `/efficient-browser full`: the next screenshot comes through at full size, then shrinking starts again.
-- `/efficient-browser describe`: a Haiku subagent writes each screenshot out in words, so Claude gets no picture. `/efficient-browser shrink` goes back.
-- `/efficient-browser scale 0.5`, `/efficient-browser min 512`: change the shrink.
+- `/efficient-browser-use`: status and tokens saved in this chat. It opens the pane too.
+- `/efficient-browser-use pane`: open the pane with every card from this chat.
+- `/efficient-browser-use full`: the next screenshot comes through at full size, then shrinking starts again.
+- `/efficient-browser-use describe`: a Haiku subagent writes each screenshot out in words, so Claude gets no picture. `/efficient-browser-use shrink` goes back.
+- `/efficient-browser-use scale 0.5`, `/efficient-browser-use min 512`: change the shrink.
 
 The `/mods` switchboard turns it off with `"efficient-browser-use": false` in `~/.claude/mods/switches.json`.
 
 ## Limits
 
 - Needs Windows PowerShell 5.1 (built into Windows 10 and 11). WebP pictures cannot be shrunk on Windows and pass as they are.
-- Describe mode loses exact positions. To click, Claude uses `read_page` or `find`, or you type `/efficient-browser full` and it takes the screenshot again.
+- Describe mode loses exact positions. To click, Claude uses `read_page` or `find`, or you type `/efficient-browser-use full` and it takes the screenshot again.
 - Pasted pictures in the prompt cannot be shrunk. A mod sees that they exist, but only a managed-settings install can read their bytes, and no hook can change the attachment list. The mod logs that they went by.
 - Do not load this mod and Image Offload at the same time. Both would shrink the same screenshot.

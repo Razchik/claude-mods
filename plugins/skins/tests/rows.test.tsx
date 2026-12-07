@@ -66,7 +66,7 @@ function spanColor(row: Found, text: string): unknown {
 
 const runSkin = ($: Engine, args: string) =>
   $.command.run({
-    command: 'skin',
+    command: 'skins',
     args,
     origin: { kind: 'composer' },
     presentation: { isFullscreen: false, columns: 100 },
@@ -103,7 +103,7 @@ function stubEngine(on: On, own: { env?: boolean; store?: boolean; toast?: boole
 
 async function startDesktop($: Engine, on: On) {
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
   on('config.list', () => ({ value: [] }))
 
@@ -304,7 +304,7 @@ test('a folded group ends in a ▸ that says a click opens it, > with ascii icon
   expect((await ends('▸')).found, 'and no ▸').toBe(false)
 })
 
-test('/skin expand on hands a folded group to Claude Code opened, /skin expand off draws the one-line group again', async ($, on) => {
+test('/skins expand on hands a folded group to Claude Code opened, /skins expand off draws the one-line group again', async ($, on) => {
   // What Claude Code is asked to draw, with the flag the skin left on it. It answers before
   // the stub, which draws every row that reaches it.
   const asked: boolean[] = []
@@ -335,7 +335,7 @@ test('/skin expand on hands a folded group to Claude Code opened, /skin expand o
   expect(await isLine(), 'expand off: the line is back').toBe(true)
 })
 
-test('/skin expand on: a click on the group’s line folds it to one line, a second click opens it again', async ($, on) => {
+test('/skins expand on: a click on the group’s line folds it to one line, a second click opens it again', async ($, on) => {
   stubEngine(on)
   await runSkin($, 'expand on')
 
@@ -418,7 +418,7 @@ test('on the desktop every prompt keeps the app message, with its copy and rewin
   }
 })
 
-test('/skin prompt right moves the outline to the right, and the settings pane moves it back', async ($, on) => {
+test('/skins prompt right moves the outline to the right, and the settings pane moves it back', async ($, on) => {
   stubEngine(on)
   const alignOf = async () => {
     const typed = await $.ui.mount({ ...SITE, surface: 'terminal', component: 'UserMessage', requestId: 'm1', props: { text: 'fix the build', origin: { kind: 'composer' }, isExpanded: false } })
@@ -438,7 +438,7 @@ test('/skin prompt right moves the outline to the right, and the settings pane m
   expect(await alignOf()).toBe('flex-start')
 })
 
-test('/skin prompt plain draws the prompt without an outline, and the settings pane cycles left, right, plain', async ($, on) => {
+test('/skins prompt plain draws the prompt without an outline, and the settings pane cycles left, right, plain', async ($, on) => {
   stubEngine(on)
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const press = async () => {
@@ -629,7 +629,7 @@ test('the turn footer names the time in the skin’s words', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /^◆ .+ in 1m 4s$/ })).toBeDefined()
 })
 
-test('/skin words claude hands Claude Code’s own spinner and footer words through, /skin words skin takes the skin’s back', async ($, on) => {
+test('/skins words claude hands Claude Code’s own spinner and footer words through, /skins words skin takes the skin’s back', async ($, on) => {
   stubEngine(on)
 
   const spinner = () =>
@@ -712,7 +712,7 @@ test('the agent’s design tool saves a skin and it applies at once', async ($, 
   expect(refused.deny).toContain('built-in')
 })
 
-test('/skin with no argument opens the settings pane', async ($, on) => {
+test('/skins with no argument opens the settings pane', async ($, on) => {
   stubEngine(on)
 
   const answer = await runSkin($, '')
@@ -1150,7 +1150,7 @@ test('the band offers Compact, nudges at 70% context, and compacts on a press', 
   })
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, percent: 85 }, rateLimits: [] } }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
 
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
@@ -1232,7 +1232,7 @@ test('the band draws each meter on its own, sized to its words, spread evenly be
   expect(await spreadsEvenly(line)).toBe(true)
 })
 
-test('/skin compact off leaves the band to the meters, compact on brings the button back', async ($, on) => {
+test('/skins compact off leaves the band to the meters, compact on brings the button back', async ($, on) => {
   bandEngine(on)
   await startDesktop($, on)
 
@@ -1266,7 +1266,7 @@ test('cards draw no background of their own', async ($, on) => {
   expect(svg?.props.source).not.toContain('background:')
 })
 
-test('/skin gallery opens a pane with every element, numbered, on both surfaces', async ($, on) => {
+test('/skins gallery opens a pane with every element, numbered, on both surfaces', async ($, on) => {
   stubEngine(on)
 
   expect((await runSkin($, 'gallery')).text).toBeUndefined()
@@ -1280,7 +1280,7 @@ test('/skin gallery opens a pane with every element, numbered, on both surfaces'
   }
 })
 
-test('/skin settings keeps the common switches in view, hides the rest behind More, and explains each in plain words', async ($, on) => {
+test('/skins settings keeps the common switches in view, hides the rest behind More, and explains each in plain words', async ($, on) => {
   stubEngine(on)
   await runSkin($, '')
 
@@ -1319,7 +1319,7 @@ test('on a light Claude Code theme the skin draws dark text for a light backgrou
   stubEngine(on)
   on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'enum', value: 'light', provider: { kind: 'engine' }, isLocked: false }] as never }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
 
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
@@ -1388,7 +1388,7 @@ test('an auto theme follows the system, and SKINS_THEME overrides the setting', 
   // macOS answers "does not exist" when the system is light.
   on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: 'The domain/default pair does not exist' } as never }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
 
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
@@ -1408,7 +1408,7 @@ test('SKINS_THEME still decides when an organization policy keeps the theme sett
     throw new Error('settings are not available to this plugin')
   })
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
 
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
@@ -1422,7 +1422,7 @@ test('a theme set mid-session is drawn at once, though the settings list still h
   on('config.list', () => ({ value: [{ ...THEME_AUTO[0], value: 'light' }] as never }))
   on('config.set', ($, e) => ({ value: e.value }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
 
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
@@ -1442,7 +1442,7 @@ test('an auto theme follows the system when it changes mid-session', async ($, o
       : { exitCode: 1, stdout: '', stderr: 'The domain/default pair does not exist' }) as never,
   }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
 
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
@@ -1456,7 +1456,7 @@ test('an auto theme follows the system when it changes mid-session', async ($, o
   expect(spanColor(await after.find({ type: 'Text', text: /Bash/ }), 'Bash')).toBe('#ededed')
 })
 
-test('/skin pin keeps a look to this folder, /skin unpin returns to the default', async ($, on) => {
+test('/skins pin keeps a look to this folder, /skins unpin returns to the default', async ($, on) => {
   const store: Record<string, unknown> = {}
   stubEngine(on, { store: true })
   on('store.get', ($, e) => ({ value: store[e.key] }))
@@ -1465,7 +1465,7 @@ test('/skin pin keeps a look to this folder, /skin unpin returns to the default'
     return { value: undefined }
   })
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
   on('config.list', () => ({ value: [] }))
 
@@ -1496,7 +1496,7 @@ test('the first row of a new session loads the saved prefs again, without classi
   })
   on('session.id', () => ({ value: session }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
   on('config.list', () => ({ value: [] }))
   const note = { message: { type: 'user', content: [{ type: 'text', text: 'hi' }] } } as never
@@ -1566,7 +1566,7 @@ test('/resume loads the saved prefs from the hook session id, before any row is 
   })
   on('session.id', () => ({ value: 's1' }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
   on('config.list', () => ({ value: [] }))
   on('classic.SessionStart', () => ({}) as never)
@@ -1622,7 +1622,7 @@ test('quiet output folds a read-only call to its row, a failure to its error lin
   expect(await loud.find({ type: 'Text', text: 'built' })).toBeDefined()
 })
 
-test('/skin copy copies the last reply and says so, or says there is nothing yet', async ($, on) => {
+test('/skins copy copies the last reply and says so, or says there is nothing yet', async ($, on) => {
   stubEngine(on, { toast: true })
   const copied: string[] = []
   const toasts: string[] = []
@@ -1668,7 +1668,7 @@ test('a session start asks nothing of the network and shows no update or star no
     return { value: { status: 200, ok: true, headers: {}, text: '{ "version": "9.9.9" }' } as never }
   })
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
   on('config.list', () => ({ value: [] }))
 
@@ -1686,7 +1686,7 @@ test('a session start waits for the design tool to be listed, so the first turn 
   const clock = stubEngine(on)
   const order: string[] = []
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', async () => {
     await clock.sleep(200)
     order.push('listed')
@@ -1711,7 +1711,7 @@ test('a session start waits at most a second for a design tool that is never lis
   let listed = () => {}
   let isStarted = false
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', ($, e) => {
     registered.push(e)
 
@@ -1744,7 +1744,7 @@ test('a design tool that fails to register is logged to the debug log, and the r
     return { value: undefined }
   })
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ deny: 'refused in a test' }))
   on('config.list', () => {
     themeReads += 1
@@ -2515,7 +2515,7 @@ test('long shell output folds to its head and tail on the terminal, each stream 
   expect(await whole.find({ key: 'fold-output' })).toBeUndefined()
 })
 
-test('/skin shell off gives shell output back to Claude Code on both surfaces', async ($, on) => {
+test('/skins shell off gives shell output back to Claude Code on both surfaces', async ($, on) => {
   stubEngine(on)
   const [id = ''] = await ranShells($, on, ['pnpm build'])
   const output = { stdout: 'built', stderr: '', interrupted: false }
@@ -2539,7 +2539,7 @@ test('/skin shell off gives shell output back to Claude Code on both surfaces', 
   expect(await background.find({ type: 'Text', text: 'stock row' })).toBeDefined()
 })
 
-test('/skin calm stills the spinner, drops the rail, folds read-only output and keeps failures whole', async ($, on) => {
+test('/skins calm stills the spinner, drops the rail, folds read-only output and keeps failures whole', async ($, on) => {
   stubEngine(on)
   const [look = '', loud = ''] = await ranShells($, on, ['git status', 'pnpm build'])
 
@@ -2570,7 +2570,7 @@ test('/skin calm stills the spinner, drops the rail, folds read-only output and 
   expect(await built.find({ type: 'Text', text: 'built' })).toBeDefined()
 })
 
-test('/skin calm off puts back the settings it changed, and keeps changes made meanwhile', async ($, on) => {
+test('/skins calm off puts back the settings it changed, and keeps changes made meanwhile', async ($, on) => {
   stubEngine(on)
   const [look = ''] = await ranShells($, on, ['git status'])
 

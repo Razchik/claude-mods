@@ -34,24 +34,27 @@ const MODS: readonly Mod[] = [
   { name: 'handoff', title: 'Handoff (Refresh)', what: 'Moves a long chat to a fresh one', pane: false, hide: true, ask: true, tip: '/refresh to show it' },
   { name: 'screen-share', title: 'Screen-Share Mode', what: 'Hides emails, phones and amounts on screen', pane: false, hide: false, ask: false, tip: '/screen-share to hide private data' },
   { name: 'brain-dump', title: 'Brain-Dump Shaper', what: 'Turns long rambling prompts into clear briefs', pane: false, hide: false, ask: false, tip: '' },
-  { name: 'reflect', title: 'Reflect', what: 'Saves your corrections as lasting rules', pane: false, hide: false, ask: false, tip: '' },
-  { name: 'hq', title: 'HQ', what: 'Task progress bar above the prompt, plus a card per subagent', pane: true, hide: true, ask: true, tip: '/hq to open' },
-  { name: 'chat-inventory', title: 'Chat Inventory', what: 'Connectors, files and skills this chat used', pane: true, hide: true, ask: true, tip: '/inventory to open' },
+  { name: 'rule-saver', title: 'Rule Saver', what: 'Saves your corrections as lasting rules', pane: false, hide: false, ask: false, tip: '' },
+  { name: 'task-progress', title: 'Task Progress', what: 'Task progress bar above the prompt, plus a card per subagent', pane: true, hide: true, ask: true, tip: '/task-progress to open' },
+  { name: 'chat-inventory', title: 'Chat Inventory', what: 'Connectors, files and skills this chat used', pane: true, hide: true, ask: true, tip: '/chat-inventory to open' },
 ]
 
 // Names a mod no longer goes by, and what replaced it. A copy still found on disk is
 // listed as a leftover (no switches), not hidden: it keeps running until it is removed.
-const RETIRED: Readonly<Record<string, string>> = { 'helper-desk': 'HQ', 'cache-clock': 'Cache Manager' }
+const RETIRED: Readonly<Record<string, string>> = {
+  'helper-desk': 'Task Progress', hq: 'Task Progress', 'cache-clock': 'Cache Manager', 'research-router': 'Search Distiller',
+  'blast-radius': 'Command Guard', 'model-router': 'Model Picker', reflect: 'Rule Saver', 'context-bar-plus': 'Usage Bar',
+}
 
 // The pane groups mods under these headings. A mod not named here goes under Other.
 const SECTIONS = ['Work', 'Safety', 'Meters', 'Look', 'Other'] as const
 type Section = (typeof SECTIONS)[number]
 const SECTION_OF: Readonly<Record<string, Section>> = {
-  hq: 'Work', 'chat-inventory': 'Work', handoff: 'Work', 'brain-dump': 'Work', reflect: 'Work',
-  'context-distiller': 'Work', 'model-router': 'Work', 'research-router': 'Work', 'replay-theater': 'Work',
+  'task-progress': 'Work', 'chat-inventory': 'Work', handoff: 'Work', 'brain-dump': 'Work', 'rule-saver': 'Work',
+  'context-distiller': 'Work', 'model-picker': 'Work', 'search-distiller': 'Work', 'replay-theater': 'Work',
   'efficient-browser-use': 'Work', 'effort-optimizer': 'Work', filetree: 'Work',
-  'secret-vault': 'Safety', 'blast-radius': 'Safety', checkpoint: 'Safety', 'screen-share': 'Safety',
-  'cache-manager': 'Meters', 'context-bar-plus': 'Meters', 'savings-proof': 'Meters',
+  'secret-vault': 'Safety', 'command-guard': 'Safety', checkpoint: 'Safety', 'screen-share': 'Safety',
+  'cache-manager': 'Meters', 'usage-bar': 'Meters', 'savings-proof': 'Meters',
   skins: 'Look',
 }
 const sectionOf = (name: string): Section => SECTION_OF[name] ?? 'Other'
@@ -704,7 +707,7 @@ export const register: Register = on => {
         </Box>
         <Box marginTop={1} flexDirection="column" borderStyle="round" paddingX={1} width={cols}>
           <Text bold>Now</Text>
-          <Text wrap="truncate-end">{summary + ' DBG' + String(await $.clock.now()) + String(await $.fs.exists(claudeDirOf($) + '/mods/status/hq.json'))}</Text>
+          <Text wrap="truncate-end">{summary + ' DBG' + String(await $.clock.now()) + String(await $.fs.exists(claudeDirOf($) + '/mods/status/task-progress.json'))}</Text>
           {talking.map(m => (
             <Text key={`now-${m.name}`} color={TONE_COLOR[status[m.name]!.tone]} wrap="truncate-end">
               {`${m.title}: ${status[m.name]!.detail}`}

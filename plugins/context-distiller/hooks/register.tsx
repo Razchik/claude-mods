@@ -86,7 +86,7 @@ const FILE_READ_MAX = 4_000_000
 
 // Tools whose exact output the next step depends on (page refs, the app's own tools, other mods' tools).
 const SKIP_SERVER =
-  /^mcp__(ccd_[a-z_]+|hq|chat-relay|handoff|plugin-authoring|mods|Claude_Browser|claude-in-chrome|Control_Chrome|computer-use|playwright|Claude_Code_iOS_Simulator|terminal|visualize|scheduled-tasks|mcp-registry)__/
+  /^mcp__(ccd_[a-z_]+|task-progress|chat-relay|handoff|plugin-authoring|mods|Claude_Browser|claude-in-chrome|Control_Chrome|computer-use|playwright|Claude_Code_iOS_Simulator|terminal|visualize|scheduled-tasks|mcp-registry)__/
 const SKIP_TOOL = /__(read_page|find|screenshot|show_widget|read_widget_context|render-ui|read_me|create_view|guide)$/i
 
 // Fields almost no task reads: pictures, styling, and html or rich-text copies of a plain field.
@@ -109,10 +109,11 @@ const NOTE_MAX = 12_000
 
 // ---------- pane ----------
 const PANE = 'haiku'
-const PANE_TITLE = 'Haiku hand-offs'
+const PANE_TITLE = 'Context Distiller'
 const CARDS = { plugin: 'context-distiller', key: 'cards' } as const
 const OPEN = { plugin: 'context-distiller', key: 'open' } as const
 const OFF = { plugin: 'context-distiller', key: 'off' } as const
+const SHELL = { plugin: 'context-distiller', key: 'shell' } as const
 const CARDS_MAX = 30
 const CARDS_ALL = 150
 // Notes kept per card, and drawn when one is open (one drawing draws at most 100,000 characters).
@@ -176,7 +177,7 @@ const claudeDirOf = ($: EngineInterface) => claudeDir || `${fromRoot($)}/.claude
 let off = false
 let polling = false
 // The chat id of the newest session.start: the 3-second poll checks that chat's /mods Open file, so after
-// /clear or a resume it looks for the new chat's file, as HQ does.
+// /clear or a resume it looks for the new chat's file, as Task Progress does.
 let currentSid = ''
 // The chat's folder, for paths a shell command names from it.
 let cwd = ''
@@ -1102,6 +1103,34 @@ async function chooseModel($: EngineInterface, path: string, stat: { mtimeMs: nu
   })()
   decisions.set(key, deciding)
   return deciding
+}
+
+// The two questions before shell output that is no single file is distilled. Asked once per chat: every command is
+// different, so a question per command would never stop. A yes or no is kept in the chat's state; a dismissed
+// question (or nobody to ask) passes that one output and asks again next time. null: pass the output as it ran.
+let askingShell: Promise<Choice | null> | null = null
+async function chooseShellModel($: EngineInterface): Promise<Choice | null> {
+  const { value: kept } = await $.state.get(SHELL)
+  if (kept) return kept === 'no' ? null : kept
+  askingShell ??= (async (): Promise<Choice | null> => {
+    try {
+      const yes = await $.ui.ask('Distill big command output in this chat?', { options: ['Yes', 'No'], header: 'Distill' })
+      if (yes !== 'Yes') {
+        await $.state.set(SHELL, 'no')
+        return null
+      }
+      const model = await $.ui.ask('Which model should distill command output?', { options: ['Haiku', 'Sonnet'], header: 'Model' })
+      const choice: Choice = /sonnet/i.test(model) ? 'sonnet' : 'haiku'
+      await $.state.set(SHELL, choice)
+      return choice
+    } catch (err) {
+      await log($, 'file', 'ask', err)
+      return null
+    }
+  })().finally(() => {
+    askingShell = null
+  })
+  return askingShell
 }
 
 // The file's notes for this task (kept in memory or on disk, or fresh from Haiku), in place of `before` tokens of
@@ -2203,6 +2232,12 @@ async function bashPart(
     const out = await fileNotes($, { ...e, file_path: file }, before, 'Bash', signal, `whole cat over the limit (~${fmt(before)} tokens, limit ${fmt(MIN_TOKENS)})`)
     return out === null ? ran : bashAnswer(r, out)
   }
+
+  const choice = await chooseShellModel($)
+  if (!choice) {
+    await log($, 'file', 'pass', `Bash output not distilled, the person did not say yes: ${clip(cmd, 200)}`)
+    return ran
+  }
   const task = await purpose($, e.agentId)
 
   // Any other read: save the whole output, and give notes on it. A Read of the saved file reuses these notes.
@@ -2210,7 +2245,7 @@ async function bashPart(
   await $.fs.write(saved, text)
   const stat = await $.fs.stat(saved)
   const key = notesKey(saved, stat, task)
-  const got = await notesFor($, saved, key, () => makeNotes($, outputSource(saved, cmd, text), before, clip(cmd.replace(/\s+/g, ' ').trim(), 80), signal, task))
+  const got = await notesFor($, saved, key, () => makeNotes($, outputSource(saved, cmd, text), before, clip(cmd.replace(/\s+/g, ' ').trim(), 80), signal, task, choice))
   if (!got) return ran
   return bashAnswer(r, await recordFile($, { ...e, file_path: saved, tool: 'Bash' }, { ...got.notes, before }, got.how))
 }
@@ -2222,7 +2257,7 @@ async function bashPart(
 const MASCOT_PX = 56
 
 // The Haiku reader: a round teal reader with glasses and a sprout, holding a page. Smooth shapes, not pixel
-// rects, so it never reads as HQ's crab. It moves (eyes scan, page bobs, sprout sways) only while
+// rects, so it never reads as Task Progress's crab. It moves (eyes scan, page bobs, sprout sways) only while
 // Haiku is working; at rest it stands still.
 function mascotSvg(working: boolean) {
   const motion = working

@@ -28,7 +28,7 @@ for (const surface of SURFACES) {
     await $.turn.complete({ answer: 'Rica ederim.', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
     await clock.advance(4 * MINUTE_MS)
 
-    const opening = $.command.run({ command: 'replay', args: '' })
+    const opening = $.command.run({ command: 'replay-theater', args: '' })
     await clock.advance(OPEN_WAIT_MS)
     await opening
     const pane = await $.ui.mount(paneOf(surface))

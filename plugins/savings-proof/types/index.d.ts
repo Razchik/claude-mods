@@ -27,7 +27,7 @@ export type Row = {
   saved: number
   /** Output tokens (a Stably line) are priced at the output price, all others at the input price. */
   tokenKind: 'input' | 'output'
-  /** A mod that saves dollars, not tokens (Model Router), says so in cost_usd. Null when it did not. */
+  /** A mod that saves dollars, not tokens (Model Picker), says so in cost_usd. Null when it did not. */
   usd: { before: number | null; after: number | null; saved: number } | null
   /**
    * Dollars this action saved before helpers: cost_usd.saved, else output tokens x the output price,

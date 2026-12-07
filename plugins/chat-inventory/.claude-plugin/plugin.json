@@ -1,7 +1,7 @@
 {
   "name": "chat-inventory",
-  "version": "0.5.3",
-  "description": "A side pane, In this chat, that lists the to-do list, connectors, context files and skills this chat used",
+  "version": "0.5.4",
+  "description": "Lists the to-dos, connectors, files and skills this chat used.",
   "author": {
     "name": "Ben AI",
     "url": "https://www.benai.co"

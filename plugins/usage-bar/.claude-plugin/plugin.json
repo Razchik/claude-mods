@@ -1,0 +1,7 @@
+{
+  "name": "usage-bar",
+  "version": "0.3.1",
+  "description": "Shows what fills the context window, and your plan limits.",
+  "author": { "name": "Razchik" },
+  "types": "./types/index.d.ts"
+}

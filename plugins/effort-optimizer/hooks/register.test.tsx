@@ -10,8 +10,10 @@ function mockAll(on: any, w: World) {
   on('config.list', async () => ({ value: [] }))
   on('session.messages', async () => ({ value: [{ role: 'assistant', text: 'Done.', toolUses: [] }] }))
   on('session.usage', async () => ({ value: { context: {}, rateLimits: [{ kind: 'five_hour', percentUsed: w.usage, resetsAt: '2030-01-01T00:00:00Z' }] } }))
-  on('model.complete', async () => {
+  on('model.complete', async (_: unknown, e: { model: string }) => {
     w.judged += 1
+    // The pick is a small job: it goes to Haiku.
+    expect(e.model).toBe('haiku')
     return { value: { isAnswered: true, text: '{"level": "max", "why": "big job"}', usage: {} } }
   })
   on('ui.status', async () => ({ value: undefined }))

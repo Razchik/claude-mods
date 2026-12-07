@@ -90,7 +90,7 @@ const allAtom = atom({ plugin: 'skins', key: 'showAll' } as const, false)
 const touchedAtom = atom({ plugin: 'skins', key: 'touched' } as const, {} as Record<string, Touch>)
 // Per drawing, the blocks the person unfolded.
 const foldsAtom = atom({ plugin: 'skins', key: 'folds' } as const, [] as string[])
-// The main loop's last answer, for `/skin copy`.
+// The main loop's last answer, for `/skins copy`.
 const lastReplyAtom = atom({ plugin: 'skins', key: 'lastReply' } as const, '')
 
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write'])
@@ -105,7 +105,7 @@ type Active = { prefs: Prefs; skin: Skin; custom: Record<string, CustomSkin> }
 const NO_STATS: TurnStats = { tools: 0, added: 0, removed: 0 }
 
 async function activeSkin($: EngineInterface): Promise<Active | null> {
-  // The /mods switch: off draws Claude Code's own look everywhere, as /skin off does.
+  // The /mods switch: off draws Claude Code's own look everywhere, as /skins off does.
   if (await isSwitchedOff($)) {
     return null
   }
@@ -260,7 +260,7 @@ const lookOf = (
   prefs: active.prefs,
   surface,
   ...(surface !== 'terminal' && ui.Svg !== undefined ? { svg: ui.Svg } : {}),
-  // `/skin copy off` takes every copy button away.
+  // `/skins copy off` takes every copy button away.
   ...(copy === undefined || !active.prefs.copy ? {} : { copy }),
 })
 
@@ -507,7 +507,7 @@ async function savePrefs($: EngineInterface, prefs: Prefs): Promise<void> {
   await $.store.set('folders', withFolder(folders, await $.session.cwd(), prefs))
 }
 
-// /skin pin, unpin and share: this folder's own look, or the default.
+// /skins pin, unpin and share: this folder's own look, or the default.
 async function runFolderCommand($: EngineInterface, word: string): Promise<string> {
   const folder = await $.session.cwd()
   const custom = await read($, customAtom)
@@ -642,13 +642,13 @@ export const register: Register = on => {
   let isWorking = false
   let ticker: Timer | undefined
   let countdownTicker: Timer | undefined
-  // The width the last reply was drawn at, shown by /skin list to tune table sizing.
+  // The width the last reply was drawn at, shown by /skins list to tune table sizing.
   let lastColumns: number | undefined
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
-      name: 'skin',
-      description: 'Open the skin settings, or /skin <name | list | help | off>',
+      name: 'skins',
+      description: 'Open the skin settings, or /skins <name | list | help | off>',
       argumentHint: '[help | gallery | copy | copy code | name | list | off | calm | pin | unpin | share | rail | tables | shimmer | band | countdown | clip | markdown | quiet | charts | math | commands | shell | highlight | hints | links | fold | expand | compact | icons | prompt | words]',
       immediate: true,
     })
@@ -829,7 +829,7 @@ export const register: Register = on => {
     return { result: outcome.text }
   })
 
-  on('command.run', { command: 'skin' }, async ($, e) => {
+  on('command.run', { command: 'skins' }, async ($, e) => {
     if (e.args.trim() === '') {
       await $.ui.open({ id: SETTINGS, title: 'Skins', focus: true, closeOnEscape: true })
 
@@ -940,7 +940,7 @@ export const register: Register = on => {
     const ui = $.ui.resolve(e)
 
     if (active === null) {
-      return <ui.Text>The gallery shows a skin. Pick one with /skin first.</ui.Text>
+      return <ui.Text>The gallery shows a skin. Pick one with /skins first.</ui.Text>
     }
 
     const look = lookOf(ui, active, e.surface)
@@ -1093,7 +1093,7 @@ export const register: Register = on => {
       const shell = shellResultOf(e.props.output, e.props.isErrored)
 
       if (shell !== null) {
-        // `/skin fold off`, or the person's `▾ N more`, shows the output whole.
+        // `/skins fold off`, or the person's `▾ N more`, shows the output whole.
         const isWhole = !look.prefs.fold || look.folds?.open.has(OUTPUT_FOLD) === true
         const fold = isWhole ? null : { head: CLIP_HEAD, tail: CLIP_TAIL }
 
@@ -1182,12 +1182,12 @@ export const register: Register = on => {
   })
 
   // A slash command's output (`/cost`, `/context`, a plugin's) drawn the way a reply is: its
-  // tables and code as cards, a run of `key: value` lines as a table. /skin's own rows are
+  // tables and code as cards, a run of `key: value` lines as a table. /skins's own rows are
   // already the skin's.
   on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
     const active = await activeSkin($)
 
-    if (active === null || !active.prefs.commands || active.prefs.tables === 'off' || e.props.isErrored || e.props.command === 'skin') {
+    if (active === null || !active.prefs.commands || active.prefs.tables === 'off' || e.props.isErrored || e.props.command === 'skins') {
       return next(e)
     }
 

@@ -2,6 +2,10 @@
 
 Records the file edits Claude makes in a turn, then lets you step through them one by one as colored diffs. From the same pane you can go back through any earlier turn of this session and through this project's finished sessions, read from the transcripts Claude Code already keeps. It never blocks, changes or delays an edit.
 
+## Token use
+
+At most one Haiku request per turn, the first time you open a replay with steps that have no description. Everything else is free.
+
 ## Install
 
 From this repo's marketplace. It is an optional mod: the install script skips it unless you pass `-All` / `--all` or already have it installed (then it is updated).
@@ -14,9 +18,9 @@ This is MODZ's Replay Theater as readable source, with Windows support for large
 
 ## What you see
 
-Nothing appears on its own: no card is drawn after a turn. The `/replay` opens it (and the MODZ panel's **Replay** row, if you run that panel).
+Nothing appears on its own: no card is drawn after a turn. The `/replay-theater` opens it (and the MODZ panel's **Replay** row, if you run that panel).
 
-**The pane**, from `/replay` or the MODZ row:
+**The pane**, from `/replay-theater` or the MODZ row:
 
 - A header with the age of the turn, `4 edits in 4 files`, the lines added and removed, and the request that started the turn.
 - **Edits in order**: numbered circles for each step (the current one filled, finished ones checked, upcoming ones as rings), each with its file, folder and `+N -N`.
@@ -34,9 +38,9 @@ In the terminal the same information is text, with the diff in Claude Code's own
 
 ## Commands
 
-- `/replay` opens the pane for the last turn's edits.
-- `/replay turns` opens the list of this session's turns that edited files.
-- `/replay sessions` opens the list of this project's sessions.
+- `/replay-theater` opens the pane for the last turn's edits.
+- `/replay-theater turns` opens the list of this session's turns that edited files.
+- `/replay-theater sessions` opens the list of this project's sessions.
 
 ## Settings
 

@@ -15,7 +15,7 @@ const MAX_BYTES = 3_500_000
 const TAIL_LINES = 20_000
 const DETAIL_CHARS = 6000
 
-// /savings sample reads the 5 test lines in test/, as if it were this time and this chat.
+// /savings-proof sample reads the 5 test lines in test/, as if it were this time and this chat.
 const SAMPLE_NOW = Date.parse('2026-11-02T12:00:00Z')
 const SAMPLE_CHAT = 'sample-chat-1'
 
@@ -225,8 +225,9 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (
 // Image Offload became Efficient Browser Use. Context Distiller merged Read Router, Connector Reader and Web Fetch
 // Cache; the old three keep their own names, so old and new numbers stay apart.
 const MOD_NAMES: Record<string, string> = {
-  'jev-model-router': 'Model Router',
-  'model-router': 'Model Router',
+  'jev-model-router': 'Model Picker',
+  'model-router': 'Model Picker',
+  'model-picker': 'Model Picker',
   'jev-compaction': 'Haiku Compaction',
   'haiku-compaction': 'Haiku Compaction',
   'image-offload': 'Efficient Browser Use',
@@ -824,7 +825,7 @@ async function refresh($: EngineInterface, force: boolean) {
       lastSig = sig
       if (!sample) scanMore = scanMore || unread(wantedChats(lastParse.kept))
     }
-    // /savings never waits for chat files: the 3 s poll reads them, a batch at a time, while the
+    // /savings-proof never waits for chat files: the 3 s poll reads them, a batch at a time, while the
     // pane is drawn. A chat file read once is checked again once a minute (it changes every turn).
     if (force || sample || !lastParse) return
     if (!scanMore && now - checkedAt < 60_000) return
@@ -1008,7 +1009,7 @@ export const register: Register = on => {
     await isWin($)
     prevTokens = null
     lastSig = ''
-    await $.command.register({ name: 'savings', description: 'Open Savings Proof: tokens the mods saved today and in this chat', immediate: true })
+    await $.command.register({ name: 'savings-proof', description: 'Open Savings Proof: tokens the mods saved today and in this chat', immediate: true })
     try {
       sid = await $.session.id()
     } catch {
@@ -1026,7 +1027,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'savings' }, async ($, e) => {
+  on('command.run', { command: 'savings-proof' }, async ($, e) => {
     if (off) return { text: 'Savings Proof is off. Turn it on with /mods.' }
     const arg = e.args.trim().toLowerCase()
     sample = arg === 'sample'
@@ -1034,7 +1035,7 @@ export const register: Register = on => {
     await openPane($)
     return {
       text: sample
-        ? 'Opened Savings Proof with the 5 sample lines. This is test data, not the real ledger. Type /savings to go back.'
+        ? 'Opened Savings Proof with the 5 sample lines. This is test data, not the real ledger. Type /savings-proof to go back.'
         : 'Opened Savings Proof.',
     }
   })
@@ -1066,7 +1067,7 @@ export const register: Register = on => {
     if (el === 'hide') {
       await setHidden($, true)
       try {
-        $.ui.toast('Savings Proof hidden. Type /savings or open /mods to show it.')
+        $.ui.toast('Savings Proof hidden. Type /savings-proof or open /mods to show it.')
       } catch {
         // The toast is only a hint.
       }

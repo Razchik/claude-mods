@@ -29,7 +29,7 @@ const SAMPLE = { durationMs: 134_000, files: 3, tests: 'pass' as const }
 // Notices that outrank this one on the shared line above the prompt.
 const cacheTaxNotice = { plugin: 'cache-tax', key: 'notice' } as const
 const knowNotice = { plugin: 'you-should-know', key: 'notice' } as const
-const reflectNotice = { plugin: 'reflect', key: 'notice' } as const
+const ruleSaverNotice = { plugin: 'rule-saver', key: 'notice' } as const
 const budgetNotice = { plugin: 'session-budget', key: 'notice' } as const
 const testBadgeNotice = { plugin: 'test-badge', key: 'notice' } as const
 const handoffNotice = { plugin: 'handoff', key: 'notice' } as const
@@ -176,7 +176,7 @@ async function runCommand($: EngineInterface, args: string, config: PingConfig):
 async function hasLouderNotice($: EngineInterface): Promise<boolean> {
   const others: { value?: unknown }[] = [
     await $.state.get(cacheTaxNotice as never), await $.state.get(knowNotice as never),
-    await $.state.get(reflectNotice as never), await $.state.get(budgetNotice as never),
+    await $.state.get(ruleSaverNotice as never), await $.state.get(budgetNotice as never),
     await $.state.get(testBadgeNotice as never), await $.state.get(handoffNotice as never),
     await $.state.get(planNotice as never),
   ]

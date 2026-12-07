@@ -25,7 +25,7 @@ function oldSession() {
 
 test('the person’s words are prompts; what the engine wrote in their place is not', () => {
   expect(promptText('  Rename greet  ')).toBe('Rename greet')
-  expect(promptText('<command-name>/replay</command-name>\n<command-args>sessions</command-args>')).toBe('/replay sessions')
+  expect(promptText('<command-name>/replay-theater</command-name>\n<command-args>sessions</command-args>')).toBe('/replay-theater sessions')
   expect(promptText('<system-reminder>x</system-reminder>')).toBe('')
   expect(promptText('<local-command-stdout>done</local-command-stdout>')).toBe('')
   expect(promptText('[Request interrupted by user]')).toBe('')
@@ -38,7 +38,7 @@ test('torn lines are skipped and counted; results are parsed only for kept calls
   const main = eventsOf(TEXTS.old, MAIN)
 
   expect(main.skipped).toBe(1)
-  expect(main.events.filter(event => event.kind === 'prompt').map(event => (event as { text: string }).text)).toEqual(['Rename greet to welcome everywhere', 'Add a changelog', '/replay sessions'])
+  expect(main.events.filter(event => event.kind === 'prompt').map(event => (event as { text: string }).text)).toEqual(['Rename greet to welcome everywhere', 'Add a changelog', '/replay-theater sessions'])
   expect(main.events.some(event => event.kind === 'result' && event.id === 'e2' && event.isError)).toBe(true)
   const reader = newReader(MAIN)
   expect(eventsOfLine('{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"unknown","content":"big"}]}}', reader)).toEqual([])

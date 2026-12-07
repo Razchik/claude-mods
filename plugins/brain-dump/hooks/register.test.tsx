@@ -146,7 +146,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.prompt.submit({ text: longDump, origin: { kind: 'composer' }, wait: false } as never)
     expect(asks, 'no offer when off').toBe(0)
     expect(passed[0], 'the dump goes through as typed').toBe(longDump)
-    const said = await $.command.run({ command: 'shape', args: '' } as never)
+    const said = await $.command.run({ command: 'brain-dump', args: '' } as never)
     expect(JSON.stringify(said), 'the command says it is off').toContain('Turn it on with /mods')
   })
 }

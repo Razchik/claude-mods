@@ -1,0 +1,18 @@
+{
+  "name": "rule-saver",
+  "version": "0.3.1",
+  "description": "Offers to save your corrections as lasting rules.",
+  "author": {
+    "name": "Ben AI",
+    "url": "https://www.benai.co"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "rules_folder": {
+      "type": "string",
+      "title": "Rules folder",
+      "description": "The folder where Save to vault writes rule notes, for example ~/Documents/rules. Leave empty to be asked once and have the answer remembered.",
+      "default": ""
+    }
+  }
+}

@@ -1,4 +1,0 @@
-{
-  "description": "Blast Radius: a tool.call hook that holds risky Bash and PowerShell commands, and draws their blast radius above the prompt.",
-  "modules": ["./register.tsx"]
-}

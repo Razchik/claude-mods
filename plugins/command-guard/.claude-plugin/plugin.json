@@ -1,0 +1,17 @@
+{
+  "name": "command-guard",
+  "version": "0.1.2",
+  "description": "Stops commands that could lose your work, and shows what would be lost.",
+  "author": {
+    "name": "Anthropic (claude-code-playground); adapted by Faik Emre Partal (MODZ)",
+    "url": "https://github.com/partalemre/MODZ"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "mods",
+    "safety",
+    "git",
+    "powershell"
+  ],
+  "types": "./types/index.d.ts"
+}

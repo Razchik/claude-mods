@@ -54,7 +54,7 @@ for (const [size, columns] of Object.entries(WIDTHS)) {
       const world = newWorld()
       world.theme = theme
       const clock = await setup($, on, world)
-      const opening = $.command.run({ command: 'replay', args: '' })
+      const opening = $.command.run({ command: 'replay-theater', args: '' })
       await clock.advance(200)
       await opening
       console.log(`@@TREE@@${size}-empty-${theme}@@` + JSON.stringify(await (await $.ui.mount(paneAt('desktop', columns))).drawn()))

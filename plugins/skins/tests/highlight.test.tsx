@@ -172,7 +172,7 @@ function stub(on: On) {
 }
 
 const skin = ($: Engine, args: string) =>
-  $.command.run({ command: 'skin', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+  $.command.run({ command: 'skins', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
 
 type Span = { props: { color?: string }; children?: readonly unknown[] }
 

@@ -16,7 +16,7 @@ async function press(pane: any, clock: any, key: string): Promise<void> {
 }
 
 for (const surface of SURFACES) {
-  test(`${surface}: /replay sessions lists the project's sessions with date, title, turns and edits`, async ($: any, on: any) => {
+  test(`${surface}: /replay-theater sessions lists the project's sessions with date, title, turns and edits`, async ($: any, on: any) => {
     const world = newWorld()
     const clock = await startWithArchive($, on, world)
     await replayCommand($, clock, 'sessions')

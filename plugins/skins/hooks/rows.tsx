@@ -294,7 +294,7 @@ export function desktopSpinnerRow(look: Look, Svg: SvgElement, mode: SpinnerMode
 // typed and each line break becomes a hard break. Leading spaces become no-break spaces,
 // which indent the same without turning the line into a code block. Brackets and
 // parentheses are character references instead: escaped, `\(` and `\[` open math in the
-// desktop app's Markdown, whether or not `/skin math` is on.
+// desktop app's Markdown, whether or not `/skins math` is on.
 const REFERENCES: Readonly<Record<string, string>> = { '(': '&#40;', ')': '&#41;', '[': '&#91;', ']': '&#93;' }
 
 export const literal = (text: string): string =>
@@ -306,8 +306,8 @@ export const literal = (text: string): string =>
 
 // Your message in a rounded outline sized to what you typed, so it stands apart from
 // replies without taking the full width. Images it carried follow below it, drawn by
-// Claude Code. `/skin prompt right` puts it on the right, where the desktop app draws it,
-// and `/skin prompt plain` drops the outline for the skin's prompt marker.
+// Claude Code. `/skins prompt right` puts it on the right, where the desktop app draws it,
+// and `/skins prompt plain` drops the outline for the skin's prompt marker.
 // On the desktop app the text is the app's own Markdown, which can be selected and copied;
 // a prompt too long for one Markdown block keeps the Text.
 export function promptRow(look: Look, text: string, images?: ReturnType<Ui['Text']>) {
@@ -938,7 +938,7 @@ function meterView(look: Look, meters: readonly Meter[]) {
 
 // The band above the prompt: the meters, spread evenly, and a Compact button that becomes
 // the main action, with a word on why, once the context is full enough to be worth it.
-// `/skin compact off` drops the button and the word, and the meters take the whole width.
+// `/skins compact off` drops the button and the word, and the meters take the whole width.
 export function usageBand(look: Look, meters: readonly Meter[], canCompact: boolean, compact: () => void) {
   const { Box, Text, Button } = look.ui
   const { palette } = look.skin

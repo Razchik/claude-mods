@@ -343,6 +343,8 @@ async function restart($: EngineInterface) {
 
 // Once a second: moves the countdown while the band shows.
 async function tick($: EngineInterface) {
+  // During a turn the band is not drawn, and a redraw would restart the animations of the other rows above the prompt.
+  if (working) return
   const c = await getClock($)
   if (!c || off || hidden || !c.lastEnd) return
   const now = await $.clock.now()

@@ -60,6 +60,9 @@ function mockAll(on: On, w: World) {
     const numLines = content.split('\n').length
     return { text: content, result: { type: 'text', file: { filePath: e.file_path, content, numLines, startLine: 1, totalLines: numLines } } }
   })
+  // Core's own Bash: every command prints the big file's text.
+  const onBash = on as unknown as (event: string, match: object, hook: () => Promise<unknown>) => void
+  onBash('tool.call', { tool: 'Bash' }, async () => ({ text: BIG, result: { stdout: BIG, stderr: '', interrupted: false } }))
   const state: Record<string, unknown> = {}
   const addr = (e: unknown) => { const r = ((e as { ref?: { plugin?: string; key?: string } }).ref ?? e) as { plugin?: string; key?: string }; return `${r.plugin}/${r.key}` }
   on('state.get', async ($, e) => ({ value: { value: state[addr(e)] } }) as never)
@@ -71,8 +74,50 @@ function mockAll(on: On, w: World) {
 
 type Call = (input: Record<string, unknown>) => Promise<{ text?: string; result?: { file?: { content?: string } } } | undefined>
 
+// Two different commands that read, and whose output is no single file.
+const SEARCH = 'grep -rn north /Users/test/project/reports'
+const OTHER = 'grep -rn quarterly /Users/test/project/reports'
+const QUESTION = 'Distill big command output in this chat?'
+
 for (const surface of ['desktop', 'terminal'] as const) {
-  test(`the question names the file, and no skips distilling with no model call (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+  const shell = async ($: Parameters<TestBody>[0], on: On, w: World) => {
+    mockAll(on, w)
+    mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    return (command: string, id: string) => ($.tool.call as unknown as Call)({ tool: 'Bash', tool_use_id: id, command })
+  }
+
+  test(`big command output asks once, and no skips it for the whole chat (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['No'])
+    const run = await shell($, on, w)
+    const out = await run(SEARCH, 'b1')
+    await run(OTHER, 'b2')
+    expect(w.asked, 'one question for the chat').toEqual([QUESTION])
+    expect(w.models, 'no model call after a no').toEqual([])
+    expect(JSON.stringify(out), 'the output came through as printed').not.toContain('Context Distiller')
+  })
+
+  test(`a yes and a model hold for later commands (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['Yes', 'Sonnet'])
+    const run = await shell($, on, w)
+    await run(SEARCH, 'b1')
+    const second = await run(OTHER, 'b2')
+    expect(w.asked).toEqual([QUESTION, 'Which model should distill command output?'])
+    expect(w.models.length, 'both outputs were distilled').toBe(2)
+    expect(w.models.every(m => /sonnet/.test(m)), 'with the chosen model').toBe(true)
+    expect(JSON.stringify(second)).toContain('Sonnet (a helper model)')
+  })
+
+  test(`a dismissed question passes that output and asks again (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([])
+    const run = await shell($, on, w)
+    await run(SEARCH, 'b1')
+    await run(OTHER, 'b2')
+    expect(w.asked).toEqual([QUESTION, QUESTION])
+    expect(w.models).toEqual([])
+  })
+
+  test(`the question names the file, and no skips distilling with no model call (${surface})`,{ timeoutMs: 30000 }, async ($, on) => {
     const w = world(['No'])
     mockAll(on, w)
     const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })

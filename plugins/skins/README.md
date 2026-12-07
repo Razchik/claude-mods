@@ -1,28 +1,28 @@
 # skins
 
-Skins for Claude Code: tool calls with icons and timings, edits as diff cards, tables, code and Mermaid charts as cards, and seventeen skins you can swap live with `/skin`. By hellosverre ([claude-skins](https://github.com/hellosverre/claude-skins), MIT), changed for this collection (see the end).
+Skins for Claude Code: tool calls with icons and timings, edits as diff cards, tables, code and Mermaid charts as cards, and seventeen skins you can swap live with `/skins`. By hellosverre ([claude-skins](https://github.com/hellosverre/claude-skins), MIT), changed for this collection (see the end).
 
 ## Install
 
-Install it from this collection (see the root README), then restart Claude Code. The **noir** skin is on; type `/skin` to change it.
+Install it from this collection (see the root README), then restart Claude Code. The **noir** skin is on; type `/skins` to change it.
 
 ## Use
 
-`/skin help` lists every command in Claude Code; `/skin list` shows every skin and setting.
+`/skins help` lists every command in Claude Code; `/skins list` shows every skin and setting.
 
 **Skins**
 
 | Command | What it does |
 |---|---|
-| `/skin` | Settings: pick a skin with a live preview, toggle parts, repaint any colour |
-| `/skin <name>` | Switch skin (names below) |
-| `/skin list` | Every skin, yours included, and every setting |
-| `/skin help` | Every command, in a table |
-| `/skin off` · `on` | Back to Claude Code's own drawing, or skins back on |
-| `/skin gallery` | Every element the skin draws, numbered, to point at |
-| `/skin pin` · `unpin` · `share` | Give this folder its own look, drop it, or make it the default |
-| `/skin copy` · `copy code` | Copy Claude's last reply, or just its last code block |
-| `/skin calm` · `calm off` | No motion, one line per tool row, read-only output folded, failures always whole; `calm off` puts back what you had |
+| `/skins` | Settings: pick a skin with a live preview, toggle parts, repaint any colour |
+| `/skins <name>` | Switch skin (names below) |
+| `/skins list` | Every skin, yours included, and every setting |
+| `/skins help` | Every command, in a table |
+| `/skins off` · `on` | Back to Claude Code's own drawing, or skins back on |
+| `/skins gallery` | Every element the skin draws, numbered, to point at |
+| `/skins pin` · `unpin` · `share` | Give this folder its own look, drop it, or make it the default |
+| `/skins copy` · `copy code` | Copy Claude's last reply, or just its last code block |
+| `/skins calm` · `calm off` | No motion, one line per tool row, read-only output folded, failures always whole; `calm off` puts back what you had |
 
 Built-in skins: `noir`, `tokyo-night`, `dracula`, `catppuccin`, `rose-pine`, `nord`, `gruvbox`,
 `kanagawa`, `everforest`, `one-dark`, `one-dark-pro-darker`, `solarized`, `night-owl`, `ayu`, `github`, `mono`, `terminal`.
@@ -31,19 +31,19 @@ Built-in skins: `noir`, `tokyo-night`, `dracula`, `catppuccin`, `rose-pine`, `no
 
 | Command | What it does |
 |---|---|
-| `/skin tables on/text/off` | Tables as cards, as selectable text on the desktop, or Claude Code's own |
-| `/skin prompt left/right/plain` | In the terminal, which side your prompt's outline sits on, or a plain leading marker. The outline is drawn in the skin's optional `border` colour, or `muted` where a skin does not set one. The desktop keeps Claude Code's own messages, with copy and rewind |
-| `/skin words claude/skin` | Whose words the spinner and the turn footer show: Claude Code's own, or the skin's (the default) |
-| `/skin code skin/accent` | How inline code reads: in the skin's own colour on its band (the default), or as an accent red word on the band, as Notion draws it |
-| `/skin icons unicode/ascii` | The icon set, and ASCII-only diagrams in the terminal |
+| `/skins tables on/text/off` | Tables as cards, as selectable text on the desktop, or Claude Code's own |
+| `/skins prompt left/right/plain` | In the terminal, which side your prompt's outline sits on, or a plain leading marker. The outline is drawn in the skin's optional `border` colour, or `muted` where a skin does not set one. The desktop keeps Claude Code's own messages, with copy and rewind |
+| `/skins words claude/skin` | Whose words the spinner and the turn footer show: Claude Code's own, or the skin's (the default) |
+| `/skins code skin/accent` | How inline code reads: in the skin's own colour on its band (the default), or as an accent red word on the band, as Notion draws it |
+| `/skins icons unicode/ascii` | The icon set, and ASCII-only diagrams in the terminal |
 
-**Parts**, each switched with `/skin <part> on` or `off`:
+**Parts**, each switched with `/skins <part> on` or `off`:
 
 | Part | What it does |
 |---|---|
 | `rail` | The coloured rail beside tool rows |
 | `shimmer` | The band of light across the spinner word |
-| `band` | The usage meters above the prompt; off by default here (context-bar-plus draws the same meters) |
+| `band` | The usage meters above the prompt; off by default here (usage-bar draws the same meters) |
 | `countdown` | Time left on each limit in the band |
 | `compact` | The Compact button in the band, with a nudge from 70% context (on by default) |
 | `clip` | Trim Claude Code's own shell output to its head and tail |
@@ -66,7 +66,7 @@ it as your own `my-<skin>`. Choices are remembered across sessions.
 
 ## One Dark Pro Darker
 
-`/skin one-dark-pro-darker` takes the code colours of the One Dark Pro Darker editor theme: text `#abb2bf`, comments `#7f848e`, keywords `#c678dd`, strings `#98c379`, numbers `#d19a66`, functions `#61afef`, types `#e5c07b`, variables and properties `#e06c75`, cards on `#1e2227`. A skin can carry its own `syntax` colours for code; they win over the ones taken from its palette, and apply on a dark background only (on a light one, and in the terminal's own colours, the palette is used).
+`/skins one-dark-pro-darker` takes the code colours of the One Dark Pro Darker editor theme: text `#abb2bf`, comments `#7f848e`, keywords `#c678dd`, strings `#98c379`, numbers `#d19a66`, functions `#61afef`, types `#e5c07b`, variables and properties `#e06c75`, cards on `#1e2227`. A skin can carry its own `syntax` colours for code; they win over the ones taken from its palette, and apply on a dark background only (on a light one, and in the terminal's own colours, the palette is used).
 
 The terminal's background is not drawn by skins. It comes from the terminal's colour scheme: choose One Dark Pro Darker there (its background is `#23272e`) to match.
 
@@ -76,14 +76,14 @@ The terminal's background is not drawn by skins. It comes from the terminal's co
 |---|---|---|
 | Tool calls | Icon per kind, spinner while running, lines changed, time taken. `▸` opens the row: the call's input in full and its answer (a read's text with line numbers, a search's matches, the shell card, the diff); a failed call opens by itself | A node on the turn's rail, with the same `▸` |
 | Edits | Diff card with `+N −M` and numbered lines | Claude Code's own diff |
-| Shell commands | Terminal card with status, stderr apart, long output folded; paths, numbers and error, warning and pass words coloured | Card with the command, the output coloured the same way, `✓` or `✗ exit N`, stderr in red under its own label, each stream folded to 8 + 4 lines (`/skin shell off` for Claude Code's own) |
+| Shell commands | Terminal card with status, stderr apart, long output folded; paths, numbers and error, warning and pass words coloured | Card with the command, the output coloured the same way, `✓` or `✗ exit N`, stderr in red under its own label, each stream folded to 8 + 4 lines (`/skins shell off` for Claude Code's own) |
 | Quiet output (off by default) | Reads, searches and read-only commands fold to one row; a failure keeps its error line | The same |
 | Tables | Card with header rule, zebra rows, colour swatches | Cell grid with a header band |
-| Charts | ` ```mermaid ` as a card: flowchart, xy, pie, gantt, timeline, journey, kanban, mindmap, quadrant, radar, sankey, gitGraph, treemap, packet, block, architecture, C4 | The same seventeen drawn in cells, ASCII with `/skin icons ascii` |
+| Charts | ` ```mermaid ` as a card: flowchart, xy, pie, gantt, timeline, journey, kanban, mindmap, quadrant, radar, sankey, gitGraph, treemap, packet, block, architecture, C4 | The same seventeen drawn in cells, ASCII with `/skins icons ascii` |
 | Math | `$$…$$`, `\[…\]` and ` ```math ` as a typeset card: fractions, roots, sums and integrals with limits, matrices, aligned lines; `$…$` inline turns into Unicode | Fractions and limits stacked in cells, inline `$…$` as Unicode |
 | Command output | `/cost`, `/context` and plugin output: tables, code and `key: value` runs as cards | The same as cell grids |
 | Alerts and task lists | `> [!NOTE]` as a titled box, `- [ ]` with ticks and a done count | The same |
-| Code blocks | Card with language, line numbers, highlighting; shell blocks keep the Run button | Framed, the language on the frame, highlighted in the skin's colours: TS/JS, JSON, shells, PowerShell, Python, Rust, Go, C/C++, C#, F#, Java, YAML, TOML, HTML/XML, CSS, SQL, diff, Markdown, Lua (`/skin highlight off` for Claude Code's own) |
+| Code blocks | Card with language, line numbers, highlighting; shell blocks keep the Run button | Framed, the language on the frame, highlighted in the skin's colours: TS/JS, JSON, shells, PowerShell, Python, Rust, Go, C/C++, C#, F#, Java, YAML, TOML, HTML/XML, CSS, SQL, diff, Markdown, Lua (`/skins highlight off` for Claude Code's own) |
 | Spinner | Animated icon per phase | The skin's word with a band of light |
 | Above the prompt | Context and plan-limit rings, Compact button, nudge at 70% | Block meters, same button |
 | Your prompts | Claude Code's own, so copy, rewind and selection stay | Rounded outline, or a plain marker |
@@ -96,7 +96,7 @@ Every card has a Copy button (tables also `as text`, the table as drawn; a reply
 drawing changes: the stored conversation and what the model reads are untouched. Agents, plan mode
 and the permission prompt keep Claude Code's own drawing.
 
-**Chart hints.** While charts are on, Claude gets a short model-only note (about 130 tokens, estimated from its 458 characters) saying ` ```mermaid ` fences draw here, so it reaches for a chart when one reads better. Never for headless `claude -p` runs. `/skin hints off` drops it and keeps charts drawing.
+**Chart hints.** While charts are on, Claude gets a short model-only note (about 130 tokens, estimated from its 458 characters) saying ` ```mermaid ` fences draw here, so it reaches for a chart when one reads better. Never for headless `claude -p` runs. `/skins hints off` drops it and keeps charts drawing.
 
 **Light and dark.** Every skin has both and follows Claude Code's theme. On `auto` it follows your
 terminal (`COLORFGBG`) or the system. Force one with `SKINS_THEME=light` or `SKINS_THEME=dark`.

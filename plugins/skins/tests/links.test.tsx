@@ -27,7 +27,7 @@ function stub(on: On, env: Record<string, string> = {}, copied: string[] = []) {
   })
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, percent: 42 }, rateLimits: [] } }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('command.register', () => ({ value: { command: 'skins' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
   on('config.list', () => ({ value: [] }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
@@ -37,7 +37,7 @@ function stub(on: On, env: Record<string, string> = {}, copied: string[] = []) {
 const start = ($: Engine) => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
 
 const skin = ($: Engine, args: string) =>
-  $.command.run({ command: 'skin', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+  $.command.run({ command: 'skins', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
 
 const reply = (text: string, surface: 'terminal' | 'desktop' = 'terminal', requestId = 'm1') =>
   ({ ...SITE, surface, component: 'AssistantMessage', requestId, props: { text, isFirstOfReply: true } }) as const
@@ -158,7 +158,7 @@ test('files this turn created or edited take their colour in rows and prose, unt
 
 const TABLE = '| Skin | Accent |\n|---|---|\n| noir | white |\n| nord | frost |'
 
-test('a table copies as markdown or as drawn, and /skin copy off takes the buttons away', async ($, on) => {
+test('a table copies as markdown or as drawn, and /skins copy off takes the buttons away', async ($, on) => {
   const copied: string[] = []
   stub(on, {}, copied)
   await start($)

@@ -1,5 +1,5 @@
 export type BrainDumpState = {
-  /** False after /shape turns the mod off. Mirrors the store. */
+  /** False after /brain-dump turns the mod off. Mirrors the store. */
   enabled: boolean
 }
 

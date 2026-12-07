@@ -29,7 +29,7 @@ export const DEFAULT_PREFS: Prefs = {
   calm: null,
 }
 
-// The on/off settings, by the word /skin and the settings pane use for each. Tables have a
+// The on/off settings, by the word /skins and the settings pane use for each. Tables have a
 // third state, `text`, so they are switched on their own.
 export const TOGGLES = {
   rail: 'rail',
@@ -125,7 +125,7 @@ export function parsePrefs(raw: unknown, names: readonly string[]): Prefs {
   }
 }
 
-// /skin calm: no motion, one line per tool row, read-only output folded. What it changes is
+// /skins calm: no motion, one line per tool row, read-only output folded. What it changes is
 // kept, so calm off puts back what was there before. Failures stay whole either way
 // (register.tsx draws them past quiet while calm is on).
 export function withCalm(current: Prefs, on: boolean): Prefs {
@@ -154,7 +154,7 @@ export function markdownTable(head: readonly string[], rows: readonly (readonly 
 
 const isBuiltIn = (name: string): boolean => SKINS.some(skin => skin.name === name)
 
-// /skin list: the skins, then every setting, laid out as skin-code lays out its list.
+// /skins list: the skins, then every setting, laid out as skin-code lays out its list.
 // `extra` adds rows to the settings that the command reads from elsewhere.
 export function listing(current: Prefs, names: readonly string[], extra: readonly (readonly [string, string])[] = []): string {
   const mark = (name: string) => (name === current.skin ? `${name} (current)` : name)
@@ -200,13 +200,13 @@ export function listing(current: Prefs, names: readonly string[], extra: readonl
       ],
     ),
     '',
-    '`/skin <name>` picks a skin.',
+    '`/skins <name>` picks a skin.',
     '',
-    '`/skin help` shows the commands.',
+    '`/skins help` shows the commands.',
   ].join('\n')
 }
 
-// /skin help: every argument, laid out as skin-code lays out its help.
+// /skins help: every argument, laid out as skin-code lays out its help.
 export const helpText = (): string =>
   [
     'skins commands',
@@ -214,50 +214,50 @@ export const helpText = (): string =>
     markdownTable(
       ['Command', 'What it does'],
       [
-        ['`/skin`', 'open the settings'],
-        ['`/skin <name>`', 'switch to that skin'],
-        ['`/skin list`', 'every skin and setting'],
-        ['`/skin help`', 'these commands'],
-        ['`/skin off`', 'back to Claude Code\'s own look'],
-        ['`/skin on`', 'skins back on'],
-        ['`/skin gallery`', 'every element the skin draws, numbered'],
-        ['`/skin calm [on/off]`', 'no motion, one line per tool row, read-only output folded'],
-        ['`/skin copy` · `copy code`', 'copy the last reply, or its last code block'],
-        ['`/skin pin` · `unpin` · `share`', 'give this folder its own look, drop it, or make it the default'],
-        ['`/skin tables on/text/off`', 'tables as cards, as selectable text, or Claude Code\'s own'],
-        ['`/skin prompt left/right/plain`', 'which side your prompt\'s outline sits on, or a plain marker'],
-        ['`/skin words claude/skin`', 'whose words the spinner and the turn footer show'],
-        ['`/skin code skin/accent`', 'inline code in the skin\'s colour, or an accent red'],
-        ['`/skin icons unicode/ascii`', 'the icon set'],
-        ['`/skin rail on/off`', 'the coloured rail beside tool rows'],
-        ['`/skin shimmer on/off`', 'the band of light across the spinner word'],
-        ['`/skin band on/off`', 'the usage meters above the prompt'],
-        ['`/skin countdown on/off`', 'time left on each limit in the band'],
-        ['`/skin clip on/off`', 'trim Claude Code\'s own shell output to its head and tail'],
-        ['`/skin markdown on/off`', 'alerts and task lists drawn'],
-        ['`/skin quiet on/off`', 'fold reads, searches and read-only commands to one row'],
-        ['`/skin charts on/off`', 'Mermaid fences as charts'],
-        ['`/skin math on/off`', 'math typeset'],
-        ['`/skin commands on/off`', 'slash-command output as tables and cards'],
-        ['`/skin shell on/off`', 'shell output as a card'],
-        ['`/skin highlight on/off`', 'code blocks highlighted in the skin\'s colours'],
-        ['`/skin hints on/off`', 'tell Claude that charts draw here'],
-        ['`/skin links on/off`', 'URLs and paths as links'],
-        ['`/skin copy on/off`', 'Copy buttons on cards'],
-        ['`/skin fold on/off`', 'long blocks fold behind `▾ N more`'],
-        ['`/skin expand on/off`', 'open every group of reads and searches'],
-        ['`/skin compact on/off`', 'the Compact button in the band'],
+        ['`/skins`', 'open the settings'],
+        ['`/skins <name>`', 'switch to that skin'],
+        ['`/skins list`', 'every skin and setting'],
+        ['`/skins help`', 'these commands'],
+        ['`/skins off`', 'back to Claude Code\'s own look'],
+        ['`/skins on`', 'skins back on'],
+        ['`/skins gallery`', 'every element the skin draws, numbered'],
+        ['`/skins calm [on/off]`', 'no motion, one line per tool row, read-only output folded'],
+        ['`/skins copy` · `copy code`', 'copy the last reply, or its last code block'],
+        ['`/skins pin` · `unpin` · `share`', 'give this folder its own look, drop it, or make it the default'],
+        ['`/skins tables on/text/off`', 'tables as cards, as selectable text, or Claude Code\'s own'],
+        ['`/skins prompt left/right/plain`', 'which side your prompt\'s outline sits on, or a plain marker'],
+        ['`/skins words claude/skin`', 'whose words the spinner and the turn footer show'],
+        ['`/skins code skin/accent`', 'inline code in the skin\'s colour, or an accent red'],
+        ['`/skins icons unicode/ascii`', 'the icon set'],
+        ['`/skins rail on/off`', 'the coloured rail beside tool rows'],
+        ['`/skins shimmer on/off`', 'the band of light across the spinner word'],
+        ['`/skins band on/off`', 'the usage meters above the prompt'],
+        ['`/skins countdown on/off`', 'time left on each limit in the band'],
+        ['`/skins clip on/off`', 'trim Claude Code\'s own shell output to its head and tail'],
+        ['`/skins markdown on/off`', 'alerts and task lists drawn'],
+        ['`/skins quiet on/off`', 'fold reads, searches and read-only commands to one row'],
+        ['`/skins charts on/off`', 'Mermaid fences as charts'],
+        ['`/skins math on/off`', 'math typeset'],
+        ['`/skins commands on/off`', 'slash-command output as tables and cards'],
+        ['`/skins shell on/off`', 'shell output as a card'],
+        ['`/skins highlight on/off`', 'code blocks highlighted in the skin\'s colours'],
+        ['`/skins hints on/off`', 'tell Claude that charts draw here'],
+        ['`/skins links on/off`', 'URLs and paths as links'],
+        ['`/skins copy on/off`', 'Copy buttons on cards'],
+        ['`/skins fold on/off`', 'long blocks fold behind `▾ N more`'],
+        ['`/skins expand on/off`', 'open every group of reads and searches'],
+        ['`/skins compact on/off`', 'the Compact button in the band'],
       ],
     ),
     '',
-    '`/skin list` shows every skin and setting.',
+    '`/skins list` shows every skin and setting.',
     '',
-    '`/skin` opens the settings.',
+    '`/skins` opens the settings.',
   ].join('\n')
 
 const isToggle = (word: string): word is ToggleWord => Object.hasOwn(TOGGLES, word)
 
-// Every argument but none: with none, /skin opens the settings pane instead.
+// Every argument but none: with none, /skins opens the settings pane instead.
 export function runSkinCommand(args: string, current: Prefs, names: readonly string[]): Outcome {
   const [head = '', value] = args.trim().toLowerCase().split(/\s+/)
 
@@ -266,7 +266,7 @@ export function runSkinCommand(args: string, current: Prefs, names: readonly str
 
     return value === 'on' || value === 'off'
       ? changed({ ...current, [field]: value === 'on' }, `${head} ${value}`)
-      : refused(current, `usage: /skin ${head} on|off`)
+      : refused(current, `usage: /skins ${head} on|off`)
   }
 
   switch (head) {
@@ -288,30 +288,30 @@ export function runSkinCommand(args: string, current: Prefs, names: readonly str
         ? changed(withCalm(current, true), current.calm === null ? 'calm on' : 'calm is already on')
         : value === 'off'
           ? changed(withCalm(current, false), current.calm === null ? 'calm is already off' : 'calm off: your settings are back')
-          : refused(current, 'usage: /skin calm [on|off]')
+          : refused(current, 'usage: /skins calm [on|off]')
     case 'tables':
       return value === 'on' || value === 'text' || value === 'off'
         ? changed({ ...current, tables: value }, `tables ${value}`)
-        : refused(current, 'usage: /skin tables on|text|off')
+        : refused(current, 'usage: /skins tables on|text|off')
     case 'prompt':
       return value === 'left' || value === 'right' || value === 'plain'
         ? changed({ ...current, prompt: value }, `prompt ${value}`)
-        : refused(current, 'usage: /skin prompt left|right|plain')
+        : refused(current, 'usage: /skins prompt left|right|plain')
     case 'words':
       return value === 'claude' || value === 'skin'
         ? changed({ ...current, words: value }, `words: ${value}`)
-        : refused(current, 'usage: /skin words claude|skin')
+        : refused(current, 'usage: /skins words claude|skin')
     case 'code':
       return value === 'skin' || value === 'accent'
         ? changed({ ...current, code: value }, `code ${value}`)
-        : refused(current, 'usage: /skin code skin|accent')
+        : refused(current, 'usage: /skins code skin|accent')
     case 'icons':
       return value === 'unicode' || value === 'ascii'
         ? changed({ ...current, icons: value }, `icons: ${value}`)
-        : refused(current, 'usage: /skin icons unicode|ascii')
+        : refused(current, 'usage: /skins icons unicode|ascii')
     default:
       return names.includes(head)
         ? changed({ ...current, skin: head }, `skin: ${head}`)
-        : refused(current, `unknown skin "${head}". /skin list shows them, /skin help the commands`)
+        : refused(current, `unknown skin "${head}". /skins list shows them, /skins help the commands`)
   }
 }

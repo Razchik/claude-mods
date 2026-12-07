@@ -245,7 +245,7 @@ test('the design tool saves, applies, changes settings and deletes', async () =>
   expect(JSON.parse(runDesign({ action: 'show' }, start).text).current).toBe('noir')
 })
 
-test('/skin names a skin, switches parts, and refuses what it does not know', async () => {
+test('/skins names a skin, switches parts, and refuses what it does not know', async () => {
   expect(runSkinCommand('nord', DEFAULT_PREFS, NAMES).prefs.skin).toBe('nord')
   expect(runSkinCommand('default', DEFAULT_PREFS, NAMES).prefs.skin).toBe('off')
   expect(runSkinCommand('rail off', DEFAULT_PREFS, NAMES).prefs.rail).toBe(false)
@@ -255,13 +255,13 @@ test('/skin names a skin, switches parts, and refuses what it does not know', as
   expect(runSkinCommand('list', { ...DEFAULT_PREFS, skin: 'nord' }, NAMES).message).toContain('nord (current)')
 })
 
-test('/skin help lists every command in a table, and changes nothing', async () => {
+test('/skins help lists every command in a table, and changes nothing', async () => {
   const help = runSkinCommand('help', DEFAULT_PREFS, NAMES)
   expect(help.prefs).toBe(DEFAULT_PREFS)
   expect(help.channel).toBe('row')
   expect(help.message).toMatch(/\| Command +\| What it does +\|/)
   for (const word of Object.keys(TOGGLES)) {
-    expect(help.message).toContain(`\`/skin ${word} on/off\``)
+    expect(help.message).toContain(`\`/skins ${word} on/off\``)
   }
 })
 
@@ -277,7 +277,7 @@ test('tables are on, text or off, and a stored on/off from before still reads', 
   expect(parsePrefs({ tables: 'text' }, NAMES).tables).toBe('text')
   expect(parsePrefs({ tables: 'grid' }, NAMES).tables).toBe('on')
   expect(runSkinCommand('tables text', DEFAULT_PREFS, NAMES).prefs.tables).toBe('text')
-  expect(runSkinCommand('tables maybe', DEFAULT_PREFS, NAMES).message).toBe('usage: /skin tables on|text|off')
+  expect(runSkinCommand('tables maybe', DEFAULT_PREFS, NAMES).message).toBe('usage: /skins tables on|text|off')
   expect(runSkinCommand('list', { ...DEFAULT_PREFS, tables: 'text' }, NAMES).message).toMatch(/\| tables +\| text +\|/)
 })
 
@@ -290,7 +290,7 @@ test('the prompt sits left, right or plain, and anything else stored reads as le
   expect(runSkinCommand('prompt right', DEFAULT_PREFS, NAMES).prefs.prompt).toBe('right')
   expect(runSkinCommand('prompt left', { ...DEFAULT_PREFS, prompt: 'right' }, NAMES).prefs.prompt).toBe('left')
   expect(runSkinCommand('prompt plain', DEFAULT_PREFS, NAMES).prefs.prompt).toBe('plain')
-  expect(runSkinCommand('prompt up', DEFAULT_PREFS, NAMES).message).toBe('usage: /skin prompt left|right|plain')
+  expect(runSkinCommand('prompt up', DEFAULT_PREFS, NAMES).message).toBe('usage: /skins prompt left|right|plain')
   expect(runSkinCommand('list', { ...DEFAULT_PREFS, prompt: 'right' }, NAMES).message).toMatch(/\| prompt +\| right +\|/)
 })
 
@@ -302,7 +302,7 @@ test('words are the skin’s or Claude Code’s, and anything else stored reads 
   expect(parsePrefs({}, NAMES).words).toBe('skin')
   expect(runSkinCommand('words claude', DEFAULT_PREFS, NAMES).prefs.words).toBe('claude')
   expect(runSkinCommand('words skin', { ...DEFAULT_PREFS, words: 'claude' }, NAMES).prefs.words).toBe('skin')
-  expect(runSkinCommand('words mine', DEFAULT_PREFS, NAMES).message).toBe('usage: /skin words claude|skin')
+  expect(runSkinCommand('words mine', DEFAULT_PREFS, NAMES).message).toBe('usage: /skins words claude|skin')
   expect(runSkinCommand('words', DEFAULT_PREFS, NAMES).prefs.words).toBe('skin')
   expect(runSkinCommand('list', { ...DEFAULT_PREFS, words: 'claude' }, NAMES).message).toMatch(/\| words +\| claude +\|/)
 })
@@ -314,9 +314,9 @@ test('inline code is the skin’s colour or the accent red, and anything else st
   expect(parsePrefs({}, NAMES).code).toBe('skin')
   expect(runSkinCommand('code accent', DEFAULT_PREFS, NAMES).prefs.code).toBe('accent')
   expect(runSkinCommand('code skin', { ...DEFAULT_PREFS, code: 'accent' }, NAMES).prefs.code).toBe('skin')
-  expect(runSkinCommand('code red', DEFAULT_PREFS, NAMES).message).toBe('usage: /skin code skin|accent')
+  expect(runSkinCommand('code red', DEFAULT_PREFS, NAMES).message).toBe('usage: /skins code skin|accent')
   expect(runSkinCommand('list', { ...DEFAULT_PREFS, code: 'accent' }, NAMES).message).toMatch(/\| code +\| accent +\|/)
-  expect(runSkinCommand('help', DEFAULT_PREFS, NAMES).message).toContain('/skin code skin/accent')
+  expect(runSkinCommand('help', DEFAULT_PREFS, NAMES).message).toContain('/skins code skin/accent')
 })
 
 test('a palette’s body colour tells a light background from a dark one', async () => {
@@ -333,7 +333,7 @@ test('expand opens every tool group, is off by default, and anything but a boole
   expect(parsePrefs({}, NAMES).expand).toBe(false)
   expect(runSkinCommand('expand on', DEFAULT_PREFS, NAMES).prefs.expand).toBe(true)
   expect(runSkinCommand('expand off', { ...DEFAULT_PREFS, expand: true }, NAMES).prefs.expand).toBe(false)
-  expect(runSkinCommand('expand maybe', DEFAULT_PREFS, NAMES).message).toBe('usage: /skin expand on|off')
+  expect(runSkinCommand('expand maybe', DEFAULT_PREFS, NAMES).message).toBe('usage: /skins expand on|off')
   expect(runSkinCommand('list', { ...DEFAULT_PREFS, expand: true }, NAMES).message).toMatch(/\| expand +\| on +\|/)
 })
 
@@ -344,7 +344,7 @@ test('compact keeps the band’s Compact button by default, and anything but a b
   expect(parsePrefs({}, NAMES).compact).toBe(true)
   expect(runSkinCommand('compact off', DEFAULT_PREFS, NAMES).prefs.compact).toBe(false)
   expect(runSkinCommand('compact on', { ...DEFAULT_PREFS, compact: false }, NAMES).prefs.compact).toBe(true)
-  expect(runSkinCommand('compact maybe', DEFAULT_PREFS, NAMES).message).toBe('usage: /skin compact on|off')
+  expect(runSkinCommand('compact maybe', DEFAULT_PREFS, NAMES).message).toBe('usage: /skins compact on|off')
   expect(runSkinCommand('list', { ...DEFAULT_PREFS, compact: false }, NAMES).message).toMatch(/\| compact +\| off +\|/)
 })
 
@@ -751,7 +751,7 @@ test('quiet output covers reads, searches and read-only shell calls, and finds t
   expect(errorLine('one\ntwo\n')).toBe('two')
 })
 
-test('/skin copy takes the whole reply, or with code its last code block', async () => {
+test('/skins copy takes the whole reply, or with code its last code block', async () => {
   const reply = 'Try:\n\n```ts\nconst a = 1\n```\n\nor:\n\n```bash\npnpm build\n```'
 
   expect(copyOf(reply, false)).toEqual({ text: reply })

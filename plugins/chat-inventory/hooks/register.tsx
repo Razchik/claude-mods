@@ -18,8 +18,8 @@ const FILE_STEP = 5
 const SECTIONS = ['todo', 'connectors', 'files', 'skills'] as const
 const OFF_LINE = 'Turned off. Open /mods to turn it on.'
 const NO_PLAN = 'No to-do list yet. Claude makes one for jobs with 3 or more steps.'
-// The plan tool hq registers, and Claude's built-in list tools, all feed the To-do section.
-const PLAN_TOOL = 'mcp__hq__plan'
+// The plan tool task-progress registers, and Claude's built-in list tools, all feed the To-do section.
+const PLAN_TOOL = 'mcp__task-progress__plan'
 // The desktop app's own list tool and its wrap-up, which checks the open steps off.
 const UPDATE_PLAN = 'mcp__ccd_turn__update_plan'
 const WRAP_UP = 'mcp__ccd_turn__wrap_up'
@@ -28,7 +28,7 @@ const PLAN_TOOLS = new Set([PLAN_TOOL, UPDATE_PLAN, WRAP_UP, 'TodoWrite', 'TaskC
 const ACCENT = '#d97757'
 const INFO = '#2563eb'
 const GOOD = '#16a34a'
-// The same red hq uses for an error.
+// The same red task-progress uses for an error.
 const BAD = '#C5353E'
 
 const EMPTY: Inventory = { connectors: [], files: [], skills: [] }
@@ -354,7 +354,7 @@ function refresh($: EngineInterface) {
   }
 }
 
-/** Watches a plan tool call in the main chat, so the list works with hq off. */
+/** Watches a plan tool call in the main chat, so the list works with task-progress off. */
 async function watchPlan($: EngineInterface, call: Record<string, unknown> & { tool: string }, result: unknown, time: number) {
   if (!PLAN_TOOLS.has(call.tool) || call.agentId) return false
   let changed = false
@@ -663,7 +663,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     home = (await findPaths($)).home
     claudeDir = claudeDirOf($)
-    await $.command.register({ name: 'inventory', description: 'Show the connectors, files and skills this chat used', immediate: true })
+    await $.command.register({ name: 'chat-inventory', description: 'Show the connectors, files and skills this chat used', immediate: true })
     await readSwitch($)
     if (!switchTimer)
       switchTimer = $.clock.every(3000, () => {
@@ -677,7 +677,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'inventory' }, async $ => {
+  on('command.run', { command: 'chat-inventory' }, async $ => {
     if (off) return { text: 'Chat Inventory is off. Turn it on with /mods.' }
     if (hidden) await setHidden($, false)
     await openPane($)
@@ -763,7 +763,7 @@ export const register: Register = on => {
   on('ui.press', { plugin: 'chat-inventory', element: 'hide' }, async ($, e) => {
     await setHidden($, true)
     try {
-      $.ui.toast('Chat Inventory hidden. Type /inventory or open /mods to show it.')
+      $.ui.toast('Chat Inventory hidden. Type /chat-inventory or open /mods to show it.')
     } catch {
       // The toast is only a hint.
     }
@@ -970,7 +970,7 @@ export const register: Register = on => {
     }
     const doneCount = plan.steps.filter(st => st.status === 'completed').length
     const failedCount = plan.steps.filter(st => st.status === 'failed').length
-    // The progress bar: filled cells for done steps, in hq's colours; red when a step failed.
+    // The progress bar: filled cells for done steps, in task-progress's colours; red when a step failed.
     // One row the width of the pane: the bar takes what is left after the fixed-width percentage,
     // drawn as filled and empty blocks that grow in proportion, so it never wraps or overflows.
     const pct = plan.steps.length ? Math.round((doneCount / plan.steps.length) * 100) : 0

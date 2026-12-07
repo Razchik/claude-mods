@@ -1,7 +1,7 @@
 {
   "name": "skins",
-  "version": "0.6.4",
-  "description": "Skins for Claude Code: tool rows with icons, diff, table, math, Mermaid and shell cards, highlighted code, links, folding, a calm mode and seventeen themes, including One Dark Pro Darker. /skin swaps them live. Makes no network calls; the usage band is off by default",
+  "version": "0.6.5",
+  "description": "Themes and cleaner cards for tool output (/skins).",
   "author": {
     "name": "hellosverre",
     "url": "https://github.com/hellosverre"

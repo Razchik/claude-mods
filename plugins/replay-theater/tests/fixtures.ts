@@ -199,7 +199,7 @@ export async function settle(clock: any): Promise<void> {
 }
 
 export async function replayCommand($: any, clock: any, args: string): Promise<void> {
-  const opening = $.command.run({ command: 'replay', args })
+  const opening = $.command.run({ command: 'replay-theater', args })
   await clock.advance(REPLAY_WAIT_MS)
   await opening
   await settle(clock)

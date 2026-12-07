@@ -45,7 +45,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await v.find({ text: 'Chat Inventory' }), 'last row').toBeDefined()
     expect(await v.find({ text: /Off means off in every chat\. Hidden keeps it on but out of sight\. Changes apply within 3 seconds\./ }), 'footer').toBeDefined()
     expect(await v.find({ text: 'New mods appear here by themselves.' }), 'footer line on new mods').toBeDefined()
-    expect(await v.find({ text: 'HQ' }), 'HQ keeps its name').toBeDefined()
+    expect(await v.find({ text: 'Task Progress' }), 'Task Progress keeps its name').toBeDefined()
     expect(await v.find({ key: 'show-brain-dump' }), 'no Shown/Hidden on brain-dump').toBeUndefined()
     expect(await v.find({ text: '/cache-manager to show or hide' }), 'tip under Cache Manager').toBeDefined()
     expect(await v.find({ text: '/screen-share to hide private data' }), 'tip under Screen-Share').toBeDefined()
@@ -57,30 +57,30 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(JSON.parse(files[sw] ?? '{}'), 'cache-manager off').toEqual({ 'cache-manager': false })
     expect(await v.find({ text: 'Cache Manager is off in every chat.' }), 'note after the press').toBeDefined()
 
-    // HQ: Hide, then Show, which clears the flag and leaves the empty request file for this chat.
-    await v.press({ key: 'show-hq' })
-    expect(JSON.parse(files[sw] ?? '{}'), 'desk hidden').toEqual({ 'cache-manager': false, 'hq:hidden': true })
-    expect(find('/.claude/mods/.open-hq-sid-123'), 'no request on Hide').toBeUndefined()
-    await v.press({ key: 'show-hq' })
+    // Task Progress: Hide, then Show, which clears the flag and leaves the empty request file for this chat.
+    await v.press({ key: 'show-task-progress' })
+    expect(JSON.parse(files[sw] ?? '{}'), 'desk hidden').toEqual({ 'cache-manager': false, 'task-progress:hidden': true })
+    expect(find('/.claude/mods/.open-task-progress-sid-123'), 'no request on Hide').toBeUndefined()
+    await v.press({ key: 'show-task-progress' })
     expect(JSON.parse(files[sw] ?? '{}'), 'desk shown').toEqual({ 'cache-manager': false })
-    const ask = find('/.claude/mods/.open-hq-sid-123') ?? ''
+    const ask = find('/.claude/mods/.open-task-progress-sid-123') ?? ''
     expect(ask, 'request file has the session id').not.toBe('')
     expect(files[ask], 'request file is empty').toBe('')
 
     // Off: Shown/Hidden cannot be pressed for that mod, and On brings the key back out.
-    await v.press({ key: 'toggle-hq' })
-    expect(await v.find({ key: 'show-hq' }), 'no Shown/Hidden button while off').toBeUndefined()
+    await v.press({ key: 'toggle-task-progress' })
+    expect(await v.find({ key: 'show-task-progress' }), 'no Shown/Hidden button while off').toBeUndefined()
     expect(await v.find({ key: 'show-cache-manager' }), 'nor for Cache Manager, which is off').toBeUndefined()
-    expect(JSON.parse(files[sw] ?? '{}'), 'both off').toEqual({ 'cache-manager': false, 'hq': false })
+    expect(JSON.parse(files[sw] ?? '{}'), 'both off').toEqual({ 'cache-manager': false, 'task-progress': false })
     await v.press({ key: 'toggle-cache-manager' })
-    expect(JSON.parse(files[sw] ?? '{}'), 'cache-manager back on: key removed').toEqual({ 'hq': false })
+    expect(JSON.parse(files[sw] ?? '{}'), 'cache-manager back on: key removed').toEqual({ 'task-progress': false })
   })
 }
 
 const helpCommands = [
-  { name: 'hq', description: "Open Savvy's agents pane", source: 'plugin', plugin: 'hq' },
-  { name: 'skin', description: 'Swap the skin', source: 'plugin', plugin: 'skins' },
-  { name: 'savings', description: 'Show tokens saved', source: 'plugin', plugin: 'savings-proof' },
+  { name: 'task-progress', description: "Open Savvy's agents pane", source: 'plugin', plugin: 'task-progress' },
+  { name: 'skins', description: 'Swap the skin', source: 'plugin', plugin: 'skins' },
+  { name: 'savings-proof', description: 'Show tokens saved', source: 'plugin', plugin: 'savings-proof' },
   { name: 'clear', description: 'Clear the chat', source: 'builtin' },
   { name: 'mods', description: 'Open the Mods pane', source: 'plugin', plugin: 'mods' },
 ]
@@ -105,19 +105,19 @@ for (const [surface, bodyColumns] of [['desktop', 80], ['terminal', 80], ['deskt
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     const run = (await $.command.run({ command: 'mods', args: 'help' } as never)) as { text?: string }
     await clock.settle()
-    expect(run.text ?? '', 'text lists the mods commands').toMatch(/hq[\s\S]*\/hq/)
+    expect(run.text ?? '', 'text lists the mods commands').toMatch(/task-progress[\s\S]*\/task-progress/)
 
     const p = { ...(props as object), bodyColumns } as never
     const v = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props: p })
-    expect(await v.find({ text: '/skin' }), 'skin command').toBeDefined()
+    expect(await v.find({ text: '/skins' }), 'skin command').toBeDefined()
     expect(await v.find({ text: 'Swap the skin' }), 'its description').toBeDefined()
     expect(await v.find({ text: 'skins' }), 'grouped under its mod').toBeDefined()
     expect(await v.find({ text: '/clear' }), 'built-ins are not listed').toBeUndefined()
     expect(await v.find({ key: 'help' }), 'Back button').toBeDefined()
     await v.press({ key: 'help' })
-    expect(await v.find({ key: 'toggle-hq' }), 'back on the mod list').toBeDefined()
+    expect(await v.find({ key: 'toggle-task-progress' }), 'back on the mod list').toBeDefined()
     await v.press({ key: 'help' })
-    expect(await v.find({ text: '/savings' }), 'Help button opens help again').toBeDefined()
+    expect(await v.find({ text: '/savings-proof' }), 'Help button opens help again').toBeDefined()
   })
 }
 
@@ -186,23 +186,23 @@ for (const surface of ['desktop', 'terminal'] as const) {
 
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     const v = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props })
-    for (const name of ['hq', 'chat-inventory']) {
+    for (const name of ['task-progress', 'chat-inventory']) {
       expect(await v.find({ key: `open-${name}` }), `Open on ${name}`).toBeDefined()
     }
     expect(await v.find({ key: 'open-cache-manager' }), 'no Open on a band mod').toBeUndefined()
 
-    await v.press({ key: 'open-hq' })
-    const ask = find('/.claude/mods/.open-hq-sid-123') ?? ''
+    await v.press({ key: 'open-task-progress' })
+    const ask = find('/.claude/mods/.open-task-progress-sid-123') ?? ''
     expect(ask, 'open request written').not.toBe('')
     expect(files[ask], 'request file is empty').toBe('')
-    expect(await v.find({ text: 'HQ opens in this chat within 3 seconds.' }), 'note').toBeDefined()
+    expect(await v.find({ text: 'Task Progress opens in this chat within 3 seconds.' }), 'note').toBeDefined()
 
     // Hidden: Open cannot be pressed.
     await v.press({ key: 'show-chat-inventory' })
     expect(await v.find({ key: 'open-chat-inventory' }), 'no Open while hidden').toBeUndefined()
     // Off: Open cannot be pressed.
-    await v.press({ key: 'toggle-hq' })
-    expect(await v.find({ key: 'open-hq' }), 'no Open while off').toBeUndefined()
+    await v.press({ key: 'toggle-task-progress' })
+    expect(await v.find({ key: 'open-task-progress' }), 'no Open while off').toBeUndefined()
     await v.press({ key: 'show-chat-inventory' })
     expect(await v.find({ key: 'open-chat-inventory' }), 'Open again on an On and Shown mod').toBeDefined()
   })
@@ -220,9 +220,9 @@ const disk: Record<string, string> = {
   '/.claude/mods/not-a-mod/hooks/hooks.json': JSON.stringify({ hooks: {} }),
   '/.claude/mods/mods/.claude-plugin/plugin.json': JSON.stringify({ name: 'mods' }),
   '/.claude/mods/mods/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
-  '/.claude/mods/hq/.claude-plugin/plugin.json': JSON.stringify({ name: 'hq', description: 'long text' }),
-  '/.claude/mods/hq/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
-  '/.claude/mods/hq/hooks/register.tsx': "readSwitch('switches.json')",
+  '/.claude/mods/task-progress/.claude-plugin/plugin.json': JSON.stringify({ name: 'task-progress', description: 'long text' }),
+  '/.claude/mods/task-progress/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
+  '/.claude/mods/task-progress/hooks/register.tsx': "readSwitch('switches.json')",
   '/opt/extra/alpha-env/.claude-plugin/plugin.json': JSON.stringify({ name: 'alpha-env', description: 'Found through the env list' }),
   '/opt/extra/alpha-env/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
   '/opt/extra/alpha-env/hooks/register.tsx': "'switches.json'",
@@ -231,7 +231,7 @@ const disk: Record<string, string> = {
   '/.claude/plugins/cache/anthropic/cache-clock/0.4.0/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
   '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/.claude-plugin/plugin.json': JSON.stringify({ name: 'replay-theater', description: 'Replays each edit' }),
   '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
-  '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/hooks/register.tsx': "await $.command.register({ name: 'replay' })",
+  '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/hooks/register.tsx': "await $.command.register({ name: 'replay-theater' })",
   // Left in the cache after an uninstall: not installed, so not running, so not listed.
   '/.claude/plugins/cache/anthropic/helper-desk/0.5.0/.claude-plugin/plugin.json': JSON.stringify({ name: 'helper-desk' }),
   '/.claude/plugins/cache/anthropic/helper-desk/0.5.0/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
@@ -248,7 +248,7 @@ const disk: Record<string, string> = {
   '/.claude/dev-mods/sid-123/brand-new/hooks/register.tsx': "'switches.json'",
 }
 const dirs: Record<string, string[]> = {
-  '/.claude/mods': ['zeta-notes', 'plain-tool', 'not-a-mod', 'mods', 'hq'],
+  '/.claude/mods': ['zeta-notes', 'plain-tool', 'not-a-mod', 'mods', 'task-progress'],
   '/.claude/dev-mods/sid-123': ['brand-new'],
   '/.claude/plugins/cache': ['anthropic'],
   '/.claude/plugins/cache/anthropic': ['replay-theater', 'cache-clock', 'helper-desk'],
@@ -329,16 +329,16 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await v.find({ key: 'section-Look' }), 'no Look section while skins is absent').toBeUndefined()
 
     // Known ones keep their rows, names and extras.
-    expect(await v.find({ text: 'HQ' }), 'hq keeps its known name').toBeDefined()
+    expect(await v.find({ text: 'Task Progress' }), 'task-progress keeps its known name').toBeDefined()
     expect(await v.find({ text: 'long text' }), 'and its known description').toBeUndefined()
-    expect(await v.find({ key: 'open-hq' }), 'and its Open button').toBeDefined()
+    expect(await v.find({ key: 'open-task-progress' }), 'and its Open button').toBeDefined()
     expect(await v.find({ key: 'show-cache-manager' }), 'Cache Manager keeps Shown/Hidden').toBeDefined()
     expect(await v.find({ key: 'toggle-brain-dump' }), 'Brain-Dump keeps On/Off').toBeDefined()
     expect(await v.find({ key: 'show-zeta-notes' }), 'a new mod has no Shown/Hidden').toBeUndefined()
 
     // Order: by section (Work, Safety, Meters, Other); inside one, the old table, then new ones A to Z, then this chat's own, then leftovers.
     const order = (await v.findAll({ type: 'Box' })).map(b => b.key ?? '').filter(k => k.startsWith('row-')).map(k => k.slice(4))
-    expect(order, 'grouped by section').toEqual(['handoff', 'brain-dump', 'reflect', 'hq', 'chat-inventory', 'replay-theater', 'screen-share', 'cache-manager', 'alpha-env', 'plain-tool', 'zeta-notes', 'brand-new', 'cache-clock'])
+    expect(order, 'grouped by section').toEqual(['handoff', 'brain-dump', 'rule-saver', 'task-progress', 'chat-inventory', 'replay-theater', 'screen-share', 'cache-manager', 'alpha-env', 'plain-tool', 'zeta-notes', 'brand-new', 'cache-clock'])
 
     // A found mod switches like a known one.
     await v.press({ key: 'toggle-zeta-notes' })
@@ -349,9 +349,9 @@ for (const surface of ['desktop', 'terminal'] as const) {
     // A narrow pane still lists every row and keeps the buttons.
     await v.unmount()
     const n = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props: { ...(props as object), bodyColumns: 30 } as never })
-    expect(await n.find({ key: 'toggle-hq' }), 'narrow: On/Off still there').toBeDefined()
-    expect(await n.find({ key: 'show-hq' }), 'narrow: Shown/Hidden still there').toBeDefined()
-    expect(await n.find({ key: 'open-hq' }), 'narrow: Open still there').toBeDefined()
+    expect(await n.find({ key: 'toggle-task-progress' }), 'narrow: On/Off still there').toBeDefined()
+    expect(await n.find({ key: 'show-task-progress' }), 'narrow: Shown/Hidden still there').toBeDefined()
+    expect(await n.find({ key: 'open-task-progress' }), 'narrow: Open still there').toBeDefined()
   })
 }
 
@@ -407,10 +407,10 @@ for (const [surface, bodyColumns] of [['desktop', 80], ['terminal', 80], ['deskt
   test(`shows each mod's live status line, skips old and broken ones (${surface}, ${bodyColumns} columns)`, { timeoutMs: 20000 }, async ($, on) => {
     const now = new Date(2026, 9, 15, 21, 0).getTime()
     const files: Record<string, string> = {
-      '/Users/test/.claude/mods/status/hq.json': JSON.stringify({ detail: '2 of 5 steps done', tone: 'live', at: now - 5_000 }),
+      '/Users/test/.claude/mods/status/task-progress.json': JSON.stringify({ detail: '2 of 5 steps done', tone: 'live', at: now - 5_000 }),
       '/Users/test/.claude/mods/status/cache-manager.json': JSON.stringify({ detail: 'Cache cold', tone: 'warn', at: now - 60_000 }),
       '/Users/test/.claude/mods/status/checkpoint.json': JSON.stringify({ detail: 'from yesterday', tone: 'ok', at: now - 86_400_000 }),
-      '/Users/test/.claude/mods/status/reflect.json': '{not json',
+      '/Users/test/.claude/mods/status/rule-saver.json': '{not json',
     }
     on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
     on('session.id', async () => ({ value: 'sid-1' }) as never)
@@ -432,10 +432,10 @@ for (const [surface, bodyColumns] of [['desktop', 80], ['terminal', 80], ['deskt
     await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
     const p = { ...(props as object), bodyColumns } as never
     const v = await $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props: p })
-    expect(await v.find({ text: /2 of 5 steps done/ }), 'HQ status').toBeDefined()
+    expect(await v.find({ text: /2 of 5 steps done/ }), 'Task Progress status').toBeDefined()
     expect(await v.find({ text: /Cache cold/ }), 'Cache Manager status').toBeDefined()
     expect(await v.find({ text: /from yesterday/ }), 'old status left out').toBeUndefined()
-    expect(await v.find({ text: 'Reflect' }), 'a mod with a broken status still gets its row').toBeDefined()
+    expect(await v.find({ text: 'Rule Saver' }), 'a mod with a broken status still gets its row').toBeDefined()
     expect(await v.find({ text: 'Brain-Dump Shaper' }), 'a mod with no status still gets its row').toBeDefined()
   })
 }

@@ -19,7 +19,7 @@ export type SkinSlot =
   | 'err'
   | 'warn'
 
-// What /skin and the settings pane change. `skin` is a skin's name, or 'off'.
+// What /skins and the settings pane change. `skin` is a skin's name, or 'off'.
 export type Prefs = {
   skin: string
   icons: 'unicode' | 'ascii'
@@ -63,12 +63,12 @@ export type Prefs = {
   expand: boolean
   // The band's Compact button, and its nudge once the context is full enough to be worth it.
   compact: boolean
-  // While /skin calm is on, the parts it changed as they were before it, for calm off to
+  // While /skins calm is on, the parts it changed as they were before it, for calm off to
   // put back; null while it is off.
   calm: CalmSnapshot | null
 }
 
-// The prefs /skin calm changes: no shimmer, no rail line above each tool row, quiet output.
+// The prefs /skins calm changes: no shimmer, no rail line above each tool row, quiet output.
 export type CalmSnapshot = { shimmer: boolean; rail: boolean; quiet: boolean }
 
 // A skin someone made in the settings pane or through their agent: a built-in skin

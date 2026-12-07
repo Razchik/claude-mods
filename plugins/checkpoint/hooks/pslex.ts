@@ -1,4 +1,4 @@
-// Changed for claude-mods (2026-12-06): new file, first the same in blast-radius and checkpoint.
+// Changed for claude-mods (2026-12-06): new file, first the same in command-guard and checkpoint.
 // Review round 1 (checkpoint): ForEach-Object is a reader only with script blocks; git --output is a write.
 //
 // Reads a PowerShell command line closely enough to find each command in it. Quoted text is

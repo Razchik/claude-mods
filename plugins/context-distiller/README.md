@@ -4,9 +4,22 @@ Big files and big connector results are read by Haiku first. Claude gets short n
 
 It merges two older mods into one: Read Router (files) and Connector Reader (connector results). It was called Input Router before v0.4.0; the install scripts remove the old name so the two never run together.
 
-## Two questions before a file is distilled
+## Token use
 
-Before a big file is distilled, Claude Code asks **Distill <file name>?** with Yes and No. On **No** the file is read as normal and no model is called. On **Yes** it asks **Which model should distill <file name>?** with `haiku` first (the default) and `sonnet`. The answer is kept for that version of the file, so reading it again or in ranges does not ask again. If the question is dismissed, or nobody can answer (`-p` runs), the file is read as normal. Notes already kept from an earlier distil are reused without asking. Connector results and shell output are not files you named, so they always go to Haiku with no question. A Sonnet hand-off shows no price in the pane, because no Sonnet price table is kept here.
+This mod calls a model, billed to your own account.
+
+- **When:** a big file you said yes to, big command output you said yes to, and big connector results or JSON from a shell command (no question for those two).
+- **Model:** Haiku, or Sonnet if you pick it for a file or for command output.
+- **How much:** one request per piece of the text; a big file is split into several. Kept notes are reused with no new request.
+- **Free:** small inputs, a "No" answer, and the field trimming done in code.
+
+## Questions before distilling
+
+Before a big file is distilled, Claude Code asks **Distill <file name>?** with Yes and No. On **No** the file is read as normal and no model is called. On **Yes** it asks **Which model should distill <file name>?** with `haiku` first (the default) and `sonnet`. The answer is kept for that version of the file, so reading it again or in ranges does not ask again. If the question is dismissed, or nobody can answer (`-p` runs), the file is read as normal. Notes already kept from an earlier distil are reused without asking.
+
+Big command output that is not one file (a search, or a command that prints parts of several files) asks **Distill big command output in this chat?**, then **Which model should distill command output?**. The answer holds until the chat ends, because every command is different. A dismissed question passes that one output and asks again next time.
+
+Connector results, and JSON printed by a shell command, go to Haiku with no question. A Sonnet hand-off shows no price in the pane, because no Sonnet price table is kept here.
 
 ## What it does
 
@@ -65,7 +78,7 @@ Before v0.2, Claude often read the whole file again in pieces to check the notes
 
 ## The pane
 
-The pane is called "Haiku hand-offs". It opens by itself when a file or connector result goes to Haiku.
+The pane is called "Context Distiller". It opens by itself when a file or connector result goes to Haiku.
 
 - One card per hand-off, newest first, for this chat only. Each card shows:
   - the tool it came from (Read, Bash or Connector) and the file name, command or tool name
@@ -122,6 +135,7 @@ To turn one part off in every chat, add `"context-distiller:file": false` (or `:
 
 ## History
 
+- v0.5.0, 2026-12-07: big command output now asks once per chat before it is distilled.
 - v0.4.0, 2026-12-07: renamed from Input Router to Context Distiller (`/context-distiller`). New: the two questions above, and Sonnet as a choice for files.
 - v0.3.1, 2026-11-03: the edit escape checks tokens too. In the files demo, Claude read five long-line transcripts in two 76-line halves (about 7,500 tokens each) and all ten reads passed, so the demo saved 0 tokens. Now a range under 100 lines that is over 2,000 tokens gets the notes.
 - v0.3.0, 2026-11-03: the file limit dropped from 8,000 to 2,000 tokens (Bash: 8,000 characters). Every read over the limit is routed, including ranges that start past line 1. Four guards: edit escape under 100 lines, instruction files word for word, find-style grep passes, and a 50% piece counter per chat and subagent. Haiku gets the last real request (up to 12,000 characters) and Claude's reason. Notes are keyed by the request too. The ledger "before" for an over-cap connector result is the saved file, not core's preview.
