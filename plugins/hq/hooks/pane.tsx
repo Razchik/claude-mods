@@ -166,6 +166,29 @@ const split = (list: readonly AgentRun[]) => ({
 })
 
 const EMPTY = 'No subagents yet. They show up here when Claude starts one.'
+const EMPTY_TITLE = 'No subagents yet'
+const EMPTY_HINT = 'They show up here when Claude starts one.'
+// The empty state is one Svg of a known height, so the grid under it is sized to match and never wraps into a scroll.
+const EMPTY_H = 88
+
+function emptySvg(W: number): string {
+  const pad = 16
+  const maxW = W - pad * 2
+  // The hint is cut into as many lines as the width needs (two at the floor), never one that runs off the edge.
+  const words = EMPTY_HINT.split(' ')
+  const lines: string[] = []
+  for (const w of words) {
+    const cur = lines[lines.length - 1]
+    if (cur !== undefined && textWidth(`${cur} ${w}`, 12) <= maxW) lines[lines.length - 1] = `${cur} ${w}`
+    else lines.push(w)
+  }
+  const hint = lines.slice(0, 2).map((l, i) => `<text class="m" x="${W / 2}" y="${52 + i * 17}" text-anchor="middle" font-family="${FONT}" font-size="12">${xml(fitText(l, 12, maxW))}</text>`).join('')
+  return svg(
+    W,
+    EMPTY_H,
+    `<text class="s" x="${W / 2}" y="30" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="600">${xml(fitText(EMPTY_TITLE, 14, maxW))}</text>${hint}`,
+  )
+}
 
 export function drawPaneDesktop(els: Elements['desktop'], p: PaneInput) {
   const { Box, Text, Svg } = els
@@ -189,8 +212,8 @@ export function drawPaneDesktop(els: Elements['desktop'], p: PaneInput) {
   }
   const isEmpty = p.agents.length === 0
   const shownDone = p.view.isDoneCollapsed ? 0 : finished.length
-  const lines = 1 + (isEmpty ? 1 : 0) + (running.length > 0 ? 1 : 0) + (finished.length > 0 ? 1 : 0)
-  const gridH = HEADER_H + lines * LINE_H + (running.length + shownDone) * AGENT_H
+  const lines = 1 + (running.length > 0 ? 1 : 0) + (finished.length > 0 ? 1 : 0)
+  const gridH = HEADER_H + lines * LINE_H + (isEmpty ? EMPTY_H : 0) + (running.length + shownDone) * AGENT_H
   return (
     <Box flexDirection="column">
       {/* The grid sizes the pane; the content is placed over it, as an absolute Box paints over the siblings before it. */}
@@ -200,7 +223,7 @@ export function drawPaneDesktop(els: Elements['desktop'], p: PaneInput) {
       <Box flexDirection="column" position="absolute" top={0} left={0} right={0}>
         <Svg key="header-svg" source={headerSvg(W, t)} alt={summary} width={W} height={HEADER_H} />
         {buttons}
-        {isEmpty && <Text dimColor>{EMPTY}</Text>}
+        {isEmpty && <Svg key="empty-svg" source={emptySvg(W)} alt={EMPTY} width={W} height={EMPTY_H} />}
         {running.length > 0 && (
           <Text key="h-run" dimColor>
             {`Running · ${running.length}`}

@@ -328,6 +328,31 @@ for (const surface of ['desktop', 'terminal'] as const) {
     }
   })
 
+  for (const [label, cols] of [['wide', 90], ['narrow', 30]] as const) {
+    test(`an empty pane has room to breathe and nothing to scroll, ${label} (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+      const { clock } = rig(on, {})
+      await $.session.start(startOn(surface))
+      await clock.settle()
+      const v = await $.ui.mount({ plugin: 'hq', surface, component: 'Pane', requestId: 'helpers', props: props(cols) })
+      const says = await paneSays(v)
+      expect(says, 'the empty line').toContain('No subagents yet')
+      expect(says, 'what to expect').toContain('Claude starts one')
+      expect(await v.find({ key: 'hide' }), 'Hide still there').toBeDefined()
+      if (surface === 'desktop') {
+        const svgs = await v.findAll({ type: 'Svg' })
+        const grid = svgs.filter(s => s.props.alt === 'dotted grid').reduce((h, s) => h + Number(s.props.height), 0)
+        const content = svgs.filter(s => s.props.alt !== 'dotted grid')
+        const stacked = content.reduce((h, s) => h + Number(s.props.height), 0)
+        // The grid sizes the pane: it must be at least as tall as everything laid over it (plus the buttons), or the pane scrolls.
+        expect(grid, 'grid covers the content').toBeGreaterThanOrEqual(stacked + 20)
+        expect(grid, 'and not by a mile').toBeLessThanOrEqual(stacked + 60)
+        const w = Math.max(240, Math.min(900, cols * 8 - 8))
+        for (const s of svgs) expect(Number(s.props.width), 'inside the width').toBeLessThanOrEqual(w)
+        expect(await v.findAll({ type: 'Text', text: /No subagents/ }), 'no loose wrapping Text').toHaveLength(0)
+      }
+    })
+  }
+
   // ---------- hq's own behaviours ----------
 
   test(`switches.json false: the pane draws nothing of its own (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
