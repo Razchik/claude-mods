@@ -215,10 +215,11 @@ async function envDirs($: EngineInterface) {
 // ~/Downloads/benai-mods) loads straight from that folder, so its source folder is found
 // through known_marketplaces.json and the marketplace's own marketplace.json. Any other plugin
 // loads from its installPath. A plugin turned off in settings.json enabledPlugins is left out.
-async function installedDirs($: EngineInterface): Promise<string[]> {
+// Returns null when there is no readable install list.
+async function installedDirs($: EngineInterface): Promise<string[] | null> {
   const base = `${claudeDirOf($)}/plugins`
   const plugins = parse(await readText($, `${base}/installed_plugins.json`)).plugins
-  if (!plugins || typeof plugins !== 'object') return []
+  if (!plugins || typeof plugins !== 'object') return null
   const markets = parse(await readText($, `${base}/known_marketplaces.json`))
   const enabled = parse(await readText($, `${claudeDirOf($)}/settings.json`)).enabledPlugins
   const off = (key: string) => !!enabled && typeof enabled === 'object' && (enabled as Record<string, unknown>)[key] === false
@@ -324,8 +325,10 @@ async function scan($: EngineInterface): Promise<Row[]> {
   const dirs: [string, boolean][] = []
   for (const d of await listDirs($, `${base}/mods`)) dirs.push([d, false])
   for (const d of await envDirs($)) dirs.push([d, false])
-  for (const d of await installedDirs($)) dirs.push([d, false])
-  for (const d of await cacheDirs($)) dirs.push([d, false])
+  // The cache keeps folders of plugins that were uninstalled or renamed; those are not running.
+  // So the cache is only a stand-in when there is no install list to go by.
+  const installed = await installedDirs($)
+  for (const d of installed ?? (await cacheDirs($))) dirs.push([d, false])
   if (sid) for (const d of await listDirs($, `${base}/dev-mods/${sid}`)) dirs.push([d, true])
   const seen = new Set<string>()
   for (const [dir, chatOnly] of dirs) {

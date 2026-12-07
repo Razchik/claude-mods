@@ -232,6 +232,17 @@ const disk: Record<string, string> = {
   '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/.claude-plugin/plugin.json': JSON.stringify({ name: 'replay-theater', description: 'Replays each edit' }),
   '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
   '/.claude/plugins/cache/anthropic/replay-theater/0.1.0/hooks/register.tsx': "await $.command.register({ name: 'replay' })",
+  // Left in the cache after an uninstall: not installed, so not running, so not listed.
+  '/.claude/plugins/cache/anthropic/helper-desk/0.5.0/.claude-plugin/plugin.json': JSON.stringify({ name: 'helper-desk' }),
+  '/.claude/plugins/cache/anthropic/helper-desk/0.5.0/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
+  // The install list: only what it names is running.
+  '/.claude/plugins/installed_plugins.json': JSON.stringify({
+    version: 2,
+    plugins: {
+      'replay-theater@anthropic': [{ scope: 'user', installPath: '/home/u/.claude/plugins/cache/anthropic/replay-theater/0.1.0', version: '0.1.0' }],
+      'cache-clock@anthropic': [{ scope: 'user', installPath: '/home/u/.claude/plugins/cache/anthropic/cache-clock/0.4.0', version: '0.4.0' }],
+    },
+  }),
   '/.claude/dev-mods/sid-123/brand-new/.claude-plugin/plugin.json': JSON.stringify({ name: 'brand-new', description: 'Made in this chat' }),
   '/.claude/dev-mods/sid-123/brand-new/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
   '/.claude/dev-mods/sid-123/brand-new/hooks/register.tsx': "'switches.json'",
@@ -240,7 +251,8 @@ const dirs: Record<string, string[]> = {
   '/.claude/mods': ['zeta-notes', 'plain-tool', 'not-a-mod', 'mods', 'hq'],
   '/.claude/dev-mods/sid-123': ['brand-new'],
   '/.claude/plugins/cache': ['anthropic'],
-  '/.claude/plugins/cache/anthropic': ['replay-theater', 'cache-clock'],
+  '/.claude/plugins/cache/anthropic': ['replay-theater', 'cache-clock', 'helper-desk'],
+  '/.claude/plugins/cache/anthropic/helper-desk': ['0.5.0'],
   '/.claude/plugins/cache/anthropic/cache-clock': ['0.4.0'],
   '/.claude/plugins/cache/anthropic/replay-theater': ['0.1.0'],
 }
@@ -310,6 +322,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await v.find({ key: 'row-cache-clock' }), 'a leftover keeps a row').toBeDefined()
     expect(await v.find({ text: 'Old name of Cache Manager. Still running: remove this copy.' }), 'and says what to do').toBeDefined()
     expect(await v.find({ text: '1 old copy is still running' }), 'the Now card counts it').toBeDefined()
+    expect(await v.find({ key: 'row-helper-desk' }), 'an uninstalled cache folder is not running, so not a leftover').toBeUndefined()
     expect(await v.find({ text: /^\d+ found$/ }), 'header count').toBeDefined()
     expect(await v.find({ text: /\d+ on · \d+ off · \d+ hidden/ }), 'Now card summary').toBeDefined()
     for (const heading of ['Work', 'Safety', 'Meters', 'Other']) expect(await v.find({ key: `section-${heading}` }), `${heading} section`).toBeDefined()
