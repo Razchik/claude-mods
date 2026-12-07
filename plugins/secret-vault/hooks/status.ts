@@ -4,15 +4,13 @@
 // The pane drops a line older than 15 minutes. A failed write is never worth a failed hook, so
 // publishStatus swallows its own errors. Same file in every mod that reports.
 
-
-
-
+import type { EngineInterface } from 'claude-code'
 
 const NAME = 'secret-vault'
-const text = (value) => String(value ?? '').trim()
+const text = (value: unknown): string => String(value ?? '').trim()
 
 // Each env name is a literal: the engine lists the variables a module reads.
-async function statusPath($) {
+async function statusPath($: EngineInterface): Promise<string> {
   const windows = text(await $.env.get('OS').catch(() => '')) === 'Windows_NT'
   const profile = text(await $.env.get('USERPROFILE').catch(() => ''))
   const unix = text(await $.env.get('HOME').catch(() => ''))
@@ -28,7 +26,9 @@ let last = ''
 let lastAt = 0
 
 // Writes the line when it changed, or when the last one is a minute old (so it stays fresh).
-export async function publishStatus($, detail, tone) {
+export type Tone = 'idle' | 'live' | 'ok' | 'warn' | 'bad'
+
+export async function publishStatus($: EngineInterface, detail: string, tone: Tone): Promise<void> {
   try {
     const now = await $.clock.now()
     const key = `${tone}|${detail}`

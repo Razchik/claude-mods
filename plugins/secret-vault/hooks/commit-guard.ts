@@ -2,17 +2,30 @@
 // command stages or commits a .env file. It reads the command the way bash does
 // (quotes, $VAR, $( ), heredocs, cd and -C) and asks git which files a run
 // would touch. Secret Vault adds: the content of what a commit or push would
-// carry is scanned for keys too (content.js), and psBlockReason does the same
-// for PowerShell (powershell.js).
+// carry is scanned for keys too (content.ts), and psBlockReason does the same
+// for PowerShell (powershell.ts).
 
-import { describe, findSecrets, pushTargets, scanRepo } from './content.js'
-import { psGitPlan } from './powershell.js'
+import type { EngineInterface } from 'claude-code'
+
+import { describe, findSecrets, pushTargets, scanRepo } from './content'
+import { psGitPlan } from './powershell'
+
+// A word is a list of parts: literal text (q: it was quoted), a variable name, or any other expansion (sub)
+type Part = { lit?: string; q?: boolean; name?: string; sub?: string; raw?: string }
+type Word = { parts: Part[]; start: number; raw: string }
+// A simple command: its words, with where it sits in the command line
+type Cmd = Word[] & { sure?: boolean; atLevel?: boolean; top?: boolean; prev?: string; op?: string; inner?: boolean }
+type Span = [number, number]
+// The places a command may run git, and the variables it sets: loose by nature (a place may be unresolved)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Loose = any
+type Engine = EngineInterface
 
 // .env, .env.local, .env.production ... but not .env.example and friends
 const TEMPLATES = 'example|sample|template|dist'
 const TEMPLATE = new RegExp(`\\.(${TEMPLATES})$`)
-export function isEnvFile(path) {
-  const base = String(path || '').split(/[\\/]/).pop()
+export function isEnvFile(path: unknown): boolean {
+  const base = String(path || '').split(/[\\/]/).pop() ?? ''
   return /^\.env(\.[\w.-]+)?$/.test(base) && !TEMPLATE.test(base)
 }
 
@@ -21,7 +34,7 @@ const GIT_VALUE_LONG_OPTS = 'git-dir|work-tree|namespace|exec-path|super-prefix|
 const GIT_VALUE_LONG_OPT = new RegExp(`^--(${GIT_VALUE_LONG_OPTS})$`)
 
 // /x on Mac and Linux; C:\x, C:/x or \\server\share on Windows
-export function isAbsolute(path) {
+export function isAbsolute(path: string): boolean {
   return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
 }
 
@@ -33,12 +46,12 @@ export function isAbsolute(path) {
 // a quoted string or a heredoc body that itself runs git (bash -c '...',
 // ssh host "...", bash <<EOF): a miss there would skip a repository.
 // `spans`, when given, collects where the text is only data (see withoutData).
-function shellCommands(src, spans = null) {
-  const out = []
+function shellCommands(src: string, spans: Span[] | null = null): Cmd[] {
+  const out: Cmd[] = []
   let i = 0
-  const parse = (inSub) => {
-    let words = []
-    let word = null
+  const parse = (inSub: boolean): void => {
+    let words: Cmd = [] as Cmd
+    let word: { parts: Part[]; start: number } | null = null
     let depth = 0
     // Whether the next command surely runs once its turn comes: it starts the
     // command or follows ; or a newline, outside ( ), $( ) and every if, loop,
@@ -51,28 +64,28 @@ function shellCommands(src, spans = null) {
     // The command before follows a single |: it runs in a subshell
     let afterPipe = false
     // The operator that ended the last command at this level
-    let lastOp
+    let lastOp: string | undefined
     const heredocs = []
     // Quoted text and heredoc bodies of the command being read, which are only
     // data if it turns out to be a data program whose output is not piped on
-    let pending = []
+    let pending: Span[] = []
     let owner = { data: false }
     const begin = () => {
       cont = false
       word ??= { parts: [], start: i }
     }
-    const part = (p) => {
+    const part = (p: Part): void => {
       begin()
-      const last = word.parts.at(-1)
+      const last = word!.parts.at(-1)
       if (p.lit !== undefined && last?.lit !== undefined && last.q === p.q) last.lit += p.lit
-      else word.parts.push(p)
+      else word!.parts.push(p)
     }
     const endWord = () => {
       if (word) words.push({ ...word, raw: src.slice(word.start, i) })
       word = null
     }
     // op: what ends the command (&& || ; | & a newline or ), none at the end)
-    const endCmd = (alone = true, op) => {
+    const endCmd = (alone = true, op?: string): void => {
       endWord()
       if (words.length) {
         words.sure = alone && sureNext && ctl === 0 && depth === 0 && !inSub
@@ -89,7 +102,7 @@ function shellCommands(src, spans = null) {
         // taken depth down when it ends the command inside it.)
         const isTop = ctl === 0 && depth === 0 && op !== ')' && !inSub && !BODY.test(literal(words[0]) ?? '')
         owner.data = spans !== null && isTop && op !== '|' && DATA_PROGRAM.test(commandName(words) ?? '')
-        if (owner.data) spans.push(...pending)
+        if (owner.data) spans!.push(...pending)
         afterPipe = false
         // if, while ... and { open a body, fi, done, esac and } close one:
         // as the leading words, and { after `function name`
@@ -104,12 +117,12 @@ function shellCommands(src, spans = null) {
         }
         out.push(words)
       }
-      words = []
+      words = [] as Cmd
       pending = []
       owner = { data: false }
     }
     // A quoted string or heredoc body that runs git is shell code: read it too
-    const nested = (text) => {
+    const nested = (text: string): void => {
       if (gitRuns(text, 'commit|add|stage')) out.push(...unsure(shellCommands(text)))
     }
     const subst = () => {
@@ -293,12 +306,12 @@ function shellCommands(src, spans = null) {
 }
 
 // A word as written, for a message: "$W" shows as $W
-function unquoted(raw) {
+function unquoted(raw: unknown): string {
   return String(raw || '').replace(/["']/g, '') || '?'
 }
 
 // Commands read out of a quoted string, a heredoc or backticks may never run
-function unsure(cmds) {
+function unsure(cmds: Cmd[]): Cmd[] {
   for (const c of cmds) {
     c.sure = c.top = false
     c.inner = true
@@ -322,7 +335,7 @@ const INERT = /^(cd|pushd|popd|pwd|ls|mkdir|touch|true|false|test|\[|:|wc|head|t
 
 // The program a simple command runs: past VAR=x, if/then/do ..., and env,
 // sudo, nohup ... with their options. null when that can't be told.
-function commandName(words) {
+function commandName(words: Word[]): string | null {
   let wrapped = false
   for (const w of words) {
     const t = literal(w)
@@ -344,8 +357,8 @@ function commandName(words) {
 // string or unquoted heredoc holding $( ) or a backtick (they run), and
 // anything the reading here gets wrong, which is then still checked. Nothing
 // is blanked when anything else in the command could run code.
-export function withoutData(cmd) {
-  const spans = []
+export function withoutData(cmd: string): string {
+  const spans: Span[] = []
   shellCommands(cmd, spans)
   let out = ''
   let at = 0
@@ -365,13 +378,13 @@ export function withoutData(cmd) {
 }
 
 // A word that is only literal text, as the command will see it
-function literal(word) {
+function literal(word: Word): string | null {
   return word.parts.every(p => p.lit !== undefined) ? word.parts.map(p => p.lit).join('') : null
 }
 
 // Every text a word could expand to, from what the command assigns (and
 // HOME); null when one of them can't be known: $(..), a variable set elsewhere.
-async function expand($, word, vars, at, seen = new Set()) {
+async function expand($: Engine, word: Word, vars: Loose, at: number, seen: Set<string> = new Set()): Promise<string[] | null> {
   let texts = ['']
   for (const [n, p] of word.parts.entries()) {
     let options
@@ -397,7 +410,7 @@ const MAX_DIRS = 16
 // assigns it anywhere, plus the value it had before when no assignment has
 // surely run by then. A hook reads only the environment variables it names,
 // so HOME is the one known from outside the command.
-async function values($, vars, name, at, seen) {
+async function values($: Engine, vars: Loose, name: string, at: number, seen: Set<string>): Promise<string[] | null> {
   const own = vars.get(name)
   const out = []
   if (own) {
@@ -423,10 +436,10 @@ async function values($, vars, name, at, seen) {
 // (null for a value that can't be known). Not in order and never replaced:
 // `false && W=/x`, a loop, or `W=` in a message read as code may or may not
 // run, so the guard checks every directory a -C could be.
-function assignments(cmds) {
-  const vars = new Map()
+function assignments(cmds: Cmd[]): Loose {
+  const vars: Loose = new Map()
   // sureAt: the first command index where an assignment has surely run
-  const add = (name, word, at) => {
+  const add = (name: string, word: Word, at: number): void => {
     if (!name) return
     if (!vars.has(name)) vars.set(name, { words: [], sureAt: Infinity })
     const v = vars.get(name)
@@ -465,7 +478,7 @@ function assignments(cmds) {
 // of the directory a `cd` or `pushd` before it moved to, and the session's own
 // directory ('') for a plain `git`. A directory that can't be worked out comes
 // back as { unresolved: the text as written, kind: '-C' or 'cd' }.
-async function gitDirs($, cmd) {
+async function gitDirs($: Engine, cmd: string): Promise<Loose> {
   const dirs = new Map()
   const cmds = shellCommands(cmd)
   const vars = assignments(cmds)
@@ -584,13 +597,13 @@ async function gitDirs($, cmd) {
 const LEADS = /^(if|then|elif|else|do|while|until|!|\{|time|builtin|command)$/
 const CD = /^(cd|pushd|popd)$/
 // A word that starts NAME=, unquoted: the match holds NAME and the NAME= prefix
-const assignmentOf = w => (!w.parts[0]?.q && w.parts[0]?.lit?.match(/^([A-Za-z_]\w*)=/)) || null
-const isAssignment = w => assignmentOf(w) !== null
+const assignmentOf = (w: Word) => (!w.parts[0]?.q && w.parts[0]?.lit?.match(/^([A-Za-z_]\w*)=/)) || null
+const isAssignment = (w: Word): boolean => assignmentOf(w) !== null
 
 // Where a cd, pushd or popd (words[0]) moves: { to, mode }, `to` each
 // directory it may go to, relative or absolute ({ unresolved } when that can't
 // be known), `mode` 'P' for -P, 'L' for -L, else undefined; null when it doesn't move
-async function cdTargets($, words, vars, at) {
+async function cdTargets($: Engine, words: Word[], vars: Loose, at: number): Promise<Loose> {
   const name = literal(words[0])
   let k = 1
   let stays = false
@@ -612,8 +625,8 @@ async function cdTargets($, words, vars, at) {
   return { to, mode }
 }
 
-async function cdPlaces($, name, target, vars, at) {
-  const cannot = raw => [{ unresolved: raw, kind: 'cd' }]
+async function cdPlaces($: Engine, name: string | null, target: Word | undefined, vars: Loose, at: number): Promise<Loose> {
+  const cannot = (raw: string) => [{ unresolved: raw, kind: 'cd' }]
   const written = `${name}${target ? ' ' + unquoted(target.raw) : ''}`
   // popd and a bare pushd go back to a directory from the stack, which may
   // have been set by an earlier call; cd - goes to $OLDPWD, the same
@@ -640,7 +653,7 @@ async function cdPlaces($, name, target, vars, at) {
 }
 
 // bash skips CDPATH for /x, ., .., ./x and ../x
-function usesCdpath(text) {
+function usesCdpath(text: string): boolean {
   return text !== '' && !isAbsolute(text) && !/^\.\.?([\\/]|$)/.test(text)
 }
 
@@ -648,7 +661,7 @@ function usesCdpath(text) {
 // the text (/a/link/.. is /a), while git -C would resolve the link first, so
 // a cd's path is made plain by its text. A relative one with a .. starts
 // from the session directory. (cd -P keeps the path for the disk to resolve.)
-async function logical($, path) {
+async function logical($: Engine, path: string): Promise<string> {
   if (typeof path !== 'string' || path === '') return path
   if (!isAbsolute(path) && path.split(/[\\/]/).includes('..')) {
     let cwd = ''
@@ -661,7 +674,7 @@ async function logical($, path) {
 
 // Whether set's words turn physical on (true), off (false), may do either
 // (null: a word the command can't tell) or don't touch it (undefined)
-function physicalOption(args) {
+function physicalOption(args: Word[]): boolean | undefined {
   let on
   for (const [n, w] of args.entries()) {
     const t = literal(w)
@@ -675,7 +688,7 @@ function physicalOption(args) {
 }
 
 // A path with its . and .. taken off by its text: /a/b/../c is /a/c
-export function lexical(path) {
+export function lexical(path: string): string {
   const root = path.match(/^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]?|[\\/])/)?.[0] ?? ''
   const parts = []
   for (const part of path.slice(root.length).split(/[\\/]+/)) {
@@ -689,7 +702,7 @@ export function lexical(path) {
 }
 
 // dir, then text on top of it: an absolute text starts over, '' stays
-function join(dir, text) {
+function join(dir: string, text: string): string {
   if (typeof text !== 'string' || isAbsolute(text)) return text
   if (typeof dir !== 'string') return dir
   return !dir || text === '' ? text || dir : dir.replace(/[\\/]$/, '') + '/' + text
@@ -701,12 +714,12 @@ const capped = (list, raw) => (list.length > MAX_DIRS ? [{ unresolved: unquoted(
 // The same check the box's wait uses: every Windows sets OS=Windows_NT, in
 // Git Bash too, while the session directory's shape can't tell a Git Bash
 // /e/repo from a Linux one
-export async function isWindows($) {
+export async function isWindows($: Engine): Promise<boolean> {
   try { return (await $.env.get('OS')) === 'Windows_NT' } catch { return false }
 }
 
 // /e/repo and /cygdrive/e/repo (Git Bash, Cygwin) as E:/repo; anything else as it is
-export function fromMsys(path) {
+export function fromMsys(path: string): string {
   const m = String(path).match(/^\/(?:cygdrive\/)?([A-Za-z])(?=\/|$)(.*)$/)
   return m ? m[1].toUpperCase() + ':' + (m[2] || '/') : path
 }
@@ -722,7 +735,7 @@ const ARG = String.raw`(?:"[^"]*"|'[^']*'|[^\s-]\S*)`
 // Wrapper options that take a value (sudo -u x, env -u X, xargs -I {} ...).
 // Each token has one reading only, so a long command can't make the regex backtrack.
 const VALUE_OPTS = 'ugCDhprtUSadEILnPs'
-function gitRunPattern(subs, flags) {
+function gitRunPattern(subs: string, flags: string): RegExp {
   const start = String.raw`(?:^|[;&|(\x60\n'"{!]|\$\()\s*`
   const option = String.raw`(?:-[${VALUE_OPTS}]\s+[^\s;&|]+|-(?![${VALUE_OPTS}](?:\s|$))\S*)`
   const wrap = String.raw`((?:(?:\w+=${ARG}|if|then|do|else|elif|while|until|(?:time|nohup|exec|xargs|nice|command|env|sudo)(?:\s+${option})*|!|\{)\s+)*)`
@@ -733,7 +746,7 @@ function gitRunPattern(subs, flags) {
   // up to the next ; & | or newline (a redirection such as 2>&1 or &> does not end them).
   return new RegExp(`${start}${wrap}${git}${opts}\\s+(?:${subs})\\b((?:[^;&|\\n]|[<>]&|&>)*)`, flags)
 }
-export function gitRuns(cmd, subs) {
+export function gitRuns(cmd: string, subs: string): boolean {
   return gitRunPattern(subs, '').test(cmd)
 }
 
@@ -741,7 +754,7 @@ export function gitRuns(cmd, subs) {
 // not only the index: -a, -i, -o, or paths (git commit src/a.ts -m x).
 const COMMIT_VALUED = /^-[a-zA-Z]*[mFCct]$/
 const COMMIT_VALUED_LONG = /^--(?:message|file|reuse-message|reedit-message|author|date|template|fixup|squash|trailer|cleanup|pathspec-from-file)$/
-export function commitTakesTree(args) {
+export function commitTakesTree(args: string): boolean {
   const words = String(args || '')
     .replace(/(?:^|\s)\d?>>?&?\d?\S*/g, ' ')
     .match(/"(?:[^"\\]|\\.)*"|'[^']*'|\S+/g) || []
@@ -764,7 +777,7 @@ const GH_REPO_PUSH = /(?:^|[;&|(\x60\n'"{!]|\$\()\s*(?:[^\s"';&|]*[\/\\])?gh(?:\
 // a second command) is not staged by the add, unless the add's arguments are
 // expanded by the shell ($f, `...`, a glob), where any .env could be what they name.
 const STAGED_ENV = new RegExp(String.raw`\.env\b(?!\.(${TEMPLATES}))`)
-function addsEnvFile(cmd) {
+function addsEnvFile(cmd: string): boolean {
   for (const m of cmd.matchAll(gitRunPattern('add|stage', 'g'))) {
     if (STAGED_ENV.test(m[2])) return true
     if (/\bxargs\b/.test(m[1]) && STAGED_ENV.test(cmd.slice(0, m.index))) return true
@@ -774,7 +787,7 @@ function addsEnvFile(cmd) {
 }
 
 // Why a Bash command must be blocked: it stages or commits a .env file
-export async function commitBlockReason($, cmd) {
+export async function commitBlockReason($: Engine, cmd: string): Promise<string | null> {
   if (addsEnvFile(cmd)) {
     return 'staging a .env file is blocked.'
   }
@@ -805,7 +818,7 @@ const UNSURE = 'This is not a detected key: Secret Vault could not check this co
 // What the commit or push would carry, scanned in each folder it may run in.
 // `dirs`: folder strings ('' the session's), or { unresolved, kind } for one
 // that can't be told. A key in the command's own text (a commit message) counts.
-async function repoBlockReason($, cmd, what, dirs) {
+async function repoBlockReason($: Engine, cmd: string, what: { commit?: boolean; stages?: boolean; push?: (string | null)[] }, dirs: Loose): Promise<string | null> {
   const inText = findSecrets(cmd)
   if (inText.length > 0) {
     return `this command's own text holds ${describe(inText)}, and a commit or push would carry it off this machine. Keep the key in .env and leave it out of messages.`
@@ -846,7 +859,7 @@ async function repoBlockReason($, cmd, what, dirs) {
 
 // Why a PowerShell command must be blocked: it stages a .env file, or commits
 // or pushes a key or a .env file. A command the guard can't read is blocked.
-export async function psBlockReason($, cmd) {
+export async function psBlockReason($: Engine, cmd: string): Promise<string | null> {
   const plan = psGitPlan(cmd, isEnvFile, commitTakesTree, pushTargets)
   if (plan.encoded) return "an encoded PowerShell command (-EncodedCommand) can't be checked for a commit or a push. Run the command as plain text."
   if (plan.envNames.length > 0) return `a git add in this command may stage ${plan.envNames.join(', ')}. Stage named files in a separate call, and keep .env in .gitignore.`
@@ -863,13 +876,13 @@ const ENGLISH = { LC_ALL: 'C', LANGUAGE: 'C' }
 // Whether git failed only because the directory is in no repository. Not a
 // missing directory ("cannot change to": the same command may make it), not
 // "dubious ownership" (a repository git would not read), not anything else.
-export function isNotARepo(r) {
+export function isNotARepo(r: { exitCode: number; stderr?: string }): boolean {
   return r.exitCode === 128 && /^fatal: not a git repository\b/m.test(String(r.stderr || ''))
 }
 
 // The directory git ran in, for a message: the session's own is named, since
 // a plain git (and a relative -C or cd) runs from there
-async function where($, dir) {
+async function where($: Engine, dir: string): Promise<string> {
   let cwd = ''
   try { cwd = await $.session.cwd() } catch {}
   if (!dir) return cwd ? `${cwd} (the session directory)` : 'the session directory'

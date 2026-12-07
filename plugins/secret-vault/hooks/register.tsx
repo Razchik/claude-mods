@@ -15,19 +15,22 @@
 //     PowerShell, that carries a placeholder is refused (redact.ts).
 //   - Never in a file: a key written by Write, Edit, MultiEdit or NotebookEdit
 //     into anything but a .env file is stopped; with a person there, they can
-//     move it to .env, allow it once, or block it (./content.js).
+//     move it to .env, allow it once, or block it (./content.ts).
 //   - Never in git: staging .env is refused, and a commit or push (Bash or
 //     PowerShell) whose content holds a key or a .env file is refused.
 //
 // Every guard fails closed: a check that throws refuses the call. Switched off
-// in /mods (switches.json), every hook steps aside: see ./switch.js.
+// in /mods (switches.json), every hook steps aside: see ./switch.ts.
+
+import type { EngineInterface, Register } from 'claude-code'
 
 import { redact } from './redact.ts'
 import { keepSecret, restore } from './detect.ts'
-import { commitBlockReason, isAbsolute, isEnvFile, isWindows, psBlockReason } from './commit-guard.js'
-import { describe, fileText, findSecrets, pathOf } from './content.js'
-import { isSwitchedOff } from './switch.js'
-import { publishStatus } from './status.js'
+import { commitBlockReason, isAbsolute, isEnvFile, isWindows, psBlockReason } from './commit-guard'
+import { describe, fileText, findSecrets, pathOf } from './content'
+import type { Hit } from './content'
+import { isSwitchedOff } from './switch'
+import { publishStatus } from './status'
 
 const TITLE = 'Secret Vault'
 const TOOL = 'mcp__secret-vault__request_secret'
@@ -41,7 +44,13 @@ const BLOCK = 'Block it'
 
 // The one request being collected right now. The real value lives only here,
 // in the mod's memory, until it is saved.
-let pending = null // { name, reason, file, value, answer, isInBand, startedAt }
+type Pending = { name: string; reason: string; file: string; value: string; answer: string | null; isInBand: boolean; startedAt: number }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Call = Record<string, any>
+type Next = (e: Call) => unknown
+type Engine = EngineInterface
+
+let pending: Pending | null = null
 
 // How long the box waits for the person before it gives up
 const WAIT_MS = 10 * 60_000
@@ -53,7 +62,7 @@ const ASSIGNMENT_HEAD = String.raw`(\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*
 const ASSIGNMENT = new RegExp(`^${ASSIGNMENT_HEAD}(.*)$`, 'gm')
 const HEAD = new RegExp(`^${ASSIGNMENT_HEAD}`)
 
-export function register(on, options) {
+export const register: Register = (on, options) => {
   // request_secret answers with a live placeholder: keep it live
   redact(on, options || {}, { name: TITLE, liveTools: [TOOL] })
 
@@ -157,7 +166,7 @@ export function register(on, options) {
       }
       value = req.answer
     } catch (err) {
-      return { result: `Secret Vault could not wait for the box: ${String(err && err.message || err).slice(0, 300)}. Nothing was saved.` }
+      return { result: `Secret Vault could not wait for the box: ${String((err as Error)?.message || err).slice(0, 300)}. Nothing was saved.` }
     } finally {
       // Always let go, whatever threw. The hook's own .catch is not enough: when
       // a hook above it in this plugin answers first, that .catch never runs,
@@ -182,7 +191,7 @@ export function register(on, options) {
       // while code that reads the file passes.
       return { result: `The user entered ${name}. It was saved to ${where}. You can't see the value. To use it, prefer code that reads ${name} from that file (or from the environment once the file is loaded). As a fallback, write ${tag} in a command or a file: it becomes the real value when the tool runs and is hidden again in the output. A command that sends the placeholder off the machine, especially with the sandbox disabled, may be refused by the permission check.` }
     } catch (err) {
-      return { result: `Saving ${name} failed: ${String(err && err.message || err).slice(0, 300)}` }
+      return { result: `Saving ${name} failed: ${String((err as Error)?.message || err).slice(0, 300)}` }
     }
   }).catch(async ($, e, next) => {
     // If the hook itself fails (or times out), close the box and tell Claude plainly.
@@ -217,26 +226,26 @@ export const WAITS = {
   unix: [['sleep', '0.3']],
   windows: [['node', '-e', 'setTimeout(() => {}, 300)'], ['ping', '-n', '2', '127.0.0.1']],
 }
-let waits = null
-async function pause($) {
+let waits: string[][] | null = null
+async function pause($: Engine) {
   waits ||= [...((await isWindows($)) ? WAITS.windows : WAITS.unix)]
   for (;;) {
     try {
-      return await $.process.run(waits[0], { timeoutMs: 5000 })
+      return await $.process.run(waits![0]!, { timeoutMs: 5000 })
     } catch (err) {
       // Only a command that is not there moves on to the next one
-      if (waits.length > 1 && isNotFound(err)) waits.shift()
+      if (waits!.length > 1 && isNotFound(err)) waits!.shift()
       else throw err
     }
   }
 }
-export function isNotFound(err) {
-  return /ENOENT|not found/i.test(String((err && err.message) || err))
+export function isNotFound(err: unknown): boolean {
+  return /ENOENT|not found/i.test(String((err && (err as Error).message) || err))
 }
 
 
 // The request_secret tool: what Claude reads about it
-async function registerBox($) {
+async function registerBox($: Engine): Promise<void> {
   await $.tool.register({
     name: 'request_secret',
     description:
@@ -262,7 +271,7 @@ async function registerBox($) {
 }
 
 // The .env files a tool call reads or names, as written in the call
-function envFiles(e) {
+function envFiles(e: Call): string[] {
   const direct = [e.file_path, e.notebook_path, e.path].filter(isEnvFile)
   const named = String(e.command || '').match(/(?:^|[^\w.\/-])((?:[\w.\/-]*\/)?\.env(?:\.[\w.-]+)?)(?![\w.-])/g) || []
   return [...direct, ...named.map(m => m.replace(/^[^\w.\/-]/, '')).filter(isEnvFile)]
@@ -271,7 +280,7 @@ function envFiles(e) {
 // Read .env files and hand every secret-named value to the vault, so it is
 // hidden wherever it turns up. Never throws: a file it can't read teaches it
 // nothing, and the redactor still scans the output.
-async function learnDotenv($, files) {
+async function learnDotenv($: Engine, files: string[]): Promise<void> {
   let cwd = ''
   try { cwd = await $.session.cwd() } catch {}
   for (const f of files) {
@@ -280,9 +289,9 @@ async function learnDotenv($, files) {
       const path = isAbsolute(f) ? f : cwd + '/' + f
       if (!(await $.fs.exists(path))) continue
       for (const m of (await $.fs.read(path)).matchAll(ASSIGNMENT)) {
-        if (!SECRET_NAME.test(m[2])) continue
+        if (!SECRET_NAME.test(m[2] ?? '')) continue
         // The value as the file holds it and as it means: a command can print either
-        const raw = m[3].trim()
+        const raw = (m[3] ?? '').trim()
         for (const value of new Set([unquote(raw), raw.replace(/^["']|["']$/g, '')])) {
           if (value.length >= 6) keepSecret(value)
         }
@@ -293,7 +302,7 @@ async function learnDotenv($, files) {
 
 
 // The field shows dots; the real text is kept in `p.value`, never drawn.
-function drawBox($, e, p) {
+function drawBox($: Engine, e: Call, p: Pending) {
   const { Box, Text, Input } = $.ui.resolve(e)
   return (
     <Box flexDirection="column" paddingX={1}>
@@ -306,7 +315,7 @@ function drawBox($, e, p) {
         value={DOT.repeat(p.value.length)}
         submitLabel="save"
         autoFocus
-        onInput={text => {
+        onInput={(text: string) => {
           // Everything up to the first non-dot is the part we already hold;
           // the rest is what was just typed or pasted. Backspace shortens the dots.
           let kept = 0
@@ -321,9 +330,9 @@ function drawBox($, e, p) {
   )
 }
 
-async function saveToDotenv($, cwd, file, name, value) {
+async function saveToDotenv($: Engine, cwd: string, file: string, name: string, value: string): Promise<string> {
   // A file git tracks would carry the secret into the next commit: refuse it
-  let tracked = null
+  let tracked: { exitCode: number } | null = null
   try { tracked = await $.process.run(['git', 'ls-files', '--error-unmatch', file], { cwd }) } catch {}
   if (tracked && tracked.exitCode === 0) throw new Error(`${file} is tracked by git, so a secret in it would be committed. Pick another file.`)
 
@@ -342,7 +351,7 @@ async function saveToDotenv($, cwd, file, name, value) {
   const line = `${name}=${quote(value)}${eol}`
   const lines = old.split('\n').filter((l, i, all) => !(i === all.length - 1 && l === ''))
   const at = lines.findIndex(l => HEAD.exec(l)?.[2] === name)
-  if (at >= 0) lines[at] = (/^\s*export\s/.test(lines[at]) ? 'export ' : '') + line
+  if (at >= 0) lines[at] = (/^\s*export\s/.test(lines[at] ?? '') ? 'export ' : '') + line
   else lines.push(line)
   await $.fs.write(path, lines.join('\n') + '\n')
   return path + (isIgnored ? '' : ` (and added ${file} to ${gi})`)
@@ -350,8 +359,8 @@ async function saveToDotenv($, cwd, file, name, value) {
 
 // Whether git already ignores the file (any pattern, e.g. `.env*.local`).
 // Outside a repository, look for the plain patterns in .gitignore instead.
-async function gitIgnores($, cwd, file, ignore) {
-  let r = null
+async function gitIgnores($: Engine, cwd: string, file: string, ignore: string): Promise<boolean> {
+  let r: { exitCode: number } | null = null
   try { r = await $.process.run(['git', 'check-ignore', '-q', file], { cwd }) } catch {}
   if (r && (r.exitCode === 0 || r.exitCode === 1)) return r.exitCode === 0
   const plain = [file, '/' + file, '.env*', ...(file === '.env' ? ['*.env'] : [])]
@@ -359,15 +368,15 @@ async function gitIgnores($, cwd, file, ignore) {
 }
 
 // Plain values stay bare; anything with spaces, quotes or # gets double quotes.
-function quote(v) {
+function quote(v: string): string {
   return /^[A-Za-z0-9_\-.\/:+=@]*$/.test(v) ? v : '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"'
 }
 
 // The value a .env line holds: quote's escapes undone in double quotes, so a
 // saved value is learned again as itself. Only the escapes quote writes (\\, \" and
 // \n) are undone: a hand-written backslash before anything else is kept as written
-function unquote(v) {
-  if (/^"(?:[^"\\]|\\.)*"$/.test(v)) return v.slice(1, -1).replace(/\\(.)/g, (all, c) => (c === 'n' ? '\n' : c === '\\' || c === '"' ? c : all))
+function unquote(v: string): string {
+  if (/^"(?:[^"\\]|\\.)*"$/.test(v)) return v.slice(1, -1).replace(/\\(.)/g, (all: string, c: string) => (c === 'n' ? '\n' : c === '\\' || c === '"' ? c : all))
   return v.replace(/^["']|["']$/g, '')
 }
 
@@ -378,7 +387,7 @@ function unquote(v) {
 // the order of the hooks doesn't matter. Blocked by default; a person at the
 // screen may move the key to .env or allow this one write. A subagent's call,
 // or a run with no one at the screen, is refused with the reason.
-async function guardWrite($, e, next) {
+async function guardWrite($: Engine, e: Call, next: Next) {
   const path = pathOf(e)
   if (path === null || isEnvFile(path)) return next(e)
   const hits = findSecrets(restore(fileText(e)), path)
@@ -406,11 +415,11 @@ async function guardWrite($, e, next) {
   if (!hits.every((h) => h.isMovable)) {
     return { deny: `The user chose to move the key to .env, but ${what} can't be moved there as one line. Nothing was written. Keep it in its own file outside the project, or in .env as you see fit, and read it from there.` }
   }
-  let moved
+  let moved: { names: string[]; where: string }
   try {
     moved = await moveToDotenv($, hits)
   } catch (err) {
-    return { deny: `The user chose to move the key to .env, but that failed (${String((err && err.message) || err).slice(0, 200)}). Nothing was written to ${file}.` }
+    return { deny: `The user chose to move the key to .env, but that failed (${String((err && (err as Error).message) || err).slice(0, 200)}). Nothing was written to ${file}.` }
   }
   const names = moved.names
   return {
@@ -420,15 +429,15 @@ async function guardWrite($, e, next) {
 
 // Save each found value to the project's .env under a free name: one already
 // holding the same value is reused, one holding another value is never replaced
-async function moveToDotenv($, hits) {
+async function moveToDotenv($: Engine, hits: Hit[]): Promise<{ names: string[]; where: string }> {
   const dir = (await $.session.root().catch(() => '')) || (await $.session.cwd())
   const sep = /^[A-Za-z]:\\|^\\\\/.test(dir) ? '\\' : '/'
   const path = dir + sep + '.env'
-  const existing = new Map()
+  const existing = new Map<string, string>()
   if (await $.fs.exists(path)) {
-    for (const m of (await $.fs.read(path)).matchAll(ASSIGNMENT)) existing.set(m[2], unquote(m[3].trim()))
+    for (const m of (await $.fs.read(path)).matchAll(ASSIGNMENT)) existing.set(m[2] ?? '', unquote((m[3] ?? '').trim()))
   }
-  const names = []
+  const names: string[] = []
   let where = path
   for (const hit of hits) {
     const same = [...existing].find(([, v]) => v === hit.value)

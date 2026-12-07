@@ -9,7 +9,7 @@
 // stays on this machine, so there is no restore analysis here.
 
 // ` before a newline joins two lines; ` before anything else is that character
-export function psFlat(src) {
+export function psFlat(src: unknown): string {
   return String(src).replace(/`\r?\n/g, ' ').replace(/`(.)/g, '$1')
 }
 
@@ -27,15 +27,15 @@ const WORKDIR = /--git-dir|--work-tree|\bGIT_DIR\b|\bGIT_WORK_TREE\b|-WorkingDir
 const ENV_NAME = /(?:^|[\s'"\\/=,(:])(\.env(?:\.[\w.-]+)?)(?![\w-])/g
 
 // A literal folder: quoted with nothing that expands, or a bare word of path characters
-function literalDir(raw) {
-  const t = raw.replace(/^'(.*)'$|^"(.*)"$/, (m, a, b) => a ?? b)
+function literalDir(raw: string): string | null {
+  const t = raw.replace(/^'(.*)'$|^"(.*)"$/, (_m: string, a?: string, b?: string) => a ?? b ?? '')
   if (raw.startsWith('"') && /[$`]/.test(t)) return null
   if (!raw.startsWith("'") && !raw.startsWith('"') && /[$`@(){}]/.test(t)) return null
   if (t === '' || t.startsWith('-') || t.startsWith('~') || t === '+') return null
   return t
 }
-const isAbsolute = (p) => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\')
-const join = (dir, p) => (!dir || isAbsolute(p) ? p : `${dir.replace(/[\\/]$/, '')}/${p}`)
+const isAbsolute = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\')
+const join = (dir: string, p: string): string => (!dir || isAbsolute(p) ? p : `${dir.replace(/[\\/]$/, '')}/${p}`)
 
 /**
  * What a PowerShell command does with git. Answers { encoded, envNames,
@@ -44,18 +44,34 @@ const join = (dir, p) => (!dir || isAbsolute(p) ? p : `${dir.replace(/[\\/]$/, '
  * commit or push may run in ('' the session's), `unresolved` the text of one
  * it can't tell.
  */
-export function psGitPlan(command, isEnvFile, commitTakesTree, pushTargets = () => [null]) {
+export type PsPlan = {
+  encoded: boolean
+  envNames: string[]
+  commit: boolean
+  push: (string | null)[]
+  stages: boolean
+  realGit: boolean
+  dirs: string[]
+  unresolved: string | null
+}
+
+export function psGitPlan(
+  command: string,
+  isEnvFile: (path: string) => boolean,
+  commitTakesTree: (args: string) => boolean,
+  pushTargets: (argTexts: string[]) => (string | null)[] = () => [null],
+): PsPlan {
   const flat = psFlat(command)
-  const plan = { encoded: ENCODED.test(flat), envNames: [], commit: false, push: [], stages: false, realGit: false, dirs: [''], unresolved: null }
+  const plan: PsPlan = { encoded: ENCODED.test(flat), envNames: [], commit: false, push: [], stages: false, realGit: false, dirs: [''], unresolved: null }
   const git = GIT.test(flat)
   const indirect = INDIRECT.test(flat)
   const opaque = OPAQUE.test(flat)
   const can = git || indirect
   if (can && /(?<![\w-])(?:add|stage)(?![\w-])/i.test(flat)) {
-    plan.envNames = [...new Set([...flat.matchAll(ENV_NAME)].map((m) => m[1]).filter(isEnvFile))]
+    plan.envNames = [...new Set([...flat.matchAll(ENV_NAME)].map((m) => m[1]!).filter(isEnvFile))]
   }
   plan.commit = opaque || (can && /(?<![\w-])commit(?![\w])/i.test(flat))
-  // Each push's target remote (see pushTargets in content.js); null, a new or
+  // Each push's target remote (see pushTargets in content.ts); null, a new or
   // unknown remote, for hidden code and gh repo create --push
   plan.push = [
     ...(opaque || GH_PUSH.test(flat) ? [null] : []),
@@ -79,20 +95,20 @@ export function psGitPlan(command, isEnvFile, commitTakesTree, pushTargets = () 
   const moves = [...flat.matchAll(LOCATION)]
   let bases = ['']
   for (const [n, m] of moves.entries()) {
-    const name = m[1].toLowerCase()
+    const name = m[1]!.toLowerCase()
     const target = m[2] === undefined ? null : literalDir(m[2])
     if (name === 'popd' || name === 'pop-location' || target === null) {
       plan.unresolved = m[0].trim()
       return plan
     }
-    const isLead = n === 0 && moves.length === 1 && flat.slice(0, m.index + m[0].length).trimStart().toLowerCase().startsWith(m[1].toLowerCase())
+    const isLead = n === 0 && moves.length === 1 && flat.slice(0, (m.index ?? 0) + m[0].length).trimStart().toLowerCase().startsWith(m[1]!.toLowerCase())
     bases = isLead ? [target] : [...new Set([...bases, ...bases.map((b) => join(b, target))])]
   }
   // git -C <dir>: relative to wherever the command is by then
-  const viaC = []
+  const viaC: string[] = []
   for (const m of flat.matchAll(GIT_OPTIONS)) {
-    for (const c of m[1].matchAll(/-C\s+("[^"]*"|'[^']*'|[^\s;|&()]+)/g)) {
-      const dir = literalDir(c[1])
+    for (const c of (m[1] ?? '').matchAll(/-C\s+("[^"]*"|'[^']*'|[^\s;|&()]+)/g)) {
+      const dir = literalDir(c[1]!)
       if (dir === null) {
         plan.unresolved = `-C ${c[1]}`
         return plan

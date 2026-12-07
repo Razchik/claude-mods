@@ -8,18 +8,42 @@
 // staged diff, the work tree when the command stages, every commit no remote
 // has yet) and runs the same detector on the added lines.
 
+import type { EngineInterface } from 'claude-code'
+
 import { knownSecretsIn } from './detect.ts'
+
+export type Hit = {
+  kind: string
+  label: string
+  value: string
+  envName: string
+  line: number
+  isMovable: boolean
+  where?: string
+}
+
+type Rule = {
+  label: string
+  pattern: RegExp
+  envName: string
+  group?: number
+  isReal?: (value: string) => boolean
+  isMovable?: boolean
+}
+
+type GitResult = { exitCode: number; stderr?: string; stdout?: string; isStdoutTruncated?: boolean }
+type ToolInput = Record<string, unknown> & { tool?: string }
 
 const ENTROPY_MIN = 3.5
 const GENERIC_MIN = 12
 const GENERIC_LONG = 24
 const SCAN_MAX_CHARS = 2_000_000
 
-const isMixed = (v) => /[A-Z]/.test(v) && /[a-z]/.test(v) && /\d/.test(v)
-const isMixedCase = (v) => /[A-Z]/.test(v) && /[a-z]/.test(v)
+const isMixed = (v: string): boolean => /[A-Z]/.test(v) && /[a-z]/.test(v) && /\d/.test(v)
+const isMixedCase = (v: string): boolean => /[A-Z]/.test(v) && /[a-z]/.test(v)
 
 // Vendor shapes. A finding names the env var it would move to.
-const RULES = [
+const RULES: Rule[] = [
   { label: 'Anthropic API key', pattern: /sk-ant-[A-Za-z0-9_-]{20,}/g, envName: 'ANTHROPIC_API_KEY' },
   { label: 'sk- API key', pattern: /\bsk-(?!ant-)[A-Za-z0-9_-]{20,}/g, envName: 'OPENAI_API_KEY', isReal: isMixed },
   { label: 'Stripe live key', pattern: /\b(?:sk|rk)_live_[0-9a-zA-Z]{16,}/g, envName: 'STRIPE_SECRET_KEY' },
@@ -38,9 +62,9 @@ const RULES = [
     label: 'database URL with a password',
     pattern: /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?):\/\/[^\s:@/'"`]+:[^\s@/'"`]+@[^\s'"`]+/g,
     envName: 'DATABASE_URL',
-    isReal: (url) => isRealPassword(url),
+    isReal: (url: string) => isRealPassword(url),
   },
-  { label: 'bearer token', pattern: /\bBearer\s+([A-Za-z0-9._~+/-]{16,}=*)/g, envName: 'API_TOKEN', group: 1, isReal: (v) => isRandomLooking(v) },
+  { label: 'bearer token', pattern: /\bBearer\s+([A-Za-z0-9._~+/-]{16,}=*)/g, envName: 'API_TOKEN', group: 1, isReal: (v: string) => isRandomLooking(v) },
   { label: 'private key', pattern: /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----/g, envName: 'PRIVATE_KEY', isMovable: false },
 ]
 
@@ -62,43 +86,43 @@ const TEST_PATH = /(^|[\\/])(tests?|__tests__|fixtures?|__mocks__)[\\/]|\.(test|
 const LENIENT_IN_TESTS = new Set(['generic', 'private key'])
 const FAKE_VALUE = /test|fake|dummy|mock|sample|example|fixture/i
 
-export const isTestPath = (path) => TEST_PATH.test(String(path || ''))
+export const isTestPath = (path: unknown): boolean => TEST_PATH.test(String(path || ''))
 
-function entropy(text) {
-  const counts = new Map()
+function entropy(text: string): number {
+  const counts = new Map<string, number>()
   for (const ch of text) counts.set(ch, (counts.get(ch) ?? 0) + 1)
   let bits = 0
   for (const n of counts.values()) bits -= (n / text.length) * Math.log2(n / text.length)
   return bits
 }
 
-function lineAt(text, index) {
+function lineAt(text: string, index: number): number {
   let line = 1
   for (let at = 0; at < index; at++) if (text.charCodeAt(at) === 10) line++
   return line
 }
 
-function isRandomLooking(v) {
+function isRandomLooking(v: string): boolean {
   if (v.length < GENERIC_MIN || PLACEHOLDER.test(v) || MEMBER_ACCESS.test(v) || DOTTED_NAME.test(v) || FILE_PATH.test(v)) return false
   return entropy(v) >= ENTROPY_MIN && (/\d/.test(v) || v.length >= GENERIC_LONG)
 }
 
-function isHashLike(name, v) {
+function isHashLike(name: string, v: string): boolean {
   return HEX.test(v) && (HASH_NAME.test(name) || (GIT_SHA.test(v) && !SECRET_NAME.test(name)))
 }
 
-function isRealPassword(url) {
+function isRealPassword(url: string): boolean {
   const [, user = '', password = ''] = /:\/\/([^:]+):([^@]+)@/.exec(url) ?? []
   return password !== user && !password.startsWith('$') && !PLACEHOLDER.test(password) && !DEFAULT_PASSWORDS.test(password)
 }
 
-function envNameOf(name) {
+function envNameOf(name: string): string {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9_]/g, '_').toUpperCase()
 }
 
 // base64url to text by hand: the hooks run with no atob or Buffer
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
-function decodeBase64Url(text) {
+function decodeBase64Url(text: string): string {
   let buffer = 0
   let bits = 0
   let out = ''
@@ -114,19 +138,19 @@ function decodeBase64Url(text) {
   }
   return out
 }
-const isServiceRoleJwt = (token) => /"role"\s*:\s*"service_role"/.test(decodeBase64Url(token.split('.')[1] ?? ''))
+const isServiceRoleJwt = (token: string): boolean => /"role"\s*:\s*"service_role"/.test(decodeBase64Url(token.split('.')[1] ?? ''))
 
 /**
  * The keys in `text`, a file's new content or a diff's added lines.
  * Each: { label, line, value, envName, isMovable, kind }. `value` is only for the move to .env.
  */
-export function findSecrets(text, path = '') {
+export function findSecrets(text: unknown, path = ''): Hit[] {
   const scanned = String(text ?? '')
   // Never cut short: a key past the cap would pass unseen. Refused instead.
   if (scanned.length > SCAN_MAX_CHARS) {
     throw new Unreadable(`${path || 'the text'} is too large to scan (${scanned.length} characters; the scan reads up to ${SCAN_MAX_CHARS})`)
   }
-  const found = []
+  const found: Hit[] = []
   for (const rule of RULES) {
     for (const m of scanned.matchAll(rule.pattern)) {
       const value = m[rule.group ?? 0] ?? ''
@@ -135,8 +159,8 @@ export function findSecrets(text, path = '') {
     }
   }
   for (const m of scanned.matchAll(JWT)) {
-    if (!isServiceRoleJwt(m[0])) continue
-    found.push({ kind: 'supabase', label: 'Supabase service_role key', value: m[0], envName: 'SUPABASE_SERVICE_ROLE_KEY', line: lineAt(scanned, m.index ?? 0), isMovable: true })
+    if (!isServiceRoleJwt(m[0]!)) continue
+    found.push({ kind: 'supabase', label: 'Supabase service_role key', value: m[0]!, envName: 'SUPABASE_SERVICE_ROLE_KEY', line: lineAt(scanned, m.index ?? 0), isMovable: true })
   }
   const specific = new Set(found.map((f) => f.value))
   for (const m of scanned.matchAll(GENERIC)) {
@@ -146,7 +170,7 @@ export function findSecrets(text, path = '') {
     found.push({ kind: 'generic', label: `${name} value`, value, envName: envNameOf(name), line: lineAt(scanned, m.index ?? 0), isMovable: true })
   }
   const isTest = isTestPath(path)
-  const seen = new Set()
+  const seen = new Set<string>()
   const out = found.filter((f) => {
     if (isTest && (LENIENT_IN_TESTS.has(f.kind) || FAKE_VALUE.test(f.value))) return false
     if (seen.has(f.value)) return false
@@ -164,7 +188,7 @@ export function findSecrets(text, path = '') {
 }
 
 // One finding for a message: its label and where it sits, never its value
-export const describe = (hits, max = 3) => {
+export const describe = (hits: Hit[], max = 3): string => {
   const parts = hits.slice(0, max).map((h) => `${h.label}${h.where ? ` (${h.where})` : h.line ? ` (line ${h.line})` : ''}`)
   return parts.join(', ') + (hits.length > max ? ` and ${hits.length - max} more` : '')
 }
@@ -172,41 +196,43 @@ export const describe = (hits, max = 3) => {
 // ------------------------------------------------------------ the file tools
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
-export const isFileTool = (tool) => FILE_TOOLS.has(tool)
-export const pathOf = (e) => {
+export const isFileTool = (tool: unknown): boolean => FILE_TOOLS.has(tool)
+export const pathOf = (e: ToolInput): string | null => {
   const p = e.file_path ?? e.notebook_path
   return typeof p === 'string' && p !== '' ? p : null
 }
 // What the call would put on disk: only what it adds, never what it replaces
-export function fileText(e) {
+export function fileText(e: ToolInput): string {
   if (e.tool === 'Write') return String(e.content ?? '')
   if (e.tool === 'Edit') return String(e.new_string ?? '')
   if (e.tool === 'NotebookEdit') return String(e.new_source ?? '')
-  return (Array.isArray(e.edits) ? e.edits : []).map((x) => String(x?.new_string ?? '')).join('\n')
+  return (Array.isArray(e.edits) ? (e.edits as ({ new_string?: unknown } | null)[]) : []).map((x) => String(x?.new_string ?? '')).join('\n')
 }
 
 // ------------------------------------------------------- the git side
 
 // The added lines of a unified diff (-U0), by file, with their line numbers
-export function addedByFile(diff) {
-  const files = new Map()
+export type AddedLines = { lines: string[]; numbers: number[] }
+
+export function addedByFile(diff: unknown): Map<string, AddedLines> {
+  const files = new Map<string, AddedLines>()
   let current = ''
   let line = 0
   for (const raw of String(diff).split('\n')) {
     const header = /^\+\+\+ (?:b\/)?(.*)$/.exec(raw)
     if (header) {
-      current = header[1] === '/dev/null' ? '' : header[1].replace(/^"|"$/g, '')
+      current = header[1] === '/dev/null' ? '' : (header[1] ?? '').replace(/^"|"$/g, '')
       continue
     }
     if (raw.startsWith('--- ') || raw.startsWith('diff --git')) continue
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw)
     if (hunk) {
-      line = Number(hunk[1])
+      line = Number(hunk[1] ?? 0)
       continue
     }
     if (raw.startsWith('+') && current !== '') {
       if (!files.has(current)) files.set(current, { lines: [], numbers: [] })
-      const f = files.get(current)
+      const f = files.get(current)!
       f.lines.push(raw.slice(1))
       f.numbers.push(line)
       line++
@@ -215,7 +241,7 @@ export function addedByFile(diff) {
   return files
 }
 
-function hitsInDiff(diff, into) {
+function hitsInDiff(diff: string, into: Hit[]): void {
   for (const [path, f] of addedByFile(diff)) {
     for (const hit of findSecrets(f.lines.join('\n'), path)) {
       into.push({ ...hit, where: `${path}:${f.numbers[hit.line - 1] ?? '?'}` })
@@ -226,7 +252,7 @@ function hitsInDiff(diff, into) {
 // git's own messages, untranslated, so "not a repository" can be told apart
 const ENGLISH = { LC_ALL: 'C', LANGUAGE: 'C' }
 const NOT_A_REPO = /^fatal: not a git repository\b/m
-export const isNotARepo = (r) => r.exitCode === 128 && NOT_A_REPO.test(String(r.stderr || ''))
+export const isNotARepo = (r: GitResult): boolean => r.exitCode === 128 && NOT_A_REPO.test(String(r.stderr || ''))
 const UNTRACKED_MAX = 300
 const UNPUSHED_MAX = 1000
 
@@ -236,22 +262,22 @@ const UNPUSHED_MAX = 1000
 // create): null is scanned as a new remote, everything reachable.
 export const DEFAULT_REMOTE = 'DEFAULT'
 const PUSH_VALUED = /^(?:-o|--push-option|--receive-pack|--exec|--repo)$/
-export function pushTargets(argTexts) {
-  const out = []
+export function pushTargets(argTexts: string[]): (string | null)[] {
+  const out: (string | null)[] = []
   for (const text of argTexts) {
     const words = String(text || '')
       .replace(/(?:^|\s)\d?>>?&?\d?\S*/g, ' ')
       .match(/"(?:[^"\\]|\\.)*"|'[^']*'|\S+/g) || []
-    let target = DEFAULT_REMOTE
+    let target: string | null = DEFAULT_REMOTE
     for (let k = 0; k < words.length; k++) {
-      const w = words[k]
+      const w = words[k]!
       if (/^--repo(?:=|$)/.test(w)) {
         target = null
         break
       }
       if (PUSH_VALUED.test(w)) k++
       else if (w === '--') {
-        target = words[k + 1] === undefined ? DEFAULT_REMOTE : /^[\w.-]+$/.test(words[k + 1]) ? words[k + 1] : null
+        target = words[k + 1] === undefined ? DEFAULT_REMOTE : /^[\w.-]+$/.test(words[k + 1]!) ? words[k + 1]! : null
         break
       } else if (!w.startsWith('-')) {
         target = /^[\w.-]+$/.test(w) ? w : null
@@ -265,7 +291,9 @@ export function pushTargets(argTexts) {
 
 // A git answer the scan can't use. `notRepo` only for "not a git repository".
 class Unreadable extends Error {
-  constructor(message, notRepo = false) {
+  notRepo: boolean
+  isUnreadable: boolean
+  constructor(message: string, notRepo = false) {
     super(message)
     this.notRepo = notRepo
     this.isUnreadable = true
@@ -278,9 +306,14 @@ class Unreadable extends Error {
  * Unreadable (with .notRepo when git says the folder is in no repository).
  * Every git answer that failed or came back cut short is a throw, never a pass.
  */
-export async function scanRepo($, dir, what, isEnvFile) {
-  const git = async (args, env = {}) => {
-    const r = await $.process.run(['git', ...(dir ? ['-C', dir] : []), ...args], { env: { ...ENGLISH, ...env }, timeoutMs: 60_000 })
+export async function scanRepo(
+  $: EngineInterface,
+  dir: string,
+  what: { commit?: boolean; stages?: boolean; push?: (string | null)[] },
+  isEnvFile: (path: string) => boolean,
+): Promise<{ hits: Hit[]; envFiles: string[] }> {
+  const git = async (args: string[], env: Record<string, string> = {}): Promise<string> => {
+    const r = (await $.process.run(['git', ...(dir ? ['-C', dir] : []), ...args], { env: { ...ENGLISH, ...env }, timeoutMs: 60_000 })) as GitResult
     if (r.exitCode !== 0) {
       const said = String(r.stderr || '').trim().split('\n')[0]
       throw new Unreadable(`git ${args.find((a) => !a.startsWith('-')) ?? ''} failed${said ? ` (git: ${said})` : ''}`, isNotARepo(r))
@@ -288,8 +321,8 @@ export async function scanRepo($, dir, what, isEnvFile) {
     if (r.isStdoutTruncated) throw new Unreadable(`git ${args.find((a) => !a.startsWith('-')) ?? ''} printed more than the scan can read`)
     return String(r.stdout ?? '')
   }
-  const hits = []
-  const envFiles = []
+  const hits: Hit[] = []
+  const envFiles: string[] = []
   const DIFF = ['-c', 'diff.relative=false', '-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv']
   if (what.commit) {
     envFiles.push(...(await git(['-c', 'diff.relative=false', 'diff', '--cached', '--name-only', '-z'])).split('\0').filter(isEnvFile))
@@ -304,7 +337,7 @@ export async function scanRepo($, dir, what, isEnvFile) {
       if (others.length > UNTRACKED_MAX) throw new Unreadable(`there are ${others.length} untracked files, more than the scan reads (${UNTRACKED_MAX})`)
       const top = (await git(['rev-parse', '--show-toplevel'])).trim()
       for (const name of others.filter((n) => !isEnvFile(n))) {
-        let text
+        let text: unknown
         try {
           text = await $.fs.read(`${top}/${name}`)
         } catch {
@@ -317,13 +350,13 @@ export async function scanRepo($, dir, what, isEnvFile) {
   // A push sends what its target remote lacks, not what no remote has: a key
   // already on a private origin still goes out with git push public. A remote
   // with no tracking refs, or one that can't be told, gets everything reachable.
-  const ranges = new Map()
+  const ranges = new Map<string, string[]>()
   for (const target of what.push || []) {
-    let remote = target
+    let remote: string | null = target
     if (remote === DEFAULT_REMOTE) {
-      const r = await $.process.run(['git', ...(dir ? ['-C', dir] : []), 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{push}'], { env: ENGLISH, timeoutMs: 60_000 })
+      const r = (await $.process.run(['git', ...(dir ? ['-C', dir] : []), 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{push}'], { env: ENGLISH, timeoutMs: 60_000 })) as GitResult
       const ref = r.exitCode === 0 && !r.isStdoutTruncated ? String(r.stdout ?? '').trim() : ''
-      remote = /^[\w.-]+\/\S+$/.test(ref) ? ref.split('/')[0] : null
+      remote = /^[\w.-]+\/\S+$/.test(ref) ? ref.split('/')[0]! : null
     }
     const tracking = remote ? (await git(['for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/${remote}/`])).trim() !== '' : false
     const range = tracking ? ['--branches', '--tags', '--not', `--remotes=${remote}`] : ['--branches', '--tags']

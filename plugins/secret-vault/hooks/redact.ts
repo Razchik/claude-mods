@@ -12,15 +12,15 @@ import {
   SECRET_TAG,
   type WalkState,
 } from './detect.ts'
-import { gitRuns } from './commit-guard.js'
-import { isSwitchedOff } from './switch.js'
+import { gitRuns } from './commit-guard'
+import { isSwitchedOff } from './switch'
 
 // Secret Vault's redactor, from secret-box (MIT, Ray Amjad), which took it from
 // transcript-redactor. Secret Vault adds: PowerShell never gets a real value,
 // and a PowerShell command that carries a placeholder is refused; a Bash
 // publish is found in more spellings (git.exe, quotes and line breaks inside
 // the words, wrappers); and every hook steps aside when the mod is switched
-// off in /mods (switch.js).
+// off in /mods (switch.ts).
 //
 // transcript-redactor: keeps secrets (and, if asked, email addresses) out of
 // the session transcript. Everything that decides what a secret is lives in
