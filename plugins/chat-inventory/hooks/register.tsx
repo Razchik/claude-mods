@@ -309,6 +309,8 @@ function planAfter(cur: Plan, tool: string, input: Record<string, unknown>, resu
     return changed ? { title: cur.title, steps, updatedAt: time } : null
   }
   if (tool === WRAP_UP) {
+    // A turn that ends blocked on the person (`blocked: true`) has not finished its steps.
+    if (input.blocked === true) return null
     if (!cur.steps.some(st => st.status === 'pending' || st.status === 'in_progress')) return null
     const steps = cur.steps.map(st => (st.status === 'pending' || st.status === 'in_progress' ? { ...st, status: 'completed' as const } : st))
     return { ...cur, steps, updatedAt: time }
@@ -343,6 +345,15 @@ function closeOpen(cur: Plan, time: number): Plan {
   return { ...cur, steps: cur.steps.map(st => (st.status === 'pending' || st.status === 'in_progress' ? { ...st, status: 'completed' as const } : st)), updatedAt: time }
 }
 
+/** Asks the engine to draw the pane again now, so a change shows while the turn runs and never waits for it to end. */
+function refresh($: EngineInterface) {
+  try {
+    $.ui.invalidate('ui.render')
+  } catch {
+    // The next draw shows it.
+  }
+}
+
 /** Watches a plan tool call in the main chat, so the list works with hq off. */
 async function watchPlan($: EngineInterface, call: Record<string, unknown> & { tool: string }, result: unknown, time: number) {
   if (!PLAN_TOOLS.has(call.tool) || call.agentId) return false
@@ -353,6 +364,7 @@ async function watchPlan($: EngineInterface, call: Record<string, unknown> & { t
     changed = true
     return nextPlan
   })
+  if (changed) refresh($)
   return changed
 }
 
@@ -375,6 +387,7 @@ async function readPlan($: EngineInterface) {
     })
     const title = typeof json.title === 'string' ? json.title.trim() : ''
     await update($, planAtom, () => ({ title, steps, updatedAt: at }))
+    refresh($)
   } catch (err) {
     await logError($, 'plan', err)
   }
@@ -421,6 +434,7 @@ async function record($: EngineInterface, id: string, hits: Hit[]) {
     return { hit, at: seq, time }
   })
   await update($, inv, list => apply(list, stamped))
+  refresh($)
   autoOpen($)
 }
 
@@ -686,12 +700,22 @@ export const register: Register = on => {
   // Every tool call, in the main chat and in helpers: the call runs first, then it is counted.
   on('tool.call', async ($, e, next) => {
     if (off) return next(e)
+    const call = e as unknown as Record<string, unknown> & { tool: string; tool_use_id: string }
+    // A plan call is bookkeeping: the list follows it as it is made, not once the call has run (a slow call
+    // beside it would hold the list back until the turn ended). TaskCreate waits, for the id it is given.
+    const isEarly = call.tool !== 'TaskCreate'
+    if (isEarly) {
+      try {
+        if (await watchPlan($, call, undefined, await $.clock.now())) autoOpen($)
+      } catch (err) {
+        await logError($, 'plan', err)
+      }
+    }
     const ran = await next(e)
     try {
       if ((ran as { deny?: unknown }).deny === undefined) {
-        const call = e as unknown as Record<string, unknown> & { tool: string; tool_use_id: string }
         await record($, call.tool_use_id, hitsOf(call.tool, call))
-        if (await watchPlan($, call, (ran as { result?: unknown }).result, await $.clock.now())) autoOpen($)
+        if (!isEarly && (await watchPlan($, call, (ran as { result?: unknown }).result, await $.clock.now()))) autoOpen($)
       }
     } catch (err) {
       await logError($, 'tool.call', err)
@@ -706,6 +730,7 @@ export const register: Register = on => {
     if (off || e.agentId || e.reason !== 'answer') return ran
     try {
       await update($, planAtom, cur => closeOpen(cur, Math.max(0, cur.updatedAt + 1)))
+      refresh($)
     } catch (err) {
       await logError($, 'turn.complete', err)
     }
@@ -762,6 +787,7 @@ export const register: Register = on => {
     const list = await read($, inv)
     const open = await read($, openKey)
     const folded = await read($, foldedAtom)
+    const plan = await read($, planAtom)
     const Svg = e.surface !== 'terminal' && 'Svg' in els ? els.Svg : undefined
     // The app draws a card border tight to its text and edge to edge: give each card air and a gap. The terminal's border cells already do.
     const air = e.surface === 'terminal' ? 0 : 1
@@ -921,7 +947,6 @@ export const register: Register = on => {
       : none
 
     // To-do: one row per step, the mark in a fixed column and the text wrapped beside it.
-    const plan = await read($, planAtom)
     const textCols = inner - 2
     const todoRow = (st: PlanStep, i: number) => {
       const done = st.status === 'completed'

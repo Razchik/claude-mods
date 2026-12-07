@@ -9,7 +9,7 @@
       "name": "blast-radius",
       "source": "./plugins/blast-radius",
       "description": "Blast Radius: holds a Bash or PowerShell command that could lose your work (rm -rf, Remove-Item -Recurse -Force, git reset --hard, git clean, a force push, writing over a file) and shows what would be lost; you pick Run anyway or Keep my work. Also holds an edit to a file another chat just changed",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "name": "brain-dump",
@@ -27,7 +27,7 @@
       "name": "chat-inventory",
       "source": "./plugins/chat-inventory",
       "description": "A side pane, In this chat, that lists the to-do list, connectors, context files and skills this chat used",
-      "version": "0.5.2"
+      "version": "0.5.3"
     },
     {
       "name": "checkpoint",

@@ -22,6 +22,7 @@
 
 import type { EngineInterface, Register } from 'claude-code'
 
+import { bashRunner, resetBash } from './bash'
 import { desktopCard, terminalCard } from './card'
 import type { CardProps } from './card'
 import { classifyAll } from './classify'
@@ -77,7 +78,7 @@ const CD_SCRIPT = `unset CDPATH; d="$1"; case "$d" in "~") d="$HOME";; "~/"*) d=
 
 async function resolveDir($: EngineInterface, sessionCwd: string, dir: string): Promise<string | null> {
   if (dir === '-') return null // `cd -` depends on the shell's history
-  const ran = await $.process.run(['bash', '-c', CD_SCRIPT, 'blast-radius', dir], { cwd: sessionCwd, timeoutMs: CD_TIMEOUT_MS })
+  const ran = await bashRunner($)(['bash', '-c', CD_SCRIPT, 'blast-radius', dir], { cwd: sessionCwd, timeoutMs: CD_TIMEOUT_MS })
   const out = ran.stdout.trim()
 
   return ran.exitCode === 0 && out !== '' ? out : null
@@ -109,7 +110,7 @@ type Risky = { mine: Held; risks: Risk[]; summary: string }
 async function survey($: EngineInterface, risky: Risky): Promise<boolean> {
   const { mine } = risky
   const sessionCwd = await $.session.cwd()
-  const run: Run = (argv, options) => $.process.run(argv, options)
+  const run: Run = bashRunner($)
   const exe = (await isWindows($)) ? 'powershell.exe' : 'pwsh'
   for (const risk of risky.risks) {
     const dir = risk.dir ? await (risk.shell === 'powershell' ? resolvePsDir($, sessionCwd, risk.dir) : resolveDir($, sessionCwd, risk.dir)) : sessionCwd
@@ -261,6 +262,7 @@ function holdHooks(on: On): void {
   on('session.start', async ($, e, next) => {
     setLang(await $.env.get('MODZ_LANG').catch(() => undefined))
     resetHouse()
+    resetBash()
     try {
       await refreshTheme($)
     } catch {

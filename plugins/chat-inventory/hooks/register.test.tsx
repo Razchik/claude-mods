@@ -21,7 +21,7 @@ const disk = (p: string) => {
 }
 
 /** Mocks every $ call the mod makes. `files` is the fake disk. */
-function setup(on: On, files: Record<string, string>, opened: string[], runs: string[][]) {
+function setup(on: On, files: Record<string, string>, opened: string[], runs: string[][], drawn: string[] = [], gate: Promise<unknown> | null = null) {
   on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
   on('command.register', async () => ({ value: undefined }) as never)
   on('command.list', async () => ({ value: [] }) as never)
@@ -57,7 +57,10 @@ function setup(on: On, files: Record<string, string>, opened: string[], runs: st
     if (argv[0] === 'rm') delete files[disk(argv[2]!)]
     return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
   })
-  on('ui.invalidate', async () => ({ value: undefined }) as never)
+  on('ui.invalidate', async ($, e) => {
+    drawn.push(String((e as { event?: unknown }).event))
+    return { value: undefined } as never
+  })
   on('ui.open', async ($, e) => {
     opened.push((e as { id: string }).id)
     return { value: { id: (e as { id: string }).id } } as never
@@ -67,7 +70,10 @@ function setup(on: On, files: Record<string, string>, opened: string[], runs: st
     return { value: undefined } as never
   })
   on('ui.toast', async () => ({ value: undefined }) as never)
-  on('tool.call', async () => ({ result: 'ok' }) as never)
+  on('tool.call', async () => {
+    await gate
+    return { result: 'ok' } as never
+  })
   return clock
 }
 
@@ -441,6 +447,87 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await ui.find({ type: 'Text', text: /^1 of 3$/ }), 'count after advance').toBeDefined()
     expect((await ui.findAll({ type: 'Text', text: /^✓$/ })).length, 'one done mark').toBe(1)
     expect(await ui.find({ type: 'Text', text: /^Write the code$/ }), 'the next step is now at work').toBeDefined()
+  })
+
+  // The pane stays open the whole turn: each plan call has to redraw it, not wait for the turn to end.
+  test(`an open pane follows update_plan live, call by call (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const clock = setup(on, {}, [], [])
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    const ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    const count = async (re: RegExp) => (await ui.findAll({ type: 'Text', text: re })).length
+    expect(await count(/^[○●✓]$/), 'no to-do yet').toBe(0)
+
+    await call({
+      tool: 'mcp__ccd_turn__update_plan',
+      tool_use_id: 'l1',
+      scope: 'first_task',
+      items: [
+        { content: 'Read the brief', status: 'in_progress' },
+        { content: 'Write the code', status: 'pending' },
+        { content: 'Run the checks', status: 'pending' },
+      ],
+    })
+    await clock.settle()
+    expect(await count(/^●$/), 'the list appears while the turn runs').toBe(1)
+    expect(await count(/^○$/), 'two steps wait').toBe(2)
+
+    await call({ tool: 'mcp__ccd_turn__update_plan', tool_use_id: 'l2', advance: true })
+    await clock.settle()
+    expect(await count(/^✓$/), 'the first step is ticked at once').toBe(1)
+    expect(await ui.find({ type: 'Text', text: /^1 of 3$/ }), 'the count follows').toBeDefined()
+
+    await call({ tool: 'mcp__ccd_turn__update_plan', tool_use_id: 'l3', advance: true })
+    await clock.settle()
+    expect(await count(/^✓$/), 'the second step is ticked at once').toBe(2)
+    expect(await count(/^○$/), 'one step still waits').toBe(0)
+  })
+
+  test(`the list shows while the plan call is still running, and the pane is asked to draw again (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const drawn: string[] = []
+    const clock = setup(on, {}, [], [], drawn, gate)
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    const before = drawn.length
+    const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    const pending = call({
+      tool: 'mcp__ccd_turn__update_plan',
+      tool_use_id: 'e1',
+      scope: 'first_task',
+      items: [
+        { content: 'Read the brief', status: 'in_progress' },
+        { content: 'Write the code', status: 'pending' },
+      ],
+    })
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    expect(await ui.find({ type: 'Text', text: /^0 of 2$/ }), 'the list is there before the call has returned').toBeDefined()
+    expect(drawn.length, 'a redraw was asked for').toBeGreaterThan(before)
+    expect(drawn.slice(before).every(event => event === 'ui.render')).toBe(true)
+    release()
+    await pending
+  })
+
+  test(`a wrap-up that is blocked on the person leaves the steps open (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const clock = setup(on, {}, [], [])
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    const call = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    await call({ tool: 'mcp__ccd_turn__update_plan', tool_use_id: 'b1', scope: 'first_task', items: [{ content: 'Draft', status: 'completed' }, { content: 'Wait for the answer', status: 'in_progress' }] })
+    await call({ tool: 'mcp__ccd_turn__wrap_up', tool_use_id: 'b2', recap: 'Draft ready.', ask: 'Which one?', blocked: true })
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    expect(await ui.find({ type: 'Text', text: /^1 of 2$/ }), 'one step done, one still open').toBeDefined()
+    await call({ tool: 'mcp__ccd_turn__wrap_up', tool_use_id: 'b3', recap: 'All done.' })
+    await clock.settle()
+    await ui.unmount()
+    const after = await $.ui.mount({ plugin: 'chat-inventory', surface, component: 'Pane', requestId: 'chat-inventory', props: paneProps })
+    expect(await after.find({ type: 'Text', text: /^2 of 2$/ }), 'a finished wrap-up closes them').toBeDefined()
   })
 
   for (const [reason, closes] of [['answer', true], ['aborted', false], ['error', false], ['refusal', false]] as const) {

@@ -20,6 +20,10 @@ export type World = {
   answers: Record<string, string>
   // Keys whose process exits 1; `throw:<key>` keys whose run rejects.
   failing: string[]
+  // True: a bare `bash` is not on the PATH, so running it rejects (any other bash path starts).
+  isBashOffPath: boolean
+  // What `where.exe git` prints (exit 1 when empty).
+  gitAt: string
   runs: Run[]
   ran: unknown[]
   beneath: unknown
@@ -37,6 +41,8 @@ export function world(over: Partial<World> = {}): World {
     surfaces: ['desktop'],
     answers: {},
     failing: [],
+    isBashOffPath: false,
+    gitAt: '',
     runs: [],
     ran: [],
     beneath: { type: 'Text', children: ['another mod'] },
@@ -48,11 +54,13 @@ export function world(over: Partial<World> = {}): World {
 const FILES_KEY = encodeCommand(FILES_SCRIPT)
 const WRITE_KEY = encodeCommand(WRITE_SCRIPT)
 
+const isBash = (exe: string | undefined): boolean => /(^|[\\/])bash(\.exe)?$/i.test(exe ?? '')
+
 export function keyOf(argv: string[]): string {
   if (/powershell|pwsh/i.test(argv[0] ?? '') && argv[6] === FILES_KEY) return 'ps-files'
   if (/powershell|pwsh/i.test(argv[0] ?? '') && argv[6] === WRITE_KEY) return 'ps-write'
-  if (argv[0] === 'bash' && argv[2]?.includes('compgen')) return 'bash-files'
-  if (argv[0] === 'bash' && argv[2]?.includes('ls-files --error-unmatch')) return 'bash-writes'
+  if (isBash(argv[0]) && argv[2]?.includes('compgen')) return 'bash-files'
+  if (isBash(argv[0]) && argv[2]?.includes('ls-files --error-unmatch')) return 'bash-writes'
 
   return argv.join(' ')
 }
@@ -97,6 +105,8 @@ export function stub(on: any, w: World): void {
 
       return ok('')
     }
+    if (w.isBashOffPath && e.argv[0] === 'bash') throw new Error('could not start bash')
+    if (e.argv[0] === 'where.exe') return ok(w.gitAt, w.gitAt === '' ? 1 : 0)
     if (w.failing.includes(`throw:${key}`)) throw new Error(`${e.argv[0]}: not found`)
     if (w.failing.includes(key)) return ok('', 1)
 

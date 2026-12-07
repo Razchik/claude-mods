@@ -19,3 +19,4 @@ Changes made for claude-mods (2026-12-06), each marked in the changed files with
   Start-Process and wsl are read.
 - Review round 2 (2026-12-06): a `{ … }` script block run with & or . is read for what it runs, not held as a
   command built at run time; ForEach-Object calling a member is held; git --output is a write over its file.
+- T17 (2026-12-07): the scans run in the Git Bash found on Windows (hooks/bash.ts) when `bash` is not on the PATH; with none found the command is held as unmeasured and says so.

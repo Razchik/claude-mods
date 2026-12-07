@@ -6,6 +6,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { bashRunner } from './bash'
 import type { Risk } from './classify'
 
 const TIMEOUT_MS = 5000
@@ -64,7 +65,7 @@ async function isInScratch($: EngineInterface, risk: Risk, place: { cwd: string;
   const base = risk.dir === null ? place.cwd : (plainPath(risk.dir, place.cwd) ?? '')
   const paths = words.map(word => plainPath(word, base))
   if (paths.some(path => path === null)) return false
-  const ran = await $.process.run(['bash', '-c', SCRIPT, 'blast-radius', place.scratch, ...(paths as string[])], { timeoutMs: TIMEOUT_MS })
+  const ran = await bashRunner($)(['bash', '-c', SCRIPT, 'blast-radius', place.scratch, ...(paths as string[])], { timeoutMs: TIMEOUT_MS })
 
   return ran.exitCode === 0 && isAllInside(ran.stdout, paths.length)
 }
