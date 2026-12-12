@@ -15,7 +15,7 @@ MARKETPLACE="my-mods"
 # In the marketplace, but not installed unless --all is given.
 OPTIONAL=" context-distiller model-picker search-distiller replay-theater screen-share "
 # Renamed mods, old:new. The old copy goes first, so no mod runs twice.
-RENAMED="helper-desk:task-progress cache-clock:cache-manager input-router:context-distiller research-router:search-distiller hq:task-progress blast-radius:command-guard model-router:model-picker reflect:rule-saver context-bar-plus:usage-bar"
+RENAMED="helper-desk:subagents cache-clock:cache-manager input-router:context-distiller research-router:search-distiller hq:subagents task-progress:subagents chat-inventory:overview blast-radius:command-guard model-router:model-picker reflect:rule-saver context-bar-plus:usage-bar"
 
 while [ $# -gt 0 ]; do
   case "$1" in

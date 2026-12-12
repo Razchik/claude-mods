@@ -86,7 +86,7 @@ const FILE_READ_MAX = 4_000_000
 
 // Tools whose exact output the next step depends on (page refs, the app's own tools, other mods' tools).
 const SKIP_SERVER =
-  /^mcp__(ccd_[a-z_]+|task-progress|chat-relay|handoff|plugin-authoring|mods|Claude_Browser|claude-in-chrome|Control_Chrome|computer-use|playwright|Claude_Code_iOS_Simulator|terminal|visualize|scheduled-tasks|mcp-registry)__/
+  /^mcp__(ccd_[a-z_]+|task-progress|subagents|overview|chat-relay|handoff|plugin-authoring|mods|Claude_Browser|claude-in-chrome|Control_Chrome|computer-use|playwright|Claude_Code_iOS_Simulator|terminal|visualize|scheduled-tasks|mcp-registry)__/
 const SKIP_TOOL = /__(read_page|find|screenshot|show_widget|read_widget_context|render-ui|read_me|create_view|guide)$/i
 
 // Fields almost no task reads: pictures, styling, and html or rich-text copies of a plain field.

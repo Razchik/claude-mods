@@ -6,8 +6,13 @@ Changed by BenAI, 2026-12-06: merged into hq. The bar and the agents pane are fe
 hq's plan and its own subagent tracking; savvy-flow's progress and step tools, the
 planned-task rows and the Russian and Hebrew text are left out.
 
+Changed by BenAI, 2026-12-12: renamed from chat-inventory to overview, and the bar above the
+prompt, its plan code (hooks/band.tsx, hooks/draw.ts, hooks/plan.ts) and the sounds moved
+here from the task-progress mod (now subagents). The notices below cover those parts;
+the agents pane (hooks/pane.tsx, hooks/usage.ts) stays in the subagents mod.
+
 ------------------------------------------------------------------------------
-hooks/band.tsx, hooks/pane.tsx, hooks/draw.ts, hooks/usage.ts:
+hooks/band.tsx, hooks/draw.ts:
 savvy-progress, https://github.com/johnnyvizz/claude-kit (plugins/savvy-progress)
 
 MIT License

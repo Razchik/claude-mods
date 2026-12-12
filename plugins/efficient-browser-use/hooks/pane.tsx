@@ -1,6 +1,7 @@
 // The Efficient Browser Use pane: one card per picture the mod shrank. It shows the tool, the
-// original size, the new size and the tokens before and after, with a small copy of the new picture
-// on the newest cards. One small card per tool call says how many pictures it left alone, and why.
+// original size, the new size and the tokens before and after, a caption saying what the picture is
+// of, and (on the desktop) a small copy of the new picture. The Enlarge button under a small copy opens
+// a bigger one in the card. One small card per tool call says how many pictures it left alone, and why.
 // A running total for the chat sits on top. A card opens to the note Claude got.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
@@ -14,8 +15,12 @@ export const PANE = 'efficient-browser-use'
 export const PANE_TITLE = 'Efficient Browser Use'
 // Left-alone cards give way first, so a long browser task never pushes a shrunk card out.
 const MAX_CARDS = 60
-// Only the newest few shrunk pictures keep a small copy, so the pane stays light.
-const MAX_THUMBS = 3
+// Only the newest 30 shrunk pictures keep a small copy (160 px), so the pane stays light.
+const MAX_THUMBS = 30
+// The bigger copy (480 px) is heavier: the newest few keep one.
+const MAX_BIGS = 8
+// The enlarged picture is drawn this wide at most, in CSS pixels.
+export const BIG_PX = 480
 // The mascot keeps moving this long after a shrink, so a fast one still shows.
 const BUSY_MS = 2000
 
@@ -28,6 +33,9 @@ const shotsAtom = atom({ plugin: 'efficient-browser-use', key: 'shots' } as cons
 // Totals kept before "seen" was counted come back without it: whole() fills it in.
 const totalsAtom = atom({ plugin: 'efficient-browser-use', key: 'totals' } as const, EMPTY, { shape: 'totals-1' })
 const thumbsAtom = atom({ plugin: 'efficient-browser-use', key: 'thumbs' } as const, {} as Record<string, string>, { shape: 'thumbs-1' })
+const bigsAtom = atom({ plugin: 'efficient-browser-use', key: 'bigs' } as const, {} as Record<string, string>, { shape: 'bigs-1' })
+// The one card whose bigger picture is showing, as a list of its id (or none).
+const zoomedAtom = atom({ plugin: 'efficient-browser-use', key: 'zoomed' } as const, [] as string[], { shape: 'zoomed-1' })
 const openAtom = atom({ plugin: 'efficient-browser-use', key: 'open' } as const, [] as string[], { shape: 'open-1' })
 const busyAtom = atom({ plugin: 'efficient-browser-use', key: 'busy' } as const, false)
 const offAtom = atom({ plugin: 'efficient-browser-use', key: 'off' } as const, false)
@@ -136,6 +144,17 @@ export async function restoreShots($: EngineInterface, rows: Array<Omit<ShotCard
   return made.length
 }
 
+/** Keeps the bigger copy of the newest MAX_BIGS shrunk pictures, apart from the cards. */
+export async function setBig($: EngineInterface, id: string, big: string) {
+  await update($, bigsAtom, m => {
+    const next = { ...(m ?? {}), [id]: big }
+    const keep = Object.keys(next)
+      .sort((a, b) => Number(b) - Number(a))
+      .slice(0, MAX_BIGS)
+    return Object.fromEntries(keep.map(k => [k, next[k]!]))
+  })
+}
+
 /** Keeps the small copy of the newest MAX_THUMBS shrunk pictures, apart from the cards. */
 export async function setThumb($: EngineInterface, id: string, thumb: string) {
   await update($, thumbsAtom, m => {
@@ -183,6 +202,11 @@ export function registerPane(on: On) {
       await update($, openAtom, l => ((l ?? []).includes(id) ? (l ?? []).filter(x => x !== id) : [...(l ?? []), id]))
       return { element: e.element }
     }
+    if (e.element.startsWith('pic-')) {
+      const id = e.element.slice('pic-'.length)
+      await update($, zoomedAtom, l => ((l ?? []).includes(id) ? [] : [id]))
+      return { element: e.element }
+    }
     return next(e)
   })
 
@@ -196,6 +220,8 @@ export function registerPane(on: On) {
     const shots = (await read($, shotsAtom)) ?? []
     const totals = whole(await read($, totalsAtom))
     const thumbs = (await read($, thumbsAtom)) ?? {}
+    const bigs = (await read($, bigsAtom)) ?? {}
+    const zoomed = (await read($, zoomedAtom)) ?? []
     const open = (await read($, openAtom)) ?? []
     const busy = await read($, busyAtom)
     const cw = width - 4
@@ -238,6 +264,11 @@ export function registerPane(on: On) {
       const live = Boolean(busy) && i === firstLive
       const pic = thumbs[c.id]
       const thumb = Svg && pic ? thumbSvg(pic, 64, 40) : null
+      const big = Svg && thumb ? bigs[c.id] : undefined
+      const enlarged = Boolean(big) && zoomed.includes(c.id)
+      // The enlarged copy: 480 px at most, less where the pane is narrower.
+      const bw = Math.min(BIG_PX, cw * 8)
+      const bh = Math.max(1, Math.round((bw * (c.nh ?? c.h)) / Math.max(1, c.nw ?? c.w)))
       const size = c.nw && c.nh ? `${c.w}x${c.h} → ${c.nw}x${c.nh}` : `${c.w}x${c.h}`
       const saved = c.before - c.after
       const end =
@@ -254,6 +285,11 @@ export function registerPane(on: On) {
               {live ? '●' : '✓'}
             </Text>
           </Box>
+          {c.caption ? (
+            <Text key={`cap-${c.id}`} wrap="wrap">
+              {c.caption}
+            </Text>
+          ) : null}
           <Text dimColor wrap="wrap">
             {c.action === 'described' ? `${size} · described in words by Haiku` : c.action === 'full size' ? `${size} · full size` : `${size} pixels`}
           </Text>
@@ -273,8 +309,13 @@ export function registerPane(on: On) {
         >
           {thumb && Svg ? (
             <Box flexDirection="row" gap={1} width={cw}>
-              <Box width={11} flexShrink={0}>
+              <Box width={11} flexShrink={0} flexDirection="column">
                 <Svg source={thumb} alt="Small copy of the picture Claude got" width={64} height={40} />
+                {big ? (
+                  <Button key={`pic-${c.id}`} plain dimColor onPress={noop}>
+                    {enlarged ? '▾ Smaller' : '▸ Enlarge'}
+                  </Button>
+                ) : null}
               </Box>
               {body}
             </Box>
@@ -289,6 +330,11 @@ export function registerPane(on: On) {
               {isOpen ? '▾ Hide details' : '▸ Details'}
             </Button>
           </Box>
+          {enlarged && big && Svg ? (
+            <Box key={`big-${c.id}`} width={cw} marginTop={1}>
+              <Svg source={thumbSvg(big, bw, bh)} alt={`Bigger copy of the picture Claude got${c.caption ? `: ${c.caption}` : ''}`} width={bw} height={bh} />
+            </Box>
+          ) : null}
           {isOpen ? (
             <Box key={`d-${c.id}`} flexDirection="column" width={cw} marginTop={1}>
               <Text bold>Tool</Text>

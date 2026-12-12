@@ -1,7 +1,7 @@
 {
-  "name": "task-progress",
-  "version": "0.11.0",
-  "description": "A progress bar for the current plan, and a pane showing subagents.",
+  "name": "overview",
+  "version": "0.6.0",
+  "description": "A progress bar above the prompt, and a pane with the to-dos, connectors, files and skills this chat used.",
   "author": {
     "name": "Ben AI",
     "url": "https://www.benai.co"

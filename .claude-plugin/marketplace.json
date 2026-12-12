@@ -24,10 +24,10 @@
       "version": "0.6.1"
     },
     {
-      "name": "chat-inventory",
-      "source": "./plugins/chat-inventory",
-      "description": "Lists the to-dos, connectors, files and skills this chat used.",
-      "version": "0.5.4"
+      "name": "overview",
+      "source": "./plugins/overview",
+      "description": "A progress bar above the prompt, and a pane with the to-dos, connectors, files and skills this chat used.",
+      "version": "0.6.0"
     },
     {
       "name": "checkpoint",
@@ -51,7 +51,7 @@
       "name": "efficient-browser-use",
       "source": "./plugins/efficient-browser-use",
       "description": "Shrinks browser screenshots so browsing costs less.",
-      "version": "0.2.2"
+      "version": "0.3.0"
     },
     {
       "name": "effort-optimizer",
@@ -72,16 +72,16 @@
       "version": "0.3.1"
     },
     {
-      "name": "task-progress",
-      "source": "./plugins/task-progress",
-      "description": "A progress bar for the current plan, and a pane showing subagents.",
-      "version": "0.11.0"
+      "name": "subagents",
+      "source": "./plugins/subagents",
+      "description": "A pane showing the subagents of this chat.",
+      "version": "0.12.0"
     },
     {
       "name": "context-distiller",
       "source": "./plugins/context-distiller",
       "description": "A cheaper model summarizes big files and results, so Claude reads less.",
-      "version": "0.5.0"
+      "version": "0.5.1"
     },
     {
       "name": "model-picker",
@@ -93,7 +93,7 @@
       "name": "mods",
       "source": "./plugins/mods",
       "description": "The Mods pane: turn your mods on or off.",
-      "version": "0.7.3"
+      "version": "0.7.4"
     },
     {
       "name": "rule-saver",

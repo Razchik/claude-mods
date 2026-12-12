@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
-import { addShots, closePane, loadTotals, openPane, registerPane, resetPane, restoreShots, setBusy, setOff, setSwitchHidden, setThumb, setTotals } from './pane.tsx'
+import { captionFor } from './caption.ts'
+import { addShots, closePane, loadTotals, openPane, registerPane, resetPane, restoreShots, setBig, setBusy, setOff, setSwitchHidden, setThumb, setTotals } from './pane.tsx'
 import type { ShotCard } from '../types'
 
 // Efficient Browser Use: during a browser task Claude takes a screenshot after almost every click, and
@@ -378,37 +379,48 @@ async function shrink($: EngineInterface, base64: string, mime: string, keep: bo
 
 // ---- the pane's small picture ----
 
-// A 160 px JPEG of the picture Claude got, for the newest cards in the pane.
+// Two JPEGs of the picture Claude got, printed as base64 with a | between them: 160 px on the long
+// side for the card, 480 px for the Enlarge button.
 const THUMB = `set -e
-in="$1"; out="$2"
+in="$1"; out="$2"; big="$3"
 mkdir -p "$(dirname "$in")"
 base64 -D > "$in"
 sips --resampleHeightWidthMax 160 -s format jpeg -s formatOptions 60 "$in" --out "$out" >/dev/null
-base64 -i "$out"
-rm -f "$in" "$out"`
+sips --resampleHeightWidthMax 480 -s format jpeg -s formatOptions 55 "$in" --out "$big" >/dev/null
+base64 -i "$out" | tr -d '\n'
+printf '|'
+base64 -i "$big" | tr -d '\n'
+rm -f "$in" "$out" "$big"`
 
-// THUMB for Windows: the long side made 160 px, saved as JPEG at quality 60, printed as base64.
+// THUMB for Windows: the long side made 160 px and 480 px (never bigger than the picture), saved as
+// JPEG at quality 60 and 55, printed as base64 with a | between them.
 const THUMB_WIN = `Add-Type -AssemblyName System.Drawing
 $img=[Drawing.Image]::FromStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()))))
-try {
-  $long=[Math]::Max($img.Width,$img.Height)
-  $nw=[int][Math]::Max(1,[Math]::Floor($img.Width*160/$long+0.5)); $nh=[int][Math]::Max(1,[Math]::Floor($img.Height*160/$long+0.5))
+$codec=[Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+function Get-Small($max,$q) {
+  $long=[Math]::Max($img.Width,$img.Height); $max=[Math]::Min($max,$long)
+  $nw=[int][Math]::Max(1,[Math]::Floor($img.Width*$max/$long+0.5)); $nh=[int][Math]::Max(1,[Math]::Floor($img.Height*$max/$long+0.5))
   $bmp=New-Object Drawing.Bitmap($nw,$nh)
   $g=[Drawing.Graphics]::FromImage($bmp); $g.InterpolationMode='HighQualityBicubic'; $g.DrawImage($img,0,0,$nw,$nh); $g.Dispose()
-  $codec=[Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
-  $ep=New-Object Drawing.Imaging.EncoderParameters(1); $ep.Param[0]=New-Object Drawing.Imaging.EncoderParameter([Drawing.Imaging.Encoder]::Quality,[long]60)
+  $ep=New-Object Drawing.Imaging.EncoderParameters(1); $ep.Param[0]=New-Object Drawing.Imaging.EncoderParameter([Drawing.Imaging.Encoder]::Quality,[long]$q)
   $out=New-Object IO.MemoryStream; $bmp.Save($out,$codec,$ep); $bmp.Dispose()
-  [Console]::Out.Write([Convert]::ToBase64String($out.ToArray()))
-} finally { $img.Dispose() }`
+  [Convert]::ToBase64String($out.ToArray())
+}
+try { [Console]::Out.Write((Get-Small 160 60) + '|' + (Get-Small 480 55)) } finally { $img.Dispose() }`
+
+// Over these sizes it is no thumbnail: the pane goes without.
+const THUMB_MAX = 60_000
+const BIG_MAX = 120_000
 
 async function thumbnail($: EngineInterface, cardId: string, base64: string) {
   const stem = `${tmpDir()}/thumb-${Date.now()}-${cardId}`
   const r = (await isWin($))
     ? await ps($, THUMB_WIN, {}, { stdin: base64, timeoutMs: 20_000 })
-    : await $.process.run(['/bin/sh', '-c', THUMB, 'sh', `${stem}-in`, `${stem}.jpg`], { stdin: base64, timeoutMs: 10_000 })
-  const out = r.stdout.replace(/\s+/g, '')
-  // Over this size it is no thumbnail: the pane goes without.
-  if (r.exitCode === 0 && out && out.length < 60_000) await setThumb($, cardId, out)
+    : await $.process.run(['/bin/sh', '-c', THUMB, 'sh', `${stem}-in`, `${stem}.jpg`, `${stem}-big.jpg`], { stdin: base64, timeoutMs: 10_000 })
+  if (r.exitCode !== 0) return
+  const [small = '', big = ''] = r.stdout.replace(/\s+/g, '').split('|')
+  if (small && small.length < THUMB_MAX) await setThumb($, cardId, small)
+  if (big && big.length < BIG_MAX) await setBig($, cardId, big)
 }
 
 // ---- describing (opt-in) ----
@@ -456,11 +468,11 @@ async function describe($: EngineInterface, file: string): Promise<{ text: strin
 
 // ---- the ledger ----
 
-type Line = { tool_use_id: string | null; action: string; before: number; after: number; helper: Obj | null; detail?: string }
+type Line = { tool_use_id: string | null; action: string; before: number; after: number; helper: Obj | null; detail?: string; caption?: string }
 
 async function ledger($: EngineInterface, line: Line) {
   const ts = new Date(await $.clock.now()).toISOString().replace(/\.\d+Z$/, 'Z')
-  const row = { ts, session, tool_use_id: line.tool_use_id, mod: NAME, action: line.action, before: line.before, after: line.after, helper: line.helper, measured: 'estimated', ...(line.detail ? { detail: line.detail } : {}) }
+  const row = { ts, session, tool_use_id: line.tool_use_id, mod: NAME, action: line.action, before: line.before, after: line.after, helper: line.helper, measured: 'estimated', ...(line.detail ? { detail: line.detail } : {}), ...(line.caption ? { caption: line.caption } : {}) }
   await append($, ledgerPath(), JSON.stringify(row))
 }
 
@@ -528,6 +540,7 @@ async function ledgerCards($: EngineInterface): Promise<Array<Omit<ShotCard, 'id
       after: Number(row.after) || 0,
       note: 'Rebuilt from the ledger (savings.jsonl). The note Claude got was not kept.',
       ...(typeof row.tool_use_id === 'string' ? { toolUseId: row.tool_use_id } : {}),
+      ...(typeof row.caption === 'string' && row.caption ? { caption: row.caption.slice(0, 120) } : {}),
     }
     const a = String(row.action)
     const s = SHRANK.exec(a)
@@ -631,6 +644,7 @@ export const register: Register = on => {
     const mine = findImages(result)
     const texts = findTexts(result)
     const notes: string[] = []
+    const words = texts.map(t => String(t.text))
     const keep = settings.mode === 'describe'
     let changed = false
     let replaced: unknown = undefined
@@ -648,6 +662,8 @@ export const register: Register = on => {
     try {
       for (const { hit, i } of todo) {
         const { base64, mime } = bytesOf(hit.block)
+        // What this picture is of: the call's action and the page the tool named.
+        const caption = captionFor(e.tool, input, words, i, mine.length)
         let s: Shrunk
         try {
           s = await shrink($, base64, mime, keep)
@@ -675,13 +691,14 @@ export const register: Register = on => {
             totals.images += 1
             totals.before += before
             totals.after += after
-            cards.push({ tool: e.tool, action: 'described', w: s.w, h: s.h, before, after, note: note.slice(0, 1500), ...(id ? { toolUseId: id } : {}) })
+            cards.push({ tool: e.tool, action: 'described', w: s.w, h: s.h, before, after, caption, note: note.slice(0, 1500), ...(id ? { toolUseId: id } : {}) })
             await ledger($, {
               tool_use_id: id,
               action: `described ${e.tool} picture ${s.w}x${s.h} in words`,
               before,
               after,
               helper: { model: 'claude-haiku-5-5', in: d.tokens, out: null, ...(d.tokens === null ? { note: 'subagent usage not reported' } : { note: 'in is the subagent total_tokens' }) },
+              caption,
             }).catch(err => log($, `ledger: ${String(err)}`))
             void log($, `${e.tool}: described ${s.w}x${s.h} (${before} -> ${after} tokens)`)
             removeFile($, s.file).catch(() => undefined)
@@ -717,8 +734,8 @@ export const register: Register = on => {
         totals.before += before
         totals.after += after
         newest = { card: cards.length, base64: s.base64 }
-        cards.push({ tool: e.tool, action: 'shrank', w: s.w, h: s.h, nw: s.nw, nh: s.nh, before, after, note: notes[said - 1], ...(id ? { toolUseId: id } : {}) })
-        await ledger($, { tool_use_id: id, action: `shrank ${e.tool} picture ${s.w}x${s.h} to ${s.nw}x${s.nh}`, before, after, helper: null }).catch(err => log($, `ledger: ${String(err)}`))
+        cards.push({ tool: e.tool, action: 'shrank', w: s.w, h: s.h, nw: s.nw, nh: s.nh, before, after, caption, note: notes[said - 1], ...(id ? { toolUseId: id } : {}) })
+        await ledger($, { tool_use_id: id, action: `shrank ${e.tool} picture ${s.w}x${s.h} to ${s.nw}x${s.nh}`, before, after, helper: null, caption }).catch(err => log($, `ledger: ${String(err)}`))
         void log($, `${e.tool}: ${s.w}x${s.h} -> ${s.nw}x${s.nh} (${before} -> ${after} tokens)`)
         $.ui.toast(`${LABEL}: ${s.w}x${s.h} to ${s.nw}x${s.nh}, ~${fmt(before - after)} tokens saved`)
       }

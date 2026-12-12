@@ -1,23 +1,3 @@
-/** One step of the plan. `failed` is a step that went wrong: the band turns to its error state. */
-export type StepStatus = 'pending' | 'in_progress' | 'completed' | 'failed'
-
-/**
- * The plan as a whole (after plan-progress): at work, waiting on the person, stopped by an error,
- * or every step done. A failed step makes it `error`; a question to the person makes it `needs_input`.
- */
-export type PlanState = 'running' | 'needs_input' | 'error' | 'done'
-
-/** What the band draws: the chat's plan, and whether the band shows it now. */
-export type BandPlan = {
-  title: string
-  steps: { text: string; status: StepStatus }[]
-  state: PlanState
-  /** One line for needs_input or error: the question, or the step that failed. Empty when none. */
-  note: string
-  /** False once a finished plan has held at 100% for 20 s, after ✕, or for an empty list. */
-  shown: boolean
-}
-
 export type AgentStatus = 'running' | 'done' | 'failed'
 
 /** One subagent run in the agents pane (after savvy-progress's AgentRun). */
@@ -63,17 +43,15 @@ export type PaneView = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'task-progress': {
+    'subagents': {
       agents: AgentRun[]
       /** Clock time of the last redraw while a subagent runs, for elapsed times. */
       now: number
       pane: PaneView
       /** True while switches.json turns the mod off. */
       off: boolean
-      /** True while switches.json hides the band and the pane ("task-progress:hidden"). */
+      /** True while switches.json hides the pane ("subagents:hidden"). */
       hidden: boolean
-      /** The plan the band draws; null before the first plan. */
-      plan: BandPlan | null
     }
   }
 }

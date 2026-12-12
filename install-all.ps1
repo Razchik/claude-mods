@@ -16,7 +16,7 @@ $Marketplace = 'my-mods'
 # In the marketplace, but not installed unless -All is given.
 $Optional = @('context-distiller', 'model-picker', 'search-distiller', 'replay-theater', 'screen-share')
 # Renamed mods, old name = new name. The old copy goes first, so no mod runs twice.
-$Renamed = @{ 'helper-desk' = 'task-progress'; 'cache-clock' = 'cache-manager'; 'input-router' = 'context-distiller'; 'research-router' = 'search-distiller'; 'hq' = 'task-progress'; 'blast-radius' = 'command-guard'; 'model-router' = 'model-picker'; 'reflect' = 'rule-saver'; 'context-bar-plus' = 'usage-bar' }
+$Renamed = @{ 'helper-desk' = 'subagents'; 'cache-clock' = 'cache-manager'; 'input-router' = 'context-distiller'; 'research-router' = 'search-distiller'; 'hq' = 'subagents'; 'task-progress' = 'subagents'; 'chat-inventory' = 'overview'; 'blast-radius' = 'command-guard'; 'model-router' = 'model-picker'; 'reflect' = 'rule-saver'; 'context-bar-plus' = 'usage-bar' }
 
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     # The desktop app brings its own claude.exe but does not put it on PATH: use the newest one.

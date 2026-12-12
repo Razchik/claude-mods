@@ -4,7 +4,7 @@ import type { AgentRun, PaneView } from '../types'
 import { colorOf, costumeOf, CRAB_CSS, CRAB_SCALE, crab, FONT, fitText, textWidth, tierOf, xml } from './draw'
 import { fmtCost, fmtTime, fmtTokens, modelName } from './usage'
 
-// The agents pane: savvy-progress's panel (johnnyvizz/claude-kit, MIT; see LICENSE), drawn from task-progress's own
+// The agents pane: savvy-progress's panel (johnnyvizz/claude-kit, MIT; see LICENSE), drawn from subagents's own
 // tracking of every subagent in the chat. Desktop rows are one SVG each over a dotted grid; the terminal gets
 // the same rows in text. Pure: runs and the pane's buttons in, elements out.
 
@@ -96,7 +96,7 @@ const svg = (W: number, H: number, body: string): string =>
 
 export const HEADER_H = 44
 
-// The pane's own title says "Task Progress": the header is the three totals.
+// The pane's own title says "Subagents": the header is the three totals.
 function headerSvg(W: number, t: Totals): string {
   const gap = 6
   const tw = (W - gap * 2) / 3

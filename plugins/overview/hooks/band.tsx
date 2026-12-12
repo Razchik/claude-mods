@@ -1,12 +1,16 @@
 import type { Elements } from 'claude-code'
 
 import type { BandPlan, PlanState, StepStatus } from '../types'
-import { GOOD, BAD, RUN } from './pane'
 import { CLAY, CRAB_CSS, crab, FONT, fitText, noise, textWidth, xml } from './draw'
 
-// The progress bar above the prompt: savvy-progress's bar (johnnyvizz/claude-kit, MIT; see LICENSE) fed by task-progress's
+// The progress bar above the prompt: savvy-progress's bar (johnnyvizz/claude-kit, MIT; see LICENSE) fed by the overview's
 // plan, with plan-progress's "needs input" and "error" states (zycck/claude-mods, MIT). Everything here is pure:
 // a plan in, an SVG string or a row of elements out, so another mod can copy it whole.
+
+// The bar's own greens, ambers and reds (the same hues as the subagents pane, kept here so each mod stands alone).
+export const RUN = '#f0b27a'
+export const GOOD = '#9fd8b0'
+export const BAD = '#ec9a97'
 
 // ---------- States ----------
 
@@ -306,7 +310,7 @@ export function drawBandTerminal(els: Elements['terminal'], p: BandPlan, cols: n
       </Box>
       <Text wrap="truncate-end">
         {bandSegments(p.steps, Math.max(8, cols - 1)).map((r, i) => (
-          <Text key={i} color={r.color} dimColor={r.dim}>
+          <Text key={`s${i}`} color={r.color} dimColor={r.dim}>
             {r.text}
           </Text>
         ))}

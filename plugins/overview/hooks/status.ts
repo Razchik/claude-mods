@@ -8,7 +8,7 @@ import type { EngineInterface } from 'claude-code'
 
 export type Tone = 'idle' | 'live' | 'ok' | 'warn' | 'bad'
 
-const NAME = 'task-progress'
+const NAME = 'overview'
 const text = (value: unknown): string => String(value ?? '').trim()
 
 // Each env name is a literal: the engine lists the variables a module reads.

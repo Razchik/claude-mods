@@ -35,14 +35,14 @@ const MODS: readonly Mod[] = [
   { name: 'screen-share', title: 'Screen-Share Mode', what: 'Hides emails, phones and amounts on screen', pane: false, hide: false, ask: false, tip: '/screen-share to hide private data' },
   { name: 'brain-dump', title: 'Brain-Dump Shaper', what: 'Turns long rambling prompts into clear briefs', pane: false, hide: false, ask: false, tip: '' },
   { name: 'rule-saver', title: 'Rule Saver', what: 'Saves your corrections as lasting rules', pane: false, hide: false, ask: false, tip: '' },
-  { name: 'task-progress', title: 'Task Progress', what: 'Task progress bar above the prompt, plus a card per subagent', pane: true, hide: true, ask: true, tip: '/task-progress to open' },
-  { name: 'chat-inventory', title: 'Chat Inventory', what: 'Connectors, files and skills this chat used', pane: true, hide: true, ask: true, tip: '/chat-inventory to open' },
+  { name: 'subagents', title: 'Subagents', what: 'A card per subagent', pane: true, hide: true, ask: true, tip: '/subagents to open' },
+  { name: 'overview', title: 'Overview', what: 'Progress bar above the prompt, to-dos, connectors, files and skills', pane: true, hide: true, ask: true, tip: '/overview to open' },
 ]
 
 // Names a mod no longer goes by, and what replaced it. A copy still found on disk is
 // listed as a leftover (no switches), not hidden: it keeps running until it is removed.
 const RETIRED: Readonly<Record<string, string>> = {
-  'helper-desk': 'Task Progress', hq: 'Task Progress', 'cache-clock': 'Cache Manager', 'research-router': 'Search Distiller',
+  'helper-desk': 'Subagents', hq: 'Subagents', 'task-progress': 'Subagents', 'chat-inventory': 'Overview', 'cache-clock': 'Cache Manager', 'research-router': 'Search Distiller',
   'blast-radius': 'Command Guard', 'model-router': 'Model Picker', reflect: 'Rule Saver', 'context-bar-plus': 'Usage Bar',
 }
 
@@ -50,7 +50,7 @@ const RETIRED: Readonly<Record<string, string>> = {
 const SECTIONS = ['Work', 'Safety', 'Meters', 'Look', 'Other'] as const
 type Section = (typeof SECTIONS)[number]
 const SECTION_OF: Readonly<Record<string, Section>> = {
-  'task-progress': 'Work', 'chat-inventory': 'Work', handoff: 'Work', 'brain-dump': 'Work', 'rule-saver': 'Work',
+  subagents: 'Work', overview: 'Work', handoff: 'Work', 'brain-dump': 'Work', 'rule-saver': 'Work',
   'context-distiller': 'Work', 'model-picker': 'Work', 'search-distiller': 'Work', 'replay-theater': 'Work',
   'efficient-browser-use': 'Work', 'effort-optimizer': 'Work', filetree: 'Work',
   'secret-vault': 'Safety', 'command-guard': 'Safety', checkpoint: 'Safety', 'screen-share': 'Safety',
@@ -707,7 +707,7 @@ export const register: Register = on => {
         </Box>
         <Box marginTop={1} flexDirection="column" borderStyle="round" paddingX={1} width={cols}>
           <Text bold>Now</Text>
-          <Text wrap="truncate-end">{summary + ' DBG' + String(await $.clock.now()) + String(await $.fs.exists(claudeDirOf($) + '/mods/status/task-progress.json'))}</Text>
+          <Text wrap="truncate-end">{summary}</Text>
           {talking.map(m => (
             <Text key={`now-${m.name}`} color={TONE_COLOR[status[m.name]!.tone]} wrap="truncate-end">
               {`${m.title}: ${status[m.name]!.detail}`}

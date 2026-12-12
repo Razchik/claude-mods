@@ -22,6 +22,8 @@ export type ShotCard = {
   /** Image tokens before and after, width x height / 750. */
   before: number
   after: number
+  /** What the picture is of, for example "after click on 'Sign in' - example.com/login". Not set on 'left alone' cards. */
+  caption?: string
   /** The note the mod gave Claude with the picture. */
   note?: string
 }
@@ -38,8 +40,12 @@ declare module 'claude-code' {
       /** Newest first, capped. */
       shots: Shaped<ShotCard[]>
       totals: Shaped<Totals>
-      /** Small JPEGs of the newest few shrunk pictures, base64, by card id. */
+      /** Small JPEGs (160 px) of the newest 30 shrunk pictures, base64, by card id. */
       thumbs: Shaped<Record<string, string>>
+      /** Bigger JPEGs (480 px) of the newest few, base64, by card id: what Enlarge shows. */
+      bigs: Shaped<Record<string, string>>
+      /** The id of the card whose bigger picture shows, or none. */
+      zoomed: Shaped<string[]>
       /** Ids of the cards shown open. */
       open: Shaped<string[]>
       /** True while a picture is being shrunk, and 2 s after: the mascot moves. */

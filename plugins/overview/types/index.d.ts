@@ -68,9 +68,44 @@ export type Plan = {
   updatedAt: number
 }
 
+/** One step of the plan. `failed` is a step that went wrong: the bar turns to its error state. */
+export type StepStatus = 'pending' | 'in_progress' | 'completed' | 'failed'
+
+/**
+ * The plan as a whole: at work, waiting on the person, stopped by an error, or every step done.
+ * A failed step makes it `error`; a question to the person makes it `needs_input`.
+ */
+export type PlanState = 'running' | 'needs_input' | 'error' | 'done'
+
+/** What the bar above the prompt draws: the chat's plan, and whether the bar shows it now. */
+export type BandPlan = {
+  title: string
+  steps: { text: string; status: StepStatus }[]
+  state: PlanState
+  /** One line for needs_input or error: the question, or the step that failed. Empty when none. */
+  note: string
+  /** False once a finished plan has held at 100% for 20 s, after the bar's X, or for an empty list. */
+  shown: boolean
+}
+
+/** The bar's own state, beside the plan: how the plan stands and whether the bar shows it. */
+export type BandState = {
+  state: PlanState
+  note: string
+  shown: boolean
+}
+
+/** The subagents of this chat, as far as the bar needs: how many there were, and how many still run. */
+export type CrewState = {
+  total: number
+  running: number
+  /** True when the Subagents mod is loaded and on, so a button can open its pane. */
+  canOpen: boolean
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    'chat-inventory': {
+    'overview': {
       inv: Inventory
       /** The to-do list shown at the top of the pane. */
       plan: Plan
@@ -78,6 +113,12 @@ declare module 'claude-code' {
       open: string
       /** True when switches.json turns the mod off. */
       off: boolean
+      /** True while switches.json hides the pane and the bar ("overview:hidden"). */
+      hidden: boolean
+      /** How the plan stands and whether the bar above the prompt shows it. */
+      band: BandState
+      /** The subagents of this chat, for the bar's crew button and its working state. */
+      crew: CrewState
       /** Sections the person closed with the header arrow: todo, connectors, files, skills. */
       folded: string[]
       /** First context file row shown in the 10-row window. */

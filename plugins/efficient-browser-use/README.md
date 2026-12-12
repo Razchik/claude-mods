@@ -33,10 +33,13 @@ The "Efficient Browser Use" pane opens by itself when the mod shrinks a picture.
 What it shows:
 
 - Tiles on top: Pictures seen, Shrunk, Tokens saved, for this chat.
-- One card for each picture it shrank: the tool, the original size, the new size, and the tokens before and after.
+- One card for each picture it shrank: the tool, a caption, the original size, the new size, and the tokens before and after.
 - One small card for each tool call with pictures it left alone, and why. For example "1 picture left alone: already small (Claude set scale 0.45)". The log says the reason for each picture.
 - A picture Claude sized itself is always left alone: a zoom, or a screenshot with its own `scale`. In a `browser_batch` the scale is on each action, so the mod matches each picture to its screenshot or zoom action in order.
-- The 3 newest shrunk pictures show a small copy (a 160 px JPEG). The terminal shows no pictures.
+- A caption on each card says what the picture is of, for example `after click on 'Sign in' - example.com/login`. It comes from what the tool call asked for and the page title or address the tool answered with. The terminal shows captions too. A caption never repeats text you typed, and an address loses its query and fragment.
+- On the desktop, the 30 newest shrunk pictures show a small copy (a 160 px JPEG), and the oldest one drops off when a new one arrives. The terminal shows no pictures.
+- The button under a small copy, "Enlarge", opens a 480 px copy inside the card (at most; less where the pane is narrow). "Smaller" closes it. Only the 8 newest pictures keep the bigger copy, so older cards have no button. A picture itself cannot be clicked in the desktop app, so the button is the click.
+- A copy that is too heavy to keep (over 60,000 characters for the small one, 120,000 for the bigger) is left out; the card stays.
 - "Details" opens a card: the full tool name and the note Claude got with the picture.
 - When you reopen the pane, any shrink the ledger has and the pane lost comes back as a card.
 - The mascot is a pixel Claude camera with a flash and a photo. It moves while a picture is shrunk, and for 2 seconds after.
