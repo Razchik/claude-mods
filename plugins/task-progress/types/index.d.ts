@@ -47,12 +47,19 @@ export type AgentRun = {
   count: number
   /** The step in progress in plain words ("Reading research.md"); empty before the first tool call. */
   note: string
+  /** Its latest steps in plain words, oldest first, the last STEP_KEEP kept. Absent in a run saved by 0.9 and older. */
+  steps?: string[]
   /** 2 and up when a run with the same description ran before in this chat. */
   round: number
 }
 
 /** The pane's own buttons. */
-export type PaneView = { isCompact: boolean; isDoneCollapsed: boolean }
+export type PaneView = {
+  isCompact: boolean
+  isDoneCollapsed: boolean
+  /** Ids of the runs whose full step list is open. Absent in a value saved by 0.9 and older. */
+  open?: string[]
+}
 
 declare module 'claude-code' {
   interface PluginState {

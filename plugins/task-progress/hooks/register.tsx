@@ -2,12 +2,12 @@ import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register } from 'claude-code'
 
 import type { AgentRun, BandPlan, PaneView, PlanState, StepStatus } from '../types'
-import { bandLine, drawBandDesktop, drawBandTerminal, STATE_COLOR } from './band'
-import { drawPaneDesktop, drawPaneTerminal } from './pane'
+import { bandLine, drawBandDesktop, drawBandTerminal, STATE_COLOR, TERM_COLOR } from './band'
+import { doneLabel, drawPaneDesktop, drawPaneTerminal, GOOD, stepsLabel } from './pane'
 import { cut, doneCount, fromTodoWrite, fromUpdatePlan, isAllDone, isOpen, isStatus, oneLine, sectionText, signatureOf, stateOf, wrappedUp } from './plan'
 import type { CarryCause, StepIn } from './plan'
 import { claudeDirOf, findPaths, mkdirs, removeFile } from './platform'
-import { liveWords } from './steps'
+import { liveWords, STEP_KEEP } from './steps'
 import { publishStatus } from './status'
 import { costOf, norm, windowOf } from './usage'
 import type { Usage } from './usage'
@@ -22,7 +22,7 @@ const TITLE = 'Task Progress'
 
 const agentsAtom = atom({ plugin: 'task-progress', key: 'agents' } as const, [])
 const nowAtom = atom({ plugin: 'task-progress', key: 'now' } as const, 0)
-const paneAtom = atom({ plugin: 'task-progress', key: 'pane' } as const, { isCompact: false, isDoneCollapsed: false })
+const paneAtom = atom({ plugin: 'task-progress', key: 'pane' } as const, { isCompact: false, isDoneCollapsed: false, open: [] })
 const offAtom = atom({ plugin: 'task-progress', key: 'off' } as const, false)
 const hiddenAtom = atom({ plugin: 'task-progress', key: 'hidden' } as const, false)
 const planAtom = atom({ plugin: 'task-progress', key: 'plan' } as const, null)
@@ -201,6 +201,7 @@ async function addRun($: EngineInterface, id: string, description: string, type:
       requests: 0,
       count: 0,
       note: '',
+      steps: [],
       round,
     }
     return [...list, run].slice(-MAX_RUNS)
@@ -229,7 +230,7 @@ async function noteTool($: EngineInterface, id: string, words: string) {
       a.id !== id
         ? a
         : // A teammate that finished a turn and picks up work again is running again.
-          { ...a, count: a.count + 1, note: words, ...(a.status !== 'running' ? { status: 'running' as const, endedAt: 0 } : {}) },
+          { ...a, count: a.count + 1, note: words, steps: [...(a.steps ?? []), words].slice(-STEP_KEEP), ...(a.status !== 'running' ? { status: 'running' as const, endedAt: 0 } : {}) },
     ),
   )
   await syncTimers($)
@@ -807,11 +808,11 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if (off || (await read($, offAtom))) return next(e)
     const els = $.ui.resolve(e)
-    const { Button } = els
+    const { Button, Text } = els
     const list = await read($, agentsAtom)
     const view: PaneView = await read($, paneAtom)
     const at = Math.max(await read($, nowAtom), ...list.map(a => a.startedAt), 0)
-    const finished = list.filter(a => a.status !== 'running').length
+    const finished = list.filter(a => a.status === 'done').length
     const input = {
       agents: list,
       at,
@@ -822,14 +823,22 @@ export const register: Register = (on, options) => {
           <Button key="compact" label={view.isCompact ? 'Expand' : 'Collapse'} plain onPress={() => update($, paneAtom, p => ({ ...p, isCompact: !p.isCompact }))} />
         ),
         done: (
-          <Button
-            key="done"
-            label={`${view.isDoneCollapsed ? '▸' : '▾'} Finished · ${finished}`}
-            plain
-            onPress={() => update($, paneAtom, p => ({ ...p, isDoneCollapsed: !p.isDoneCollapsed }))}
-          />
+          <Button key="done" plain onPress={() => update($, paneAtom, p => ({ ...p, isDoneCollapsed: !p.isDoneCollapsed }))}>
+            <Text bold color={GOOD}>
+              {doneLabel(view.isDoneCollapsed, finished)}
+            </Text>
+          </Button>
         ),
         hide: <Button key="hide" label="Hide" plain dimColor onPress={() => undefined} />,
+        steps: (a: AgentRun) => (
+          <Button
+            key={`steps-${a.id}`}
+            label={stepsLabel(a, (view.open ?? []).includes(a.id))}
+            plain
+            dimColor
+            onPress={() => update($, paneAtom, p => ({ ...p, open: (p.open ?? []).includes(a.id) ? (p.open ?? []).filter(x => x !== a.id) : [...(p.open ?? []), a.id] }))}
+          />
+        ),
       },
     }
     // The terminal's element table may carry an Svg that draws nothing: test the surface too.
@@ -866,13 +875,14 @@ export const register: Register = (on, options) => {
         : drawBandTerminal(els as Elements['terminal'], p, cols || BAR_FALLBACK, buttons)
     const line = bandLine(p)
     const isLoud = p.state === 'needs_input' || p.state === 'error'
+    const desktop = e.surface !== 'terminal' && 'Svg' in els
     return (
       <Box flexDirection="column">
         {rest as never}
         <Box key="plan-band" flexDirection="column">
           {row as never}
           {line ? (
-            <Text key="plan-now" dimColor={!isLoud} color={isLoud ? STATE_COLOR[p.state] : undefined} wrap="truncate-end">
+            <Text key="plan-now" dimColor={desktop && !isLoud} color={desktop ? (isLoud ? STATE_COLOR[p.state] : undefined) : TERM_COLOR[p.state]} wrap="truncate-end">
               {cut(line, cols || BAR_FALLBACK)}
             </Text>
           ) : null}

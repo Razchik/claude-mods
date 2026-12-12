@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { bandLayout, bandColumns, bandSvg } from './band'
+import { bandColumns, bandLayout, bandSegments, bandSvg } from './band'
 import { liveWords } from './steps'
 
 // The engine hands Windows paths over with backslashes; the fake disk is keyed with slashes.
@@ -210,7 +210,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     if (surface === 'desktop') {
       expect(String((await v.find({ type: 'Svg' }))!.props.source), 'red bar').toContain('#C5353E')
     } else {
-      expect((await v.find({ type: 'Text', text: /^[█░]+$/ }))?.props.color, 'red bar').toBe('#C5353E')
+      expect((await v.findAll({ type: 'Text' })).some(t => /^█+$/.test(t.text) && t.props.color === '#ec9a97'), 'the failed step block is red').toBe(true)
     }
     expect(sounds, 'the error sound').toEqual(['sounds/error.wav'])
   })
@@ -300,6 +300,67 @@ for (const surface of ['desktop', 'terminal'] as const) {
     // The finished group folds.
     await v.press({ key: 'done' })
     expect(await paneSays(v), 'folded').not.toContain('Read the research notes')
+  })
+
+  test(`a helper's card shows its last steps, and All N steps opens the list (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { clock } = rig(on, {})
+    await $.session.start(startOn(surface))
+    const callTool = $.tool.call as unknown as (input: unknown) => Promise<unknown>
+    await $.agent.spawn({ tool_use_id: 'spawn1', prompt: 'Do the job.', description: 'Read the research notes', subagentType: 'Explore' } as never)
+    await clock.settle()
+    for (const f of ['one', 'two', 'three', 'four', 'five'])
+      await callTool({ tool: 'Read', tool_use_id: `c-${f}`, file_path: `/Users/test/vault/${f}.md`, agentId: 'agent-a1' })
+    await $.turn.complete({ answer: 'Found it.', agentId: 'agent-a1', reason: 'answer', durationMs: 4000, isAborted: false, turnId: 't1', usage: { input_tokens: 10, output_tokens: 10, model: 'claude-opus-5-5' } } as never)
+    await clock.settle()
+    const v = await $.ui.mount({ plugin: 'task-progress', surface, component: 'Pane', requestId: 'helpers', props: props(60) })
+    let says = await paneSays(v)
+    expect(says, 'the count of steps').toContain('Done · 5 steps')
+    expect(says, 'the way in to the list').toContain('▸ All 5 steps')
+    if (surface === 'terminal') {
+      expect(says, 'header').toContain('1 subagent in this chat')
+      expect(says, 'the last three steps under the lead').toContain('Reading five.md')
+      expect(says, 'the last three steps under the lead').toContain('Reading three.md')
+      expect(says, 'older steps wait for the list').not.toContain('Reading one.md')
+      for (const label of ['Subagent cost', 'Subagent tokens', 'Time']) expect(says, label).toContain(label)
+    }
+    await v.press({ key: 'steps-agent-a1' })
+    says = await paneSays(v)
+    for (const f of ['one', 'two', 'three', 'four', 'five']) expect(says, `step ${f} listed`).toContain(`Reading ${f}.md`)
+    expect(says, 'the way back').toContain('▾ Hide steps')
+    await v.press({ key: 'steps-agent-a1' })
+    expect(await paneSays(v), 'closed again').toContain('▸ All 5 steps')
+  })
+
+  test(`a pane with helpers uses no filled bars and stays inside its width (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { clock } = rig(on, {})
+    await $.session.start(startOn(surface))
+    const callTool = $.tool.call as unknown as (input: unknown) => Promise<unknown>
+    await $.agent.spawn({ tool_use_id: 's1', prompt: 'x', description: 'A very long description of the work this helper is doing today', subagentType: 'general-purpose' } as never)
+    await clock.settle()
+    await callTool({ tool: 'Read', tool_use_id: 'c1', file_path: '/Users/test/vault/a-rather-long-file-name-for-a-narrow-pane.md', agentId: 'agent-a1' })
+    for (const cols of [24, 30, 44, 60, 100]) {
+      const v = await $.ui.mount({ plugin: 'task-progress', surface, component: 'Pane', requestId: 'helpers', props: props(cols) })
+      expect(await v.find({ key: 'hide' }), `Hide at ${cols}`).toBeDefined()
+      for (const b of await v.findAll({})) {
+        expect(b.props.backgroundColor, `no filled bar at ${cols}`).toBeUndefined()
+        if (surface === 'terminal' && typeof b.props.width === 'number') expect(b.props.width as number, `width at ${cols}`).toBeLessThanOrEqual(cols)
+      }
+      await (v as unknown as { unmount: () => Promise<void> }).unmount()
+    }
+  })
+
+  test(`a helper that failed sits under its own Failed heading (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { clock } = rig(on, {})
+    await $.session.start(startOn(surface))
+    await $.agent.spawn({ tool_use_id: 's1', prompt: 'x', description: 'Upload the sheet', subagentType: 'general-purpose' } as never)
+    await clock.settle()
+    await $.turn.complete({ answer: '', agentId: 'agent-a1', reason: 'error', durationMs: 10, isAborted: false, turnId: 't1' } as never)
+    await clock.settle()
+    const v = await $.ui.mount({ plugin: 'task-progress', surface, component: 'Pane', requestId: 'helpers', props: props(60) })
+    const says = await paneSays(v)
+    expect(says, 'Failed heading').toMatch(/Failed · 1/)
+    expect(says, 'no Finished group for it').not.toMatch(/Finished · /)
+    expect(says, 'the card is there').toContain('Upload the sheet')
   })
 
   test(`compact shows one crab or glyph per agent (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
@@ -439,9 +500,9 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(says, 'percent').toContain('50%')
     expect(await v.find({ type: 'Text', text: /^Now: Build the slides$/ }), 'current step under the bar').toBeDefined()
     if (surface === 'terminal') {
-      const bar = (await v.find({ type: 'Text', text: /^[█░]+$/ }))!.text
-      const filled = bar.split('').filter(c => c === '█').length
-      expect(filled * 2, 'half the bar is filled').toBe(bar.length)
+      // One block per step: two done, one at work, one waiting.
+      const blocks = (await v.findAll({ type: 'Text' })).map(t => t.text).filter(t => /^[█▓░]+$/.test(t))
+      expect(blocks.map(b => b[0]), 'a block per step').toEqual(['█', '█', '▓', '░'])
     }
 
     // A running subagent brings the crew count; it does not move the bar.
@@ -758,4 +819,19 @@ test('a value already saved under the new name wins over the old one', { timeout
   const r = await $.command.run({ command: 'task-progress', args: '' } as never)
   expect(String((r as { text?: string }).text), 'on').toContain('Task Progress opened')
   expect(saved(files)).toEqual({ 'task-progress': true })
+})
+
+test('the terminal bar: a segment per step, filling the width, or run on when there are too many', () => {
+  const st = (...a: ('completed' | 'in_progress' | 'pending' | 'failed')[]) => a.map(status => ({ status }))
+  const width = (r: { text: string }[]) => r.reduce((n, x) => n + x.text.length, 0)
+  for (const w of [8, 24, 59, 79]) {
+    const r = bandSegments(st('completed', 'completed', 'in_progress', 'pending', 'pending'), w)
+    expect(width(r), `fills ${w}`).toBe(w)
+    expect(r.filter(x => x.text.trim()).map(x => x.text[0])).toEqual(['█', '█', '▓', '░', '░'])
+  }
+  // Too many steps for gaps: no gap columns, still the full width and an order that reads.
+  const many = bandSegments(st(...Array<'completed'>(10).fill('completed'), 'in_progress', ...Array<'pending'>(9).fill('pending')), 30)
+  expect(width(many)).toBe(30)
+  expect(many.some(x => x.text === ' ')).toBe(false)
+  expect(bandSegments([], 30)).toEqual([])
 })

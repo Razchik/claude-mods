@@ -1,6 +1,6 @@
 {
   "name": "effort-optimizer",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "description": "Picks the effort level each prompt needs.",
   "author": {
     "name": "Ben AI",

@@ -1,10 +1,10 @@
 import type { ClientModule } from 'claude-code'
 
-export type ZoneProps = { columns: number; rows: number; boxes: [string, number, number, number, number][] }
+export type ZoneProps = { columns: number; rows: number; boxes: [string, number, number, number, number][]; pointer?: false }
 
 const Zone: ClientModule<ZoneProps, Record<string, never>> = (props, surface) => {
   const { Box } = surface.elements
-  surface.onPointer(e => {
+  if (props.pointer !== false) surface.onPointer(e => {
     if (e.type !== 'down' || (e.button ?? 'left') !== 'left') return
     const x = e.fine?.x ?? e.x + 0.5
     const y = e.fine?.y ?? e.y + 0.5

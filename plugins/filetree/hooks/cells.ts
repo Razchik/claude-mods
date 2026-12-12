@@ -94,7 +94,7 @@ export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
     const cells = cellsOf(n)
     if (cells.metric && gitColor && !isIgnored && !isLong(n)) cells.metric = { ...cells.metric, c: gitColor }
     const hasCounts = Boolean(cells['?'] || cells.M || cells.D)
-    const badge = hasCounts ? '  ' : status ? ` ${status}` : isIgnored ? ' ⊘' : '  '
+    const badge = hasCounts ? '  ' : status ? ` ${status}` : isIgnored ? ' ·' : '  '
     const rel = relative(t.root, n.id)
     const spans = searching ? matchSpans(t.query, Boolean(t.searchCase), Boolean(t.searchRegex), rel) : []
     const hl = (text: string) => (spans.length ? highlight(text, spans, rel.length - n.name.length) : [{ t: text, hit: false }])

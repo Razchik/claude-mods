@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { costumeOf, crab, tierOf } from './draw'
+import { avatarRows } from './pane'
 
 test('a plain subagent is dressed for its model; savvy tiers and Explore keep theirs', () => {
   expect(costumeOf('general-purpose', 'claude-haiku-5-5')).toBe('light')
@@ -28,4 +29,9 @@ test('the costume follows the job in the description, and each of the six has on
     expect(crab(0, 0, role).length, role).toBeGreaterThan(crab(0, 0, 'other').length)
   }
   expect(tierOf('Explore', 'claude-haiku-5-5', 'Review everything')).toBe('light')
+})
+
+test('the terminal avatar is three rows of one width, and its legs step', async () => {
+  for (const step of [0, 1]) expect(avatarRows(step).map(r => r.length)).toEqual([9, 9, 9])
+  expect(avatarRows(0)[2]).not.toBe(avatarRows(1)[2])
 })

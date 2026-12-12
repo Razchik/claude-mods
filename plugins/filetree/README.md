@@ -108,6 +108,7 @@ Edit with:        empty | a command with {path} and {line}
 Diff with:        empty | a command such as "hunk diff --" or "lazygit -f"
 Diff groups:      folder | kind | off
 Terminal target:  auto | pane right | pane below | tab | workspace
+Mouse:            auto | full | buttons
 Ignore:           names to hide, such as ".cache .tmp"
 Preview pane:     bottom | top
 Treemap:          auto | image | cells | off
@@ -147,6 +148,7 @@ pictures:  Ghostty or kitty, outside tmux and herdr, on Linux and macOS
 - GIFs and videos show one still frame
 - Windows sizes folders through file listings, and the treemap draws one level
 - Row clicks need herdr 0.9.1 or later; run `herdr update`
+- In the VS Code terminal, mouse listening can put hover and clicks several columns off, further toward the right. With Mouse on auto, rows and header items are plain buttons there: clicks work, but right-click copy (use `y`), Ctrl and Shift click (use `v`), scrollbar drag, header tooltips and wheel scrolling over the split preview do not. If your VS Code terminal has no offset, set Mouse to full
 
 ## Contributing
 

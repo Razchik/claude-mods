@@ -1,6 +1,6 @@
 {
   "name": "filetree",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "description": "A file tree that shows what Claude is reading and changing.",
   "types": "./types/index.d.ts",
   "author": {
@@ -307,6 +307,17 @@
       "options": [
         "on",
         "off"
+      ]
+    },
+    "mouse": {
+      "type": "string",
+      "title": "Mouse",
+      "description": "auto: in the VS Code terminal, rows and header items are plain buttons, because mouse listening there puts hover and clicks columns off; everywhere else, full. full: right-click copy, Ctrl and Shift click, scrollbar drag, header tooltips and wheel scrolling over the split preview. buttons: clicks only, in any terminal. Takes effect in a new session.",
+      "default": "auto",
+      "options": [
+        "auto",
+        "full",
+        "buttons"
       ]
     },
     "palette": {

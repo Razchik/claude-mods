@@ -1,6 +1,7 @@
 import type { Elements } from 'claude-code'
 
 import type { BandPlan, PlanState, StepStatus } from '../types'
+import { GOOD, BAD, RUN } from './pane'
 import { CLAY, CRAB_CSS, crab, FONT, fitText, noise, textWidth, xml } from './draw'
 
 // The progress bar above the prompt: savvy-progress's bar (johnnyvizz/claude-kit, MIT; see LICENSE) fed by task-progress's
@@ -199,7 +200,7 @@ ${CRAB_CSS}${crab(W - CRAB_W + 1, 0, 'other', false, isWorking, 0.8)}
 
 export const bandBar = (v: BandView, width: number): string => {
   const filled = Math.round(width * bandRatio(v))
-  return '█'.repeat(filled) + '░'.repeat(Math.max(0, width - filled))
+  return '━'.repeat(filled) + '─'.repeat(Math.max(0, width - filled))
 }
 
 const MIN_BAR = 6
@@ -246,27 +247,70 @@ export function drawBandDesktop(els: Elements['desktop'], p: BandPlan, cols: num
   )
 }
 
+// The terminal's pastels: orange while it works, green when done, amber when it waits on you, red on an error.
+export const TERM_COLOR: Record<PlanState, string> = { running: RUN, done: GOOD, needs_input: '#e8c27a', error: BAD }
+
+const STEP_BLOCK: Record<StepStatus, { ch: string; color: string | undefined }> = {
+  completed: { ch: '█', color: GOOD },
+  in_progress: { ch: '▓', color: RUN },
+  failed: { ch: '█', color: BAD },
+  pending: { ch: '░', color: undefined },
+}
+
+/**
+ * The full-width bar as runs of one block character each: one segment per step, a column between them, so
+ * every step can be told apart and the one at work stands out. With more steps than the width can show as
+ * segments, the same blocks run on without gaps, a cell per share of the steps.
+ */
+export function bandSegments(steps: readonly { status: StepStatus }[], width: number): { text: string; color: string | undefined; dim: boolean }[] {
+  const n = steps.length
+  if (!n || width < 1) return []
+  const gaps = width >= n * 2 - 1 + (n - 1) ? 1 : 0
+  const avail = width - gaps * (n - 1)
+  const out: { text: string; color: string | undefined; dim: boolean }[] = []
+  for (const [i, st] of steps.entries()) {
+    const w = Math.floor(((i + 1) * avail) / n) - Math.floor((i * avail) / n)
+    if (w < 1) continue
+    if (i > 0 && gaps) out.push({ text: ' ', color: undefined, dim: false })
+    const b = STEP_BLOCK[st.status]
+    out.push({ text: b.ch.repeat(w), color: b.color, dim: st.status === 'pending' })
+  }
+  return out
+}
+
 export function drawBandTerminal(els: Elements['terminal'], p: BandPlan, cols: number, buttons: BandButtons) {
   const { Box, Text } = els
   const v = bandView(p)
   const label = bandLabel(v)
   const percent = bandPercent(v)
-  const color = STATE_COLOR[v.state]
-  const { titleW, barW, hasCrab, hasPercent } = bandColumns(p.title, label, percent, buttons.crew ? buttons.crewLabel : '', cols)
+  const color = TERM_COLOR[v.state]
+  const { hasCrab, hasPercent } = bandColumns(p.title, label, percent, buttons.crew ? buttons.crewLabel : '', cols)
   return (
-    <Box key="plan-row" flexDirection="row" gap={2}>
-      <Box width={titleW} flexShrink={0}>
-        <Text color={color}>● </Text>
-        <Text wrap="truncate-end">{p.title}</Text>
+    <Box key="plan-row" flexDirection="column">
+      <Box flexDirection="row" justifyContent="space-between" gap={2}>
+        <Box flexShrink={1}>
+          <Text color={color}>● </Text>
+          <Text bold wrap="truncate-end">
+            {p.title}
+          </Text>
+        </Box>
+        <Box flexDirection="row" gap={2} flexShrink={0}>
+          <Text bold color={color}>
+            {label}
+          </Text>
+          {hasPercent ? <Text dimColor>{percent}</Text> : null}
+          {hasCrab ? <Text color={CLAY}>▣</Text> : null}
+          {buttons.crew as never}
+          {buttons.dismiss as never}
+        </Box>
       </Box>
-      <Text color={color}>{bandBar(v, barW)}</Text>
-      <Text bold color={v.state === 'running' || v.state === 'done' ? undefined : color}>
-        {label}
+      <Text wrap="truncate-end">
+        {bandSegments(p.steps, Math.max(8, cols - 1)).map((r, i) => (
+          <Text key={i} color={r.color} dimColor={r.dim}>
+            {r.text}
+          </Text>
+        ))}
       </Text>
-      {hasPercent ? <Text dimColor>{percent}</Text> : null}
-      {hasCrab ? <Text color={CLAY}>▣</Text> : null}
-      {buttons.crew as never}
-      {buttons.dismiss as never}
     </Box>
   )
 }

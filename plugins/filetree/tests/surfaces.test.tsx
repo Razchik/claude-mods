@@ -3213,7 +3213,7 @@ const ICON_WORLD = (root: string): World => ({
 })
 
 const GLYPH_SETS: [string, Record<string, string>, string, string[], string, string, string][] = [
-  ['auto without a Nerd Font', {}, 'missing', ['↑', '⌂', '↻', '⊙', '◫', '⊟', '⊡'], '⌕ ', '■ ', '∙ '],
+  ['auto without a Nerd Font', {}, 'missing', ['↑', '⌂', '◐', '◉', '◫', '−', '◨'], '◎ ', '■ ', '∙ '],
   ['text', { glyphs: 'text' }, 'ok', ['up', 'cwd', 'sync', 'dots', 'size', 'fold', 'split'], '', '■ ', '∙ '],
 ]
 for (const [name, options, font, labels, lens, dirGlyph, fileGlyph] of GLYPH_SETS) {
@@ -6217,3 +6217,29 @@ for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']]
     await ui.unmount()
   })
 }
+
+test('VS Code terminal: rows and toolbar are plain buttons that open, select and toggle, with no mouse listening', { timeoutMs: 20_000 }, async ($, on) => {
+  const ran: Ran = []
+  const root = '/home/k/proj'
+  const clock = world(on, {
+    os: 'linux', env: { HOME: '/home/k', TERM_PROGRAM: 'vscode' }, cwd: root, top: root,
+    dirs: { [root]: [['src', 'dir'], ['a.txt', 'file']], [`${root}/src`]: [['inner.ts', 'file']] },
+    status: '## main ', numstat: '', files: { [`${root}/a.txt`]: 'hello' },
+  }, ran)
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).pointer).toBe(false)
+  expect(await texts(ui)).not.toContain('inner.ts')
+  await ui.press({ key: `${root}/src` })
+  await clock.settle()
+  expect(await texts(ui)).toContain('inner.ts')
+  await ui.press({ key: `${root}/a.txt` })
+  await clock.settle()
+  expect(treeRows(await ui.drawn()).active).toBe(`${root}/a.txt`)
+  await ui.press({ key: 'split' })
+  await clock.settle()
+  expect(clientProps(await ui.drawn(), 'peek')).toBeDefined()
+  await ui.unmount()
+})

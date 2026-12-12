@@ -33,8 +33,26 @@ const ctxOf = (a: AgentRun): number => (a.contextMax ? Math.min(100, Math.round(
 /** The step slot: what a running agent is doing now, or how many steps a finished one took. */
 export function stepText(a: AgentRun): string {
   if (a.status === 'running') return a.note ? `Step ${a.count} · ${a.note}` : 'Getting started'
-  return `${a.count} step${a.count === 1 ? '' : 's'}`
+  return `${a.status === 'failed' ? 'Stopped' : 'Done'} · ${a.count} step${a.count === 1 ? '' : 's'}`
 }
+
+// ---------- Steps: the last few under the lead, the rest behind "All N steps" ----------
+
+/** Steps listed under a card's lead line before the list is opened. */
+export const STEPS_SHOWN = 3
+
+const stepsOf = (a: AgentRun): readonly string[] => a.steps ?? []
+
+/** The steps under the lead: the latest few, not counting the one a running agent is on (the lead says it). */
+export const historyOf = (a: AgentRun): readonly string[] => (a.status === 'running' ? stepsOf(a).slice(0, -1) : stepsOf(a)).slice(-STEPS_SHOWN)
+
+const isOpenList = (view: PaneView, a: AgentRun): boolean => (view.open ?? []).includes(a.id)
+
+/** The button under a card: "▸ All 43 steps", or "▾ Hide steps" once the list is open. */
+export const stepsLabel = (a: AgentRun, isOpen: boolean): string => (isOpen ? '▾ Hide steps' : `▸ All ${a.count} step${a.count === 1 ? '' : 's'}`)
+
+/** The Finished group's toggle. */
+export const doneLabel = (isCollapsed: boolean, n: number): string => `${isCollapsed ? '▸' : '▾'} Finished · ${n}`
 
 const tierLabel = (a: AgentRun): string => {
   const tier = tierOf(a.type, a.model, a.description)
@@ -66,10 +84,10 @@ const PANE_CSS = `<style>
 @media (prefers-reduced-motion: reduce){.live{animation:none}}
 </style>`
 
-const statusMark = (x: number, y: number, status: string, color: string): string => {
-  if (status === 'running') return `<circle class="live" cx="${x}" cy="${y}" r="3.5" fill="${color}"/>`
-  if (status === 'done') return `<path d="M${x - 5} ${y}l3.5 3.5 6.5-7" fill="none" stroke="#3B9C5F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
-  return `<path d="M${x - 4} ${y - 4}l8 8M${x + 4} ${y - 4}l-8 8" stroke="#D0453F" stroke-width="1.8" stroke-linecap="round"/>`
+const statusMark = (x: number, y: number, status: string): string => {
+  if (status === 'running') return `<circle class="live" cx="${x}" cy="${y}" r="3.5" fill="${RUN}"/>`
+  if (status === 'done') return `<path d="M${x - 5} ${y}l3.5 3.5 6.5-7" fill="none" stroke="${GOOD}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+  return `<path d="M${x - 4} ${y - 4}l8 8M${x + 4} ${y - 4}l-8 8" stroke="${BAD}" stroke-width="1.8" stroke-linecap="round"/>`
 }
 
 
@@ -113,7 +131,7 @@ export function agentSvg(W: number, a: AgentRun, at: number): string {
 ${steps && stepsW > 30 ? `<text class="t" x="42" y="49" font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${xml(fitText(steps, 11, stepsW))}</text>` : ''}
 <text class="s" x="${42 + barW}" y="49" text-anchor="end" font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${stats}</text>
 <rect class="k" x="42" y="55" width="${barW}" height="4" rx="2"/><rect${progress === null ? ' class="m"' : ''} x="42" y="55" width="${fillW}" height="4" rx="2"${progress === null ? '' : ` fill="${color}"`}/>
-${statusMark(W - 8, 16, a.status, color)}
+${statusMark(W - 8, 16, a.status)}
 <line class="ln" x1="0" y1="65.5" x2="${W}" y2="65.5"/>`,
   )
 }
@@ -143,10 +161,22 @@ function compactSvg(W: number, list: readonly AgentRun[], t: Totals): string {
 
 const ctxBar = (pct: number, width: number): string => {
   const filled = Math.round((width * pct) / 100)
-  return '█'.repeat(filled) + '░'.repeat(Math.max(0, width - filled))
+  return '━'.repeat(filled) + '─'.repeat(Math.max(0, width - filled))
 }
 
+// Pastels for the status of a helper: in progress, finished, stopped. They mark headings, marks and borders
+// without shouting.
+export const RUN = '#f0b27a'
+export const GOOD = '#9fd8b0'
+export const BAD = '#ec9a97'
+
 export const STATUS_GLYPH: Record<string, string> = { running: '●', done: '✓', failed: '✗' }
+
+// The terminal's avatar: Clawd in three rows of block characters, in the helper's colour. A running one steps.
+const AVATAR_W = 9
+// A narrower pane drops the avatar, so the numbers beside it are not cut off.
+const AVATAR_MIN_COLS = 44
+export const avatarRows = (step: number): readonly string[] => [' ▐▛███▜▌ ', '▝▜█████▛▘', step % 2 ? '  ▝▝ ▘▘  ' : '  ▘▘ ▝▝  ']
 
 // ---------- The pane ----------
 
@@ -157,12 +187,13 @@ export type PaneInput = {
   at: number
   view: PaneView
   cols: number
-  buttons: { compact: unknown; done: unknown; hide: unknown }
+  buttons: { compact: unknown; done: unknown; hide: unknown; steps: (a: AgentRun) => unknown }
 }
 
 const split = (list: readonly AgentRun[]) => ({
   running: list.filter(a => a.status === 'running').reverse(),
-  finished: list.filter(a => a.status !== 'running').reverse(),
+  finished: list.filter(a => a.status === 'done').reverse(),
+  failed: list.filter(a => a.status === 'failed').reverse(),
 })
 
 const EMPTY = 'No subagents yet. They show up here when Claude starts one.'
@@ -192,7 +223,7 @@ function emptySvg(W: number): string {
 
 export function drawPaneDesktop(els: Elements['desktop'], p: PaneInput) {
   const { Box, Text, Svg } = els
-  const { running, finished } = split(p.agents)
+  const { running, finished, failed } = split(p.agents)
   const t = totals(p.agents, p.at)
   const summary = `≈${fmtCost(t.cost)}, ${fmtTokens(t.tokens)} tokens, ${fmtTime(t.time)}`
   const W = Math.max(240, Math.min(900, (p.cols || 40) * 8 - 8))
@@ -211,9 +242,29 @@ export function drawPaneDesktop(els: Elements['desktop'], p: PaneInput) {
     )
   }
   const isEmpty = p.agents.length === 0
-  const shownDone = p.view.isDoneCollapsed ? 0 : finished.length
-  const lines = 1 + (running.length > 0 ? 1 : 0) + (finished.length > 0 ? 1 : 0)
-  const gridH = HEADER_H + lines * LINE_H + (isEmpty ? EMPTY_H : 0) + (running.length + shownDone) * AGENT_H
+  const shown = [...running, ...failed, ...(p.view.isDoneCollapsed ? [] : finished)]
+  // Under each card: its steps button, and the list when open (an older-steps note first when some were dropped).
+  const extraLines = (a: AgentRun): number => (stepsOf(a).length ? 1 + (isOpenList(p.view, a) ? stepsOf(a).length + (a.count > stepsOf(a).length ? 1 : 0) : 0) : 0)
+  const lines = 1 + (running.length > 0 ? 1 : 0) + (failed.length > 0 ? 1 : 0) + (finished.length > 0 ? 1 : 0) + shown.reduce((n, a) => n + extraLines(a), 0)
+  const gridH = HEADER_H + lines * LINE_H + (isEmpty ? EMPTY_H : 0) + shown.length * AGENT_H
+  const card = (a: AgentRun, alt: string) => [
+    <Svg key={a.id} source={agentSvg(W, a, p.at)} alt={alt} width={W} height={AGENT_H} />,
+    ...(stepsOf(a).length
+      ? [
+          <Box key={`steps-${a.id}`}>{p.buttons.steps(a) as never}</Box>,
+          ...(isOpenList(p.view, a)
+            ? [
+                ...(a.count > stepsOf(a).length ? [<Text key={`older-${a.id}`} dimColor>{`${a.count - stepsOf(a).length} older steps not kept`}</Text>] : []),
+                ...stepsOf(a).map((st, i) => (
+                  <Text key={`s-${a.id}-${i}`} dimColor wrap="truncate-end">
+                    {st}
+                  </Text>
+                )),
+              ]
+            : []),
+        ]
+      : []),
+  ]
   return (
     <Box flexDirection="column">
       {/* The grid sizes the pane; the content is placed over it, as an absolute Box paints over the siblings before it. */}
@@ -225,18 +276,20 @@ export function drawPaneDesktop(els: Elements['desktop'], p: PaneInput) {
         {buttons}
         {isEmpty && <Svg key="empty-svg" source={emptySvg(W)} alt={EMPTY} width={W} height={EMPTY_H} />}
         {running.length > 0 && (
-          <Text key="h-run" dimColor>
+          <Text key="h-run" bold color={RUN}>
             {`Running · ${running.length}`}
           </Text>
         )}
-        {running.map(a => (
-          <Svg key={a.id} source={agentSvg(W, a, p.at)} alt={`${a.description}: ${modelName(a.model)}, running, ${stepText(a)}`} width={W} height={AGENT_H} />
-        ))}
+        {running.map(a => card(a, `${a.description}: ${modelName(a.model)}, running, ${stepText(a)}`))}
+        {failed.length > 0 && (
+          <Text key="h-failed" bold color={BAD}>
+            {`Failed · ${failed.length}`}
+          </Text>
+        )}
+        {failed.map(a => card(a, `${a.description}: ${modelName(a.model)}, stopped, ${stepText(a)}`))}
         {finished.length > 0 && (p.buttons.done as never)}
         {!p.view.isDoneCollapsed &&
-          finished.map(a => (
-            <Svg key={a.id} source={agentSvg(W, a, p.at)} alt={`${a.description}: ${modelName(a.model)}, ${a.status === 'failed' ? 'stopped' : 'finished'}`} width={W} height={AGENT_H} />
-          ))}
+          finished.map(a => card(a, `${a.description}: ${modelName(a.model)}, finished, ${stepText(a)}`))}
       </Box>
     </Box>
   )
@@ -244,75 +297,185 @@ export function drawPaneDesktop(els: Elements['desktop'], p: PaneInput) {
 
 export function drawPaneTerminal(els: Elements['terminal'], p: PaneInput) {
   const { Box, Text } = els
-  const { running, finished } = split(p.agents)
+  const { running, finished, failed } = split(p.agents)
   const t = totals(p.agents, p.at)
   const cols = Math.max(24, p.cols || 40)
-  const barW = Math.max(6, Math.min(20, cols - 34))
+  const n = p.agents.length
+  const title = n ? `${n} subagent${n === 1 ? '' : 's'} in this chat` : 'No subagents yet'
+  const hasAvatar = cols >= AVATAR_MIN_COLS
+  // Inside a card: the border and the padding take 4 columns, the avatar and its gap take AVATAR_W + 1.
+  const cw = cols - 4 - (hasAvatar ? AVATAR_W + 1 : 0)
+  // Below this the totals and the right-hand figures would squeeze the text beside them: they stack instead.
+  const stack = cw < 34
+  const barW = Math.max(0, Math.min(18, cw - 26))
+
+  // A group's heading with a quiet rule filling the rest of the line.
+  const heading = (head: unknown, len: number, key: string) => (
+    <Box key={key} flexDirection="row" gap={1} width={cols}>
+      {head as never}
+      <Text dimColor wrap="truncate-end">
+        {'─'.repeat(Math.max(0, cols - len - 1))}
+      </Text>
+    </Box>
+  )
+
+  const tile = (label: string, value: string, w: number) => (
+    <Box key={label} flexDirection="column" borderStyle="round" borderDimColor paddingX={1} width={w}>
+      <Text dimColor wrap="truncate-end">
+        {label}
+      </Text>
+      <Text bold wrap="truncate-end">
+        {value}
+      </Text>
+    </Box>
+  )
+  const tileW = Math.floor((cols - 2) / 3)
+  const tiles = cols >= 45
+  const long = tileW >= 19
+
   const row = (a: AgentRun) => {
-    const tier = tierOf(a.type, a.model, a.description)
-    const color = colorOf(tier)
+    const live = a.status === 'running'
+    const color = colorOf(tierOf(a.type, a.model, a.description))
     const ctx = ctxOf(a)
-    const progress = progressOf(a)
+    const markColor = a.status === 'failed' ? BAD : a.status === 'done' ? GOOD : RUN
+    const lead = stepText(a)
+    const isOpen = isOpenList(p.view, a)
+    const all = stepsOf(a)
+    const left = `${tierLabel(a)} · ${runModel(a)}${a.round > 1 ? ` · round ${a.round}` : ''}${a.status === 'failed' ? ' · error' : ''}`
+    const right = `${fmtTokens(a.tokens)} tokens · ${fmtTime(elapsed(a, p.at))}`
     return (
-      <Box key={a.id} flexDirection="column" marginBottom={1}>
-        <Box flexDirection="row" gap={1}>
-          <Text color={color}>▣</Text>
-          <Text bold wrap="truncate-end">
-            {a.description || a.type}
+      <Box
+        key={a.id}
+        flexDirection="row"
+        gap={1}
+        width={cols}
+        marginBottom={1}
+        borderStyle="round"
+        borderColor={a.status === 'done' ? undefined : markColor}
+        borderDimColor={a.status === 'done'}
+        paddingX={1}
+      >
+        {hasAvatar && (
+          <Box flexDirection="column" width={AVATAR_W} flexShrink={0}>
+            {avatarRows(live ? Math.floor(p.at / 1000) : 0).map((line, i) => (
+              <Text key={i} color={color}>
+                {line}
+              </Text>
+            ))}
+          </Box>
+        )}
+        <Box flexDirection="column" width={cw}>
+          <Box flexDirection="row" justifyContent="space-between" width={cw}>
+            <Box width={cw - 2}>
+              <Text bold wrap="truncate-end">
+                {a.description || a.type}
+              </Text>
+            </Box>
+            <Text bold color={markColor}>
+              {STATUS_GLYPH[a.status]}
+            </Text>
+          </Box>
+          {stack ? (
+            <>
+              <Text dimColor wrap="truncate-end">
+                {left}
+              </Text>
+              <Text dimColor wrap="truncate-end">
+                {right}
+              </Text>
+            </>
+          ) : (
+            <Box flexDirection="row" justifyContent="space-between" width={cw}>
+              <Box flexShrink={1}>
+                <Text dimColor wrap="truncate-end">
+                  {left}
+                </Text>
+              </Box>
+              <Box flexShrink={0} marginLeft={1}>
+                <Text dimColor>{right}</Text>
+              </Box>
+            </Box>
+          )}
+          <Box marginTop={1} width={cw}>
+            <Text bold={live} color={markColor} wrap="truncate-end">
+              {lead}
+            </Text>
+          </Box>
+          {!isOpen &&
+            historyOf(a).map((st, i) => (
+              <Text key={`h-${i}`} dimColor wrap="truncate-end">
+                {`  ${st}`}
+              </Text>
+            ))}
+          <Text wrap="truncate-end">
+            {barW >= 6 && <Text color={live ? color : undefined} dimColor={!live}>{ctxBar(ctx, barW)} </Text>}
+            <Text dimColor>
+              ctx {ctx}% · {fmtTokens(a.contextTokens)} ≈{fmtCost(a.costUsd)}
+            </Text>
           </Text>
-          <Text color={a.status === 'failed' ? 'red' : a.status === 'done' ? 'green' : color}>{STATUS_GLYPH[a.status]}</Text>
+          {all.length > 0 && p.buttons.steps(a) as never}
+          {isOpen && (
+            <Box flexDirection="column" width={cw}>
+              {a.count > all.length && <Text dimColor>{`${a.count - all.length} older steps not kept`}</Text>}
+              {all.map((st, i) => (
+                <Text key={`s-${i}`} dimColor wrap="truncate-end">
+                  {`  ${st}`}
+                </Text>
+              ))}
+            </Box>
+          )}
         </Box>
-        <Text dimColor wrap="truncate-end">
-          {'  '}
-          {tierLabel(a)} · {runModel(a)}
-          {a.round > 1 ? ` · round ${a.round}` : ''}
-          {a.status === 'failed' ? ' · error' : ''}
-        </Text>
-        <Text wrap="truncate-end">
-          {'  '}
-          {stepText(a)}
-        </Text>
-        <Text wrap="truncate-end">
-          {'  '}
-          {progress === null ? <Text dimColor>{ctxBar(ctx, barW)}</Text> : <Text color={color}>{ctxBar(progress * 100, barW)}</Text>}
-          <Text dimColor>
-            {' '}
-            ctx {ctx}% · {fmtTokens(a.contextTokens)} ≈{fmtCost(a.costUsd)} {fmtTime(elapsed(a, p.at))}
-          </Text>
-        </Text>
       </Box>
     )
   }
 
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" width={cols}>
       <Box flexDirection="row" justifyContent="space-between" gap={1}>
-        <Text dimColor wrap="truncate-end">
-          ≈{fmtCost(t.cost)} · {fmtTokens(t.tokens)} tokens · {fmtTime(t.time)}
+        <Text bold wrap="truncate-end">
+          {title}
         </Text>
         <Box flexDirection="row" gap={2} flexShrink={0}>
           {p.buttons.compact as never}
           {p.buttons.hide as never}
         </Box>
       </Box>
+      {n > 0 &&
+        (tiles ? (
+          <Box flexDirection="row" gap={1} marginTop={1}>
+            {tile(long ? 'Subagent cost' : 'Cost', `≈${fmtCost(t.cost)}`, tileW)}
+            {tile(long ? 'Subagent tokens' : 'Tokens', fmtTokens(t.tokens), tileW)}
+            {tile('Time', fmtTime(t.time), tileW)}
+          </Box>
+        ) : (
+          <Text dimColor wrap="truncate-end">
+            ≈{fmtCost(t.cost)} · {fmtTokens(t.tokens)} tokens · {fmtTime(t.time)}
+          </Text>
+        ))}
       {p.view.isCompact ? (
-        <Text wrap="truncate-end">
-          {[...running, ...finished].map(a => (
-            <Text key={a.id} color={colorOf(tierOf(a.type, a.model, a.description))}>
-              {STATUS_GLYPH[a.status]}{' '}
-            </Text>
-          ))}
-        </Text>
+        <Box marginTop={1}>
+          <Text wrap="truncate-end">
+            {[...running, ...failed, ...finished].map(a => (
+              <Text key={a.id} color={colorOf(tierOf(a.type, a.model, a.description))}>
+                {STATUS_GLYPH[a.status]}{' '}
+              </Text>
+            ))}
+          </Text>
+        </Box>
       ) : (
         <Box flexDirection="column" marginTop={1}>
-          {p.agents.length === 0 && <Text dimColor>{EMPTY}</Text>}
-          {running.length > 0 && <Text dimColor>{`Running · ${running.length}`}</Text>}
+          {n === 0 && <Text dimColor>{EMPTY}</Text>}
+          {running.length > 0 && heading(<Text bold color={RUN}>{`Running · ${running.length}`}</Text>, `Running · ${running.length}`.length, 'h-run')}
+          {running.length > 0 && <Box height={1} />}
           {running.map(row)}
-          {finished.length > 0 && (p.buttons.done as never)}
+          {failed.length > 0 && heading(<Text bold color={BAD}>{`Failed · ${failed.length}`}</Text>, `Failed · ${failed.length}`.length, 'h-failed')}
+          {failed.length > 0 && <Box height={1} />}
+          {failed.map(row)}
+          {finished.length > 0 && heading(p.buttons.done, doneLabel(p.view.isDoneCollapsed, finished.length).length, 'h-done')}
+          {finished.length > 0 && <Box height={1} />}
           {!p.view.isDoneCollapsed && finished.map(row)}
         </Box>
       )}
     </Box>
   )
 }
-

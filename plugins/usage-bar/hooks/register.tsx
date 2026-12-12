@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren, RenderElement, SessionContextBreakdown, Timer } from 'claude-code'
 
 import type { Category, Frame, Limit, Snapshot } from '../types'
-import { allocate, blend, compact, easeOut, fit, paint, percent, wrapRows } from './cells'
+import { blend, compact, contextCells, easeOut, fit, paint, percent, wrapRows } from './cells'
 import { claudeDirOf, findPaths } from './platform'
 import { publishStatus } from './status'
 
@@ -383,13 +383,13 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
 
   // The buffer takes whole cells at the right end, so the mark that opens it
   // has a cell of its own; the categories and the free space share the rest
-  // in half cells.
+  // cell by cell.
   const reserve = shot.buffer > 0 ? Math.max(1, Math.round((shot.buffer / shot.max) * width)) : 0
   const drawn = shot.categories.map(c => now.tokens[c.name] ?? 0)
   const open = Math.max(0, shot.max - shot.buffer - drawn.reduce((sum, t) => sum + t, 0))
-  const halves = allocate([...drawn, open], (width - reserve) * 2)
+  const cells = contextCells(drawn, shot.max, width, reserve)
   const colors = [...shot.categories.map(tint), track.free]
-  const runs = paint(halves.flatMap((n, i) => Array<string>(n).fill(colors[i] ?? track.free)))
+  const runs = paint(cells.flatMap((n, i) => Array<string>(n).fill(colors[i] ?? track.free)))
 
   const limit = shot.max - shot.buffer
   const compactsAt = shot.compactsAt === undefined ? (shot.buffer > 0 ? limit : null) : shot.compactsAt
@@ -416,7 +416,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
         pct,
         used: row.percentUsed,
         color: limitColor(row.percentUsed),
-        filled: row.percentUsed > 0 ? Math.min(LIMIT_CELLS, Math.max(1, Math.round((row.percentUsed / 100) * LIMIT_CELLS))) : 0,
+        halves: row.percentUsed > 0 ? Math.min(LIMIT_CELLS * 2, Math.max(1, Math.round((row.percentUsed / 100) * LIMIT_CELLS * 2))) : 0,
         reset: Number.isFinite(left) ? until(left) : '',
       },
     ]
@@ -440,8 +440,9 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
               isTerminal ? (
                 <Box>
                   {/* Thin lines, not blocks, so these read apart from the context bar below. */}
-                  <Text color={w.color}>{'━'.repeat(w.filled)}</Text>
-                  <Text dimColor>{'─'.repeat(LIMIT_CELLS - w.filled)}</Text>
+                  {/* ╾ is heavy on its left half only, for the odd half cell. */}
+                  <Text color={w.color}>{'━'.repeat(Math.floor(w.halves / 2)) + '╾'.repeat(w.halves % 2)}</Text>
+                  <Text dimColor>{'─'.repeat(LIMIT_CELLS - Math.ceil(w.halves / 2))}</Text>
                   <Text> </Text>
                 </Box>
               ) : (
@@ -487,7 +488,7 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
   const textBar = (
     <Box key="bar">
       {runs.map(run => (
-        <Text color={run.color} backgroundColor={run.backgroundColor}>
+        <Text backgroundColor={run.backgroundColor}>
           {run.text}
         </Text>
       ))}
@@ -496,12 +497,12 @@ async function drawBar($: EngineInterface, e: Parameters<EngineInterface['ui']['
           ▏
         </Text>
       ) : null}
-      {reserve > 1 ? <Text color={track.buffer}>{'█'.repeat(reserve - 1)}</Text> : null}
+      {reserve > 1 ? <Text backgroundColor={track.buffer}>{' '.repeat(reserve - 1)}</Text> : null}
     </Box>
   )
 
   // A graphical surface draws the bar as boxes sized by flex, so it fills the width it is given whatever
-  // its font does with block characters; the terminal keeps its half-cell characters.
+  // its font does with block characters; the terminal paints one cell at a time.
   // flexGrow takes at most 10000: the share of the window, in thousandths.
   const grow = (tokens: number): number => (shot.max > 0 ? Math.round((tokens / shot.max) * 1000 * 100) / 100 : 0)
   const bar = isTerminal ? (

@@ -20,6 +20,21 @@ const TREE_BUDGET = 70_000
 const MAX_ROWS = 1_500
 const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 
+// Cuts segments to `width` cells, so a row drawn as one Button never wraps.
+function clip(segs: Seg[], width: number): Seg[] {
+  const out: Seg[] = []
+  let left = width
+  for (const s of segs) {
+    if (left <= 0) break
+    const chars = [...s.t]
+    out.push(chars.length > left ? { ...s, t: chars.slice(0, left).join('') } : s)
+    left -= chars.length
+  }
+  return out
+}
+
+const cellsIn = (segs: Seg[]): number => segs.reduce((n, s) => n + [...s.t].length + (s.spin ? 1 : 0), 0)
+
 function shimmer(i: number, phase: number, len: number, palette: string[]): string {
   const band = ((phase * 1.6) % (len + 8)) - 4
   const d = Math.abs(i - band)
@@ -27,7 +42,7 @@ function shimmer(i: number, phase: number, len: number, palette: string[]): stri
 }
 
 const Rows: ClientModule<RowsProps, Local> = (props, surface) => {
-  const { Box, Text } = surface.elements
+  const { Box, Text, Button } = surface.elements
   let state = surface.state
   if (state === undefined) {
     state = { hover: -1, phase: 0, drag: false, ref: {} }
@@ -155,18 +170,38 @@ const Rows: ClientModule<RowsProps, Local> = (props, surface) => {
       </Text>
     )
   }
+  // Without mouse listening, presses come from Buttons, which Claude Code places by column.
+  const pressable = (r: RowSpec, i: number, bg: string | undefined) => {
+    if (r.left.some(s => s.tab)) {
+      return r.left.map((s, j) => (s.tab ? <Button key={`tile-${i}-${j}`} plain label={s.t} onPress={() => surface.post({ tab: s.tab ?? '' })}>{draw(s)}</Button> : draw(s)))
+    }
+    const room = surface.columns - (props.bar ? 1 : 0)
+    const left = clip(r.left, room - cellsIn(r.right))
+    return (
+      <Button key={r.id} plain label={left.map(s => s.t).join('')} onPress={() => surface.post({ press: r.id })}>
+        <Text backgroundColor={bg}>
+          {left.map(draw)}
+          {' '.repeat(Math.max(0, room - cellsIn(left) - cellsIn(r.right)))}
+          {r.right.map(draw)}
+        </Text>
+      </Button>
+    )
+  }
+  const rowBg = (r: RowSpec, i: number) => (r.id && (r.on || r.id === props.active) ? props.activeBg : r.id && i === state.hover ? props.hoverBg || undefined : undefined)
   const rowEl = (r: RowSpec, i: number) => (
     <Box
       flexDirection="row"
       height={1}
       overflow="hidden"
-      backgroundColor={r.id && (r.on || r.id === props.active) ? props.activeBg : r.id && i === state.hover ? props.hoverBg || undefined : undefined}
+      backgroundColor={rowBg(r, i)}
     >
-      <Box flexShrink={1} overflow="hidden">
-        {r.left.map(draw)}
-      </Box>
-      <Box flexGrow={1} />
-      {r.right.map(draw)}
+      {props.pointer === false && (r.id || r.left.some(s => s.tab)) ? pressable(r, i, rowBg(r, i)) : [
+        <Box flexShrink={1} overflow="hidden">
+          {r.left.map(draw)}
+        </Box>,
+        <Box flexGrow={1} />,
+        ...r.right.map(draw),
+      ]}
       {props.bar && (
         <Text color={(i >= props.bar.pos && i < props.bar.pos + props.bar.size ? props.bar.thumb : props.bar.track) || undefined} dimColor={!props.bar.track && !(i >= props.bar.pos && i < props.bar.pos + props.bar.size)}>
           {i >= props.bar.pos && i < props.bar.pos + props.bar.size ? '┃' : '│'}

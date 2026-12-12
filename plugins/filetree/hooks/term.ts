@@ -74,6 +74,17 @@ export async function fontState($: EngineInterface, charset: string): Promise<'o
   }
 }
 
+export type MouseSetting = 'auto' | 'full' | 'buttons'
+
+// One mouse listener on screen makes Claude Code ask the terminal for pixel positions. The VS Code
+// terminal turns those into the wrong column, further off toward the right. Inside tmux or screen
+// Claude Code never asks.
+export async function usesPointer($: EngineInterface, setting: MouseSetting): Promise<boolean> {
+  if (setting !== 'auto') return setting === 'full'
+  if ((await $.env.get('TERM_PROGRAM')) === 'vscode' && !(await $.env.get('TMUX')) && !(await $.env.get('STY'))) return false
+  return finePointerOk($)
+}
+
 export async function finePointerOk($: EngineInterface): Promise<boolean> {
   if (!(await $.env.get('HERDR_ENV'))) return true
   try {

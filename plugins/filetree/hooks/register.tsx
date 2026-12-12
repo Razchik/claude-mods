@@ -4,7 +4,7 @@ import { CLEAN } from './peek'
 import { gitActions, readOnly, readTargets, resolve } from './git'
 import { jumpKey, jumpClose } from './jump'
 import { shellPaths, shellWrites, noteWork, considerWork } from './work'
-import { narrowEmoji, finePointerOk, cellPixels, ghosttyColors, fontState, NERD_PROBE } from './term'
+import { narrowEmoji, usesPointer, cellPixels, ghosttyColors, fontState, NERD_PROBE } from './term'
 import { fileRefs, refHref, refsIn, openRef } from './refs'
 import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } from './guard'
 import { emptyTree, inside, posix, relative, useDrives } from './tree'
@@ -58,7 +58,7 @@ export const register: Register = (on, options) => {
     vcs.activityId = Math.max(vcs.activityId, ...(await activities($)).map(a => a.id))
     void (async () => {
       const ready = (async () => {
-        machine.pointer = await finePointerOk($)
+        machine.pointer = await usesPointer($, settings.mouseSetting)
         const termProgram = await $.env.get('TERM_PROGRAM')
         machine.kittyTerm = !windows && !machine.inTmux && !machine.inHerdr && (termProgram === 'ghostty' || Boolean(await $.env.get('KITTY_WINDOW_ID')) || /kitty|ghostty/.test((await $.env.get('TERM')) ?? ''))
         if (settings.treemapSetting === 'image' || (settings.treemapSetting === 'auto' && machine.kittyTerm)) {

@@ -13,6 +13,7 @@ import { rgbOf, over } from './pixmap'
 import type { ButtonProps } from './button'
 import { searchFlag } from './search'
 import { SPIN_MS } from './consts'
+import { pressHeader } from './nav'
 
 export type PaneEvent = RenderInputOf<'Pane', 'terminal'> | RenderInputOf<'Pane', 'desktop'>
 
@@ -125,7 +126,12 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
         <Client key={`button-${b.id}`} module="./button.tsx" props={{ id: b.id, label: '', dim: b.dim } satisfies ButtonProps} width="100%" height="100%" />
       </Box>
     </Box>
-  ) : <Client key={`button-${b.id}`} module="./button.tsx" props={{ id: b.id, label: b.label, dim: b.dim, ...(TOGGLES.includes(b.id) ? { color: theme.accent } : b.id === 'outside' ? { color: warnColor } : {}) } satisfies ButtonProps} />
+  ) : termButton({ id: b.id, label: b.label, dim: b.dim, ...(TOGGLES.includes(b.id) ? { color: theme.accent } : b.id === 'outside' ? { color: warnColor } : {}) })
+  const termButton = (p: ButtonProps) => machine.pointer || e.surface !== 'terminal'
+    ? <Client key={`button-${p.id}`} module="./button.tsx" props={p} />
+    : p.color && !p.dim
+      ? <Button key={p.id} plain label={p.label} onPress={() => void pressHeader($, p.id)}><Text color={p.color}>{p.label}</Text></Button>
+      : <Button key={p.id} plain dimColor={p.dim} label={p.label} onPress={() => void pressHeader($, p.id)} />
   const hint = (buttons: { id: string; label: string; hint: string; dim: boolean }[], title: number) => {
     const over = buttons.find(b => b.id === ui.hovered)
     const text = over?.hint

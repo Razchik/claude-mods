@@ -15,6 +15,9 @@ function toolWords(tool: string, connector: string) {
   return words.join(' ')
 }
 
+/** How many steps of a run the pane keeps for its "All N steps" list. */
+export const STEP_KEEP = 60
+
 const base = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 
 export function liveWords(tool: string, args: Record<string, unknown>): string {

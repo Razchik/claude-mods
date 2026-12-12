@@ -1,6 +1,6 @@
 /**
- * Splits `width` cells among `tokens` in proportion (largest remainder), every
- * non-zero entry getting at least one cell so no category vanishes from the bar.
+ * Splits `width` cells among `tokens` in proportion (largest remainder). An entry
+ * too small for a cell gets none; the legend still lists it.
  */
 export const allocate = (tokens: readonly number[], width: number): number[] => {
   const total = tokens.reduce((sum, t) => sum + t, 0)
@@ -10,55 +10,55 @@ export const allocate = (tokens: readonly number[], width: number): number[] => 
   }
 
   const ideal = tokens.map(t => (t / total) * width)
-  const cells = ideal.map((x, i) => ((tokens[i] ?? 0) > 0 ? Math.max(1, Math.floor(x)) : 0))
+  const cells = ideal.map(x => Math.floor(x))
   let spare = width - cells.reduce((sum, c) => sum + c, 0)
 
-  while (spare !== 0) {
-    let pick = -1
+  while (spare > 0) {
+    let pick = 0
 
     cells.forEach((c, i) => {
-      const lead = (ideal[i] ?? 0) - c
-      const best = pick < 0 ? 0 : (ideal[pick] ?? 0) - (cells[pick] ?? 0)
-      const isBetter = spare > 0 ? c > 0 && (pick < 0 || lead > best) : c > 1 && (pick < 0 || lead < best)
-
-      if (isBetter) {
+      if ((ideal[i] ?? 0) - c > (ideal[pick] ?? 0) - (cells[pick] ?? 0)) {
         pick = i
       }
     })
 
-    if (pick < 0) {
-      break
-    }
-
-    cells[pick] = (cells[pick] ?? 0) + Math.sign(spare)
-    spare -= Math.sign(spare)
+    cells[pick] = (cells[pick] ?? 0) + 1
+    spare -= 1
   }
 
   return cells
 }
 
-export type Run = { text: string; color: string; backgroundColor?: string }
+/**
+ * Cells for each category, then for the free space. The coloured length comes
+ * from the total, so it matches the printed percent; anything used at all shows
+ * one cell. `reserve` cells at the right end belong to the autocompact buffer.
+ */
+export const contextCells = (tokens: readonly number[], max: number, width: number, reserve: number): number[] => {
+  const room = Math.max(0, width - reserve)
+  const total = tokens.reduce((sum, t) => sum + t, 0)
+  const used = total > 0 && max > 0 ? Math.min(room, Math.max(1, Math.round((total / max) * width))) : 0
+
+  return [...allocate(tokens, used), room - used]
+}
+
+export type Run = { text: string; backgroundColor: string }
 
 /**
- * Turns half-cell colours (two per cell, left then right) into runs of text. A
- * cell of one colour is a full block; a cell where two meet is a left half
- * block in the first colour over a background of the second, so a boundary can
- * fall mid-cell.
+ * Turns one colour per cell into runs of spaces on that background. A background
+ * fills its whole cell; block characters come from the terminal's font and can
+ * leave seams and uneven edges.
  */
-export const paint = (halves: readonly string[]): Run[] => {
+export const paint = (cells: readonly string[]): Run[] => {
   const runs: Run[] = []
 
-  for (let i = 0; i + 1 < halves.length; i += 2) {
-    const left = halves[i] ?? ''
-    const right = halves[i + 1] ?? ''
+  for (const color of cells) {
     const last = runs[runs.length - 1]
 
-    if (left !== right) {
-      runs.push({ text: '▌', color: left, backgroundColor: right })
-    } else if (last && last.color === left && last.backgroundColor === undefined) {
-      last.text += '█'
+    if (last && last.backgroundColor === color) {
+      last.text += ' '
     } else {
-      runs.push({ text: '█', color: left })
+      runs.push({ text: ' ', backgroundColor: color })
     }
   }
 

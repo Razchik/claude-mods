@@ -52,4 +52,5 @@ export function readOptions(options: PluginOptions): void {
   settings.splitAt = options?.split === 'top' ? 'top' : 'bottom'
   settings.jumpMovesClaude = options?.jump !== 'tree'
   settings.rightClickAbsolute = options?.copy === 'absolute'
+  settings.mouseSetting = options?.mouse === 'full' || options?.mouse === 'buttons' ? options.mouse : 'auto'
 }

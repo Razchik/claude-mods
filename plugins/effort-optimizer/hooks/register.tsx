@@ -58,7 +58,10 @@ let seen: Level | '' = ''
 let turnLevel: Level | null = null
 // The /config row that holds the effort setting, found at session start.
 let rowKey = ''
-// A /effort run waiting for the turn to end.
+// Set in auto mode when the person picks the effort or the model by hand (/effort, /model, the /config row):
+// auto then leaves the chat's level alone until /effort-optimizer auto, suggest or on.
+// Suggest mode never sets it: it lets go of the level it held and offers again on the next prompt.
+let manual = false
 // The level the mod puts on requests, and the picker level it saw when it took over.
 let hold: { level: Level; base: string } | null = null
 let lastEffort = ''
@@ -182,6 +185,21 @@ async function applyLevel($: EngineInterface, level: Level) {
   await $.state.set(OVERRIDE, level)
   redraw($)
   return ''
+}
+
+// The person chose the level or the model themselves: let go of any level the mod holds and drop a pick
+// still in flight and an open offer. Auto mode also stops judging prompts; suggest mode keeps offering.
+async function yieldToPerson($: EngineInterface, why: string) {
+  manual = mode === 'auto'
+  gen += 1
+  turnLevel = null
+  hold = null
+  held = null
+  seen = ''
+  await $.state.set(OVERRIDE, null).catch(() => undefined)
+  await setBand($, null).catch(() => undefined)
+  await log($, 'manual', why)
+  redraw($)
 }
 
 function redraw($: EngineInterface) {
@@ -411,6 +429,8 @@ export const register: Register = on => {
     if (!text || text.startsWith('/')) return next(e)
     gen += 1
     turnLevel = null
+    // The person set the level by hand: nothing to pick, nothing to offer.
+    if (manual) return next(e)
     // Auto mode judges every prompt on its own. The level it picked for the last prompt
     // never carries over: each prompt starts from the person's own picker level, and a
     // failed pick leaves that level alone. (0.1.0 kept the old pick, so one Low stuck.)
@@ -433,6 +453,8 @@ export const register: Register = on => {
   on('turn.step', async function* ($, e, next) {
     if (off || e.agentId !== undefined || typeof e.effort !== 'string') return yield* next(e)
     lastEffort = e.effort
+    // A hand-set level or model stands: the request goes as the person left it.
+    if (manual) return yield* next(e)
     // The picker moved (by hand, or /effort landed): the mod lets go.
     if (hold && e.effort !== hold.base) { hold = null; turnLevel = null }
     let value: Level | null = enabled && hold ? hold.level : null
@@ -455,12 +477,29 @@ export const register: Register = on => {
     return yield* next({ ...e, effort: want })
   })
 
+  // /effort and /model are the person's own say. Typed with or without a value, they pause the mod.
+  for (const command of ['effort', 'model']) {
+    on('command.run', { command }, async ($, e, next) => {
+      if (!off && enabled) await yieldToPerson($, `/${command} ${e.args}`.trim()).catch(() => undefined)
+      return next(e)
+    }).catch(($, e, next) => next(e))
+  }
+
+  // The same for the effort row in /config, when the app has one. The mod's own writes come from a plugin.
+  on('config.set', async ($, e, next) => {
+    if (!off && enabled && e.origin.kind !== 'plugin' && rowKey && e.key === rowKey) {
+      await yieldToPerson($, `/config ${e.key} = ${String(e.value)}`).catch(() => undefined)
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('command.run', { command: 'effort-optimizer' }, async ($, e) => {
     if (off) return { text: 'Effort Optimizer is off. Turn it on with /mods.' }
     const arg = e.args.trim().toLowerCase()
     if (arg === 'auto' || arg === 'suggest') {
       mode = arg
       enabled = true
+      manual = false
       await $.store.set('mode', mode)
       await $.store.set('enabled', true)
       return {
@@ -472,6 +511,7 @@ export const register: Register = on => {
     }
     if (arg === 'off' || arg === 'on') {
       enabled = arg === 'on'
+      if (enabled) manual = false
       await $.store.set('enabled', enabled)
       if (!enabled) {
         turnLevel = null
@@ -485,6 +525,7 @@ export const register: Register = on => {
     return {
       text: [
         `Effort Optimizer is ${enabled ? 'on' : 'off'}, mode: ${mode}.`,
+        ...(manual && enabled ? ['Paused: you set the effort or model yourself. /effort-optimizer on picks levels again.'] : []),
         `This chat runs at: ${now ? NAMES[now] : 'unknown yet'}${value ? ` (held by the mod: ${NAMES[value]})` : ''}.`,
         `Effort setting: ${rowKey || 'not found, the mod sets the level on each request'}.`,
         'Type /effort-optimizer auto, suggest, off or on.',

@@ -17,6 +17,8 @@ import type { Scan } from './scans'
 
 type Column = FileTree['column']
 
+import type { MouseSetting } from './term'
+
 type Settings = {
   glyphSetting: string
   openWithSetting: string
@@ -31,6 +33,7 @@ type Settings = {
   splitAt: 'bottom' | 'top'
   jumpMovesClaude: boolean
   rightClickAbsolute: boolean
+  mouseSetting: MouseSetting
   followWork: boolean
   followClaude: boolean
   showReads: boolean
@@ -68,6 +71,7 @@ export const settings: Settings = {
   splitAt: 'bottom',
   jumpMovesClaude: true,
   rightClickAbsolute: false,
+  mouseSetting: 'auto',
   followWork: true,
   followClaude: true,
   showReads: true,

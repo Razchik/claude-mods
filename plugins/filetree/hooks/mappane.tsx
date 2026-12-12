@@ -93,7 +93,7 @@ export function mapPane($: EngineInterface, c: Look & Layout & Columns, anchor: 
     if (mapping.mapImage?.key !== key) {
       mapping.mapImage = { key, png: png(paint(looked, fit.width, fit.height, ch, sized), fit.width, fit.height).toBase64() }
     }
-    const zone: ZoneProps = { columns: cols, rows: previewing.peekRows, boxes: boxes.map(b => [b.path, b.x0 / cw, b.y0 / ch, b.x1 / cw, b.y1 / ch]) }
+    const zone: ZoneProps = { columns: cols, rows: previewing.peekRows, boxes: boxes.map(b => [b.path, b.x0 / cw, b.y0 / ch, b.x1 / cw, b.y1 / ch]), ...(machine.pointer ? {} : { pointer: false as const }) }
     if (!machine.imageChecked) {
       machine.imageChecked = true
       $.clock.after(300, () => void $.ui.blit({ requestId: PANE, key: 'treemap-image', source: { png: mapping.mapImage?.png ?? '' } }).then(r => {
