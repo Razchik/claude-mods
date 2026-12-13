@@ -17,6 +17,9 @@ const GOOD = '#16a34a'
 const BAD = '#dc2626'
 
 type Mode = 'suggest' | 'auto'
+// What the /mods pane and the command choose between.
+type Choice = 'off' | Mode
+const isMode = (v: unknown): v is Mode => v === 'suggest' || v === 'auto'
 type Pick = { level: Level; why: string }
 
 // Module variables reset on a reload; the band and the override live in $.state.
@@ -75,29 +78,105 @@ const HIDE_KEY = `${NAME}:hidden`
 let off = false
 let hidden = false
 
+// The mode is shared with the /mods pane: "effort-optimizer:mode" in switches.json.
+const MODE_KEY = `${NAME}:mode`
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
+let badSwitches = false
+
+const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
+
+// The shared settings: {} when the file is not there, null when it cannot be read or is not a JSON object.
+async function loadSwitches($: EngineInterface): Promise<Record<string, unknown> | null> {
+  try {
+    const path = switchesPath($)
+    if (!(await $.fs.exists(path))) return {}
+    const json = JSON.parse(String(await $.fs.read(path))) as unknown
+    return json && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+// Read the file again right before writing and change only our own keys. false, and nothing written,
+// when the file cannot be read or is not a JSON object.
+async function writeSwitches($: EngineInterface, change: (json: Record<string, unknown>) => void): Promise<boolean> {
+  const json = await loadSwitches($)
+  if (!json) return false
+  change(json)
+  await $.fs.write(switchesPath($), `${JSON.stringify(json, null, 2)}\n`)
+  return true
+}
+
+const saveMode = ($: EngineInterface, value: Choice) =>
+  writeSwitches($, json => {
+    json[MODE_KEY] = value
+  })
+
+// Take a mode, from the shared file, the command or a button. Only a change does anything.
+async function applyMode($: EngineInterface, next: Choice) {
+  if (next === (enabled ? mode : 'off')) return
+  if (next === 'off') {
+    enabled = false
+    // Drop a pick still in flight, the level the mod holds and an open offer.
+    gen += 1
+    turnLevel = null
+    if (hold) seen = ''
+    hold = null
+    held = null
+    await $.state.set(OVERRIDE, null).catch(() => undefined)
+    await setBand($, null).catch(() => undefined)
+  } else {
+    enabled = true
+    mode = next
+    manual = false
+    // The mode "/effort-optimizer on" brings back.
+    await $.store.set('last', next)
+  }
+  redraw($)
+}
+
+// Follow the shared mode. Before 0.4.0 it was kept in the mod's store ("mode", and "enabled" false for
+// off): it is copied to the file once, and dropped from the store only when a later read shows it there,
+// so a lost write is retried.
+async function syncMode($: EngineInterface, json: Record<string, unknown>) {
+  const shared = json[MODE_KEY]
+  const oldMode = await $.store.get('mode')
+  const oldEnabled = await $.store.get('enabled')
+  if (shared !== undefined) {
+    await applyMode($, shared === 'off' || isMode(shared) ? shared : 'suggest')
+    if (oldMode !== undefined) await $.store.delete('mode')
+    if (oldEnabled !== undefined) await $.store.delete('enabled')
+    return
+  }
+  const saved: Choice | undefined = oldEnabled === false ? 'off' : isMode(oldMode) ? oldMode : undefined
+  if (saved === undefined) return applyMode($, 'suggest')
+  // Saved as off while in auto: "on" still comes back to auto.
+  if (saved === 'off' && isMode(oldMode)) await $.store.set('last', oldMode)
+  await applyMode($, saved)
+  await writeSwitches($, j => {
+    j[MODE_KEY] ??= saved
+  })
+}
+
+// The /mods switchboard turns this mod off in every chat with switches.json. Missing means on.
 async function readSwitch($: EngineInterface) {
-  let now = false
-  let nowHidden = false
-  try {
-    const path = `${claudeDirOf($)}/mods/switches.json`
-    if (await $.fs.exists(path)) {
-      const json = JSON.parse(String(await $.fs.read(path))) as Record<string, unknown>
-      now = json[NAME] === false
-      nowHidden = json[HIDE_KEY] === true
-    }
-  } catch {
-    now = off
-    nowHidden = hidden
+  const json = await loadSwitches($)
+  if (!json) {
+    // Keep the last values, and say so once.
+    if (!badSwitches) await log($, 'switches', 'switches.json cannot be read, so nothing changes')
+    badSwitches = true
+    return
   }
-  if (now === off && nowHidden === hidden) return
-  off = now
-  hidden = nowHidden
-  if (off) turnLevel = null
-  try {
-    $.ui.invalidate('ui.render')
-  } catch {
-    // The next state change redraws anyway.
+  badSwitches = false
+  const now = json[NAME] === false
+  const nowHidden = json[HIDE_KEY] === true
+  if (now !== off || nowHidden !== hidden) {
+    off = now
+    hidden = nowHidden
+    if (off) turnLevel = null
+    redraw($)
   }
+  await syncMode($, json)
 }
 
 async function log($: EngineInterface, what: string, err: unknown) {
@@ -356,8 +435,8 @@ async function suggest($: EngineInterface, text: string, mine: number) {
   }
   if (answer !== go && answer !== auto) return
   if (answer === auto) {
-    mode = 'auto'
-    await $.store.set('mode', mode)
+    if (await saveMode($, 'auto')) await applyMode($, 'auto')
+    else await $.ui.toast(NOT_SAVED)
   }
   const note = await applyLevel($, p.level)
   await showApplied($, p, now, note)
@@ -398,8 +477,6 @@ export const register: Register = on => {
       description: 'Effort Optimizer. auto: set effort by itself. suggest: offer a switch. off or on',
       argumentHint: '[auto|suggest|off|on]',
     })
-    enabled = (await $.store.get('enabled')) !== false
-    mode = (await $.store.get('mode')) === 'auto' ? 'auto' : 'suggest'
     await readSwitch($).catch(() => undefined)
     $.clock.every(3000, () => {
       void readSwitch($).catch(() => undefined)
@@ -496,29 +573,22 @@ export const register: Register = on => {
   on('command.run', { command: 'effort-optimizer' }, async ($, e) => {
     if (off) return { text: 'Effort Optimizer is off. Turn it on with /mods.' }
     const arg = e.args.trim().toLowerCase()
-    if (arg === 'auto' || arg === 'suggest') {
-      mode = arg
-      enabled = true
-      manual = false
-      await $.store.set('mode', mode)
-      await $.store.set('enabled', true)
+    if (arg === 'auto' || arg === 'suggest' || arg === 'off' || arg === 'on') {
+      // "on" keeps the mode in use; from off it brings back the last one.
+      const last = await $.store.get('last')
+      const next: Choice = arg !== 'on' ? arg : enabled ? mode : isMode(last) ? last : 'suggest'
+      if (!(await saveMode($, next))) return { text: NOT_SAVED }
+      await applyMode($, next)
+      // Asking for a mode hands the picking back, also when it is the one already set.
+      if (next !== 'off') manual = false
+      if (arg === 'off') return { text: 'Effort Optimizer is off. Type /effort-optimizer on to turn it back on.' }
+      if (arg === 'on') return { text: `Effort Optimizer is on (${mode}).` }
       return {
         text:
-          mode === 'auto'
+          arg === 'auto'
             ? 'Effort Optimizer: auto. Every prompt now gets the effort level it needs, set by itself.'
             : 'Effort Optimizer: suggest. When a prompt needs another level, a Switch button shows above the prompt.',
       }
-    }
-    if (arg === 'off' || arg === 'on') {
-      enabled = arg === 'on'
-      if (enabled) manual = false
-      await $.store.set('enabled', enabled)
-      if (!enabled) {
-        turnLevel = null
-        await $.state.set(OVERRIDE, null)
-        await setBand($, null)
-      }
-      return { text: enabled ? `Effort Optimizer is on (${mode}).` : 'Effort Optimizer is off. Type /effort-optimizer on to turn it back on.' }
     }
     const now = await currentLevel($)
     const { value } = await $.state.get(OVERRIDE)
@@ -547,9 +617,13 @@ export const register: Register = on => {
   })
 
   on('ui.press', { plugin: 'effort-optimizer', element: 'auto' }, async ($, e) => {
-    mode = 'auto'
-    await $.store.set('mode', mode)
     const b = await getBand($)
+    if (!(await saveMode($, 'auto'))) {
+      if (b) await setBand($, { ...b, note: NOT_SAVED })
+      return { element: e.element }
+    }
+    await applyMode($, 'auto')
+    manual = false
     if (b?.phase === 'offer') {
       const note = await applyLevel($, b.level).catch(err => String(err))
       await showApplied($, { level: b.level, why: 'Auto-adjust is on for every prompt' }, b.from, note)
