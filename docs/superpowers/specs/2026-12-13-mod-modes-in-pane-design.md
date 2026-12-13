@@ -75,7 +75,7 @@ Summarizes big files and results
 
 - At session start, and on the existing 3-second poll, read `"<mod>:mode"`.
 - A change runs the same side effects the command runs today (clearing remembered answers, registering the describer, dropping an effort override).
-- The mod's command writes the shared key, not the store. Words like `on` keep their current meaning.
+- Anything in the mod that sets the mode (its command, or a button such as `effort-optimizer`'s "auto" in the band) writes the shared key, not the store. Words like `on` keep their current meaning.
 - A typed `off` stays the lighter off it is today (the command and tools keep working). The pane lights Off for it.
 - Once: if the shared key is missing and the store holds a saved mode, copy it to the shared key. From then on the shared key wins.
 - `effort-optimizer`: its `enabled: false` becomes mode `off`. `/effort-optimizer on` returns to the last mode used.
