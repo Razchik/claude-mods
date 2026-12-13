@@ -1,6 +1,6 @@
 {
   "name": "filetree",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "A file tree that shows what Claude is reading and changing.",
   "types": "./types/index.d.ts",
   "author": {

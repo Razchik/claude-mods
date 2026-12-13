@@ -63,7 +63,7 @@
       "name": "filetree",
       "source": "./plugins/filetree",
       "description": "A file tree that shows what Claude is reading and changing.",
-      "version": "0.9.6"
+      "version": "0.9.7"
     },
     {
       "name": "handoff",

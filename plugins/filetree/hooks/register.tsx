@@ -1,4 +1,4 @@
-import type { Register, Timer } from 'claude-code'
+import type { EngineInterface, Register, Timer } from 'claude-code'
 import { bindKeys } from './keybind'
 import { CLEAN } from './peek'
 import { gitActions, readOnly, readTargets, resolve } from './git'
@@ -12,7 +12,7 @@ import { scrollShortcuts } from './keys'
 import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump } from './state'
 import { exists, shortPath, cwdOf, has, strings, openPane } from './util'
 import { get, patch, setActivities, activities } from './store'
-import { readConfig, isButtonKey, syncAgeTick } from './buttons'
+import { readConfig, isButtonKey, syncAgeTick, stopAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
 import { scheduleScan, touched, reveal } from './activity'
@@ -31,6 +31,26 @@ const GIT_POLL_MS = 2000
 
 let gitPoll: Timer | null = null
 
+// claude-mods: Off in /mods means no work (no listing, git polling, watching or
+// pane). The timer then only re-reads the switch, so On needs no restart.
+let booting: Promise<void> | null = null // the startup work, once it has begun
+let asleep = false
+let reopen = false // the pane was on screen when the switch went off
+let wake: (() => Promise<boolean>) | null = null // true when it had to bring the tree up
+
+async function rest($: EngineInterface): Promise<void> {
+  tree.watcher?.stop()
+  tree.watcher = null
+  if (asleep) return
+  asleep = true
+  stopAgeTick()
+  const mine = (await $.ui.panes().catch(() => [])).find(p => p.id === PANE)
+  reopen = mine?.isShown ?? false
+  if (!mine) return
+  if (zjump.on) jumpClose($)
+  await $.ui.close({ id: PANE }).catch(() => undefined)
+}
+
 export const register: Register = (on, options) => {
   readOptions(options)
   on('session.start', async ($, e, next) => {
@@ -39,14 +59,8 @@ export const register: Register = (on, options) => {
     working.workTouches = []
     working.workLast = 0
     guarding.guardsLoaded = null
-    void loadGuards($)
     tree.cached ??= { ...emptyTree(''), ...(await $.state.get(TREE)).value }
     await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
-    if (settings.transparentAsked) {
-      const version = await $.session.version().then(v => v.version, () => '')
-      if (canClearPane(version)) clearPane()
-      else void $.ui.toast(`filetree: Transparent background needs Claude Code ${CLEAR_PANE_VERSION} or newer`)
-    }
     if (settings.palette.unknown.length) void $.ui.toast(`filetree palette: ignored ${settings.palette.unknown.join(' ')}; use key=#hex with fg, bg, accent, muted, urgent, selection, hover, jump, added, modified, renamed, add or del`)
     const windows = (await $.env.get('OS')) === 'Windows_NT'
     useDrives(windows)
@@ -56,7 +70,23 @@ export const register: Register = (on, options) => {
     pics.pictureBase = ((await $.env.get('XDG_RUNTIME_DIR')) || (await $.env.get('TMPDIR')) || '/tmp').replace(/\/+$/, '') || '/'
     machine.home = posix(((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '').replace(/[\\/]+$/, ''))
     vcs.activityId = Math.max(vcs.activityId, ...(await activities($)).map(a => a.id))
-    void (async () => {
+    const poll = () => {
+      gitPoll?.cancel()
+      gitPoll = $.clock.every(GIT_POLL_MS, () => void isSwitchedOff($).then(async off => {
+        if (off) return rest($)
+        if (await wake?.()) return
+        if (!(await followCwd($))) await gitChanged($)
+        await watchTree($)
+      }))
+    }
+    const boot = async () => {
+      gitPoll?.cancel()
+      void loadGuards($)
+      if (settings.transparentAsked) {
+        const version = await $.session.version().then(v => v.version, () => '')
+        if (canClearPane(version)) clearPane()
+        else void $.ui.toast(`filetree: Transparent background needs Claude Code ${CLEAR_PANE_VERSION} or newer`)
+      }
       const ready = (async () => {
         machine.pointer = await usesPointer($, settings.mouseSetting)
         const termProgram = await $.env.get('TERM_PROGRAM')
@@ -81,11 +111,36 @@ export const register: Register = (on, options) => {
       const shown = !t.root || t.nodes.length === 0 || (tree.follow && t.root !== cwd) ? reset($, cwd, false, ready) : ready.then(() => (settings.noDock ? undefined : openPane($, t.root)))
       await ready
       syncAgeTick($)
-      gitPoll?.cancel()
       vcs.gitStamp = null
-      gitPoll = $.clock.every(GIT_POLL_MS, () => void followCwd($).then(moved => (moved ? undefined : gitChanged($))).then(() => watchTree($)))
+      poll()
       await shown
-    })()
+    }
+    wake = async () => {
+      if (!booting) {
+        asleep = false
+        booting = boot()
+        await booting
+        return true
+      }
+      if (!asleep) return false
+      asleep = false
+      syncAgeTick($)
+      await settleRoot($)
+      const t = await get($)
+      await sync($, true)
+      if (reopen && t.root) await openPane($, t.root)
+      reopen = false
+      return true
+    }
+    booting = null
+    asleep = false
+    reopen = false
+    gitPoll?.cancel()
+    void isSwitchedOff($).then(off => {
+      if (!off) return void (booting ??= boot())
+      asleep = true
+      poll()
+    })
     return next(e)
   })
 
@@ -98,8 +153,9 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'filetree' }, async ($, e) => {
     const given = (e.args ?? '').trim()
     if (await isSwitchedOff($)) return { text: 'File tree is off. Turn it on with /mods.' }
+    const woke = (await wake?.()) ?? false
     if (given === 'keys') return { text: await bindKeys($, machine.home) }
-    const mine = given ? undefined : (await $.ui.panes().catch(() => [])).find(p => p.id === PANE)
+    const mine = given || woke ? undefined : (await $.ui.panes().catch(() => [])).find(p => p.id === PANE)
     if (mine?.isShown) {
       settings.noDock = true
       if (zjump.on) jumpClose($)
@@ -175,6 +231,7 @@ export const register: Register = (on, options) => {
   })
 
   on('tool.check', { tool: /^(Edit|Write|NotebookEdit|Bash|PowerShell)$/ }, async ($, e, next) => {
+    if (await isSwitchedOff($)) return next(e)
     await loadGuards($)
     const list = allGuards(guarding.guards)
     if (!list.length) return next(e)
@@ -227,7 +284,7 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     if (!e.agentId) {
       working.mainBusy = false
-      void considerWork($)
+      if (!(await isSwitchedOff($))) void considerWork($)
     }
     return result
   })
@@ -251,7 +308,7 @@ export const register: Register = (on, options) => {
     }
     if (e.reason === 'clear' || e.reason === 'resume' || e.reason === 'other') {
       settings.noDock = options?.start === 'off'
-      $.clock.after(0, () => void settleRoot($).then(() => applyStart($)))
+      $.clock.after(0, () => void isSwitchedOff($).then(off => (off ? undefined : settleRoot($).then(() => applyStart($)))))
     }
     return result
   })

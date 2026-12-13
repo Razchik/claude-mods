@@ -31,6 +31,11 @@ async function settleCollapse($: EngineInterface): Promise<void> {
 const AGE_TICK_MS = 60_000
 let ageTick: Timer | null = null
 
+export function stopAgeTick(): void {
+  ageTick?.cancel()
+  ageTick = null
+}
+
 export function syncAgeTick($: EngineInterface): void {
   ageTick?.cancel()
   ageTick = settings.showAge ? $.clock.every(AGE_TICK_MS, () => $.ui.invalidate('ui.render')) : null

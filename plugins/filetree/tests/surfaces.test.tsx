@@ -6243,3 +6243,97 @@ test('VS Code terminal: rows and toolbar are plain buttons that open, select and
   expect(clientProps(await ui.drawn(), 'peek')).toBeDefined()
   await ui.unmount()
 })
+
+// claude-mods: Off in /mods stops the background work, not only the drawing.
+const SWITCHES = '/home/k/.claude/mods/switches.json'
+const OFF = { [SWITCHES]: '{"filetree":false}' }
+const switchWorld = (): World => ({
+  os: 'linux', env: { HOME: '/home/k' }, cwd: '/home/k/proj', top: '/home/k/proj',
+  dirs: { '/home/k/proj': [['secret', 'dir'], ['a.txt', 'file']], '/home/k/proj/secret': [['key.ts', 'file']] },
+  status: '## main\0', numstat: '',
+})
+const run = { command: 'filetree', args: '', origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 200 } }
+
+test('switched off at start: no pane and no processes until it is switched on', { timeoutMs: 20_000 }, async ($, on) => {
+  const ran: Ran = []
+  const w = { ...switchWorld(), files: { ...OFF } as Record<string, string> }
+  const clock = world(on, w, ran)
+  const before = opens.length
+  await $.session.start({ cwd: w.cwd, surface: 'terminal', isInteractive: true })
+  for (let i = 0; i < 5; i++) await clock.advance(2_000)
+  expect(opens.length).toBe(before)
+  expect(ran).toEqual([])
+  w.files = {}
+  await clock.advance(2_000)
+  await clock.settle()
+  expect(opens.length).toBeGreaterThan(before)
+  expect(ran.some(a => a[0] === 'git')).toBe(true)
+})
+
+test('switched off mid-session: the pane closes and nothing follows the cwd; switched on it comes back', { timeoutMs: 20_000 }, async ($, on) => {
+  const ran: Ran = []
+  const w: World = switchWorld()
+  const clock = world(on, w, ran)
+  const first = opens.length
+  let closedAt = -1
+  const closed: string[] = []
+  on('ui.panes', () => {
+    const shown = opens.length > first && closedAt !== opens.length
+    return { value: opens.length > first ? [{ id: 'filetree', title: 'Files', isFocused: false, isShown: shown, isPlaced: shown }] : [] }
+  })
+  on('ui.close', (_$, e) => {
+    closed.push(e.id)
+    closedAt = opens.length
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: w.cwd, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  w.files = { ...OFF }
+  await clock.advance(2_000)
+  await clock.settle()
+  expect(closed).toEqual(['filetree'])
+  const opened = opens.length
+  const spawned = ran.length
+  w.cwd = '/home/k/proj/secret'
+  for (let i = 0; i < 5; i++) await clock.advance(2_000)
+  expect(opens.length).toBe(opened)
+  expect(ran.slice(spawned)).toEqual([])
+  expect(closed).toEqual(['filetree'])
+  w.files = {}
+  await clock.advance(2_000)
+  await clock.settle()
+  expect(opens.length).toBeGreaterThan(opened)
+  expect(JSON.stringify(opens.at(-1))).toContain('Files: secret')
+})
+
+test('/filetree typed right after switching on opens the tree instead of closing it', { timeoutMs: 20_000 }, async ($, on) => {
+  const w = { ...switchWorld(), files: { ...OFF } as Record<string, string> }
+  const clock = world(on, w, [])
+  const first = opens.length
+  on('ui.panes', () => ({ value: opens.length > first ? [{ id: 'filetree', title: 'Files', isFocused: false, isShown: true, isPlaced: true }] : [] }))
+  await $.session.start({ cwd: w.cwd, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(JSON.stringify(await $.command.run(run))).toContain('File tree is off')
+  w.files = {}
+  expect(JSON.stringify(await $.command.run(run))).toContain('File tree on')
+})
+
+test('switched off, its guards no longer refuse anything; switched on they are back', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const w: World = switchWorld()
+  const clock = world(on, w, [])
+  on('tool.check', () => ({ decision: 'allow' }))
+  await $.session.start({ cwd: w.cwd, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  await ui.post({ press: `${w.cwd}/secret` }, { in: 'rows' })
+  await ui.post({ key: 'x' }, { in: 'rows' })
+  await clock.settle()
+  await ui.unmount()
+  const edit = () => $.tool.check({ tool: 'Edit', input: { file_path: `${w.cwd}/secret/key.ts`, old_string: 'a', new_string: 'b' } })
+  expect((await edit()).decision).toBe('deny')
+  w.files = { ...OFF }
+  expect((await edit()).decision).toBe('allow')
+  w.files = {}
+  expect((await edit()).decision).toBe('deny')
+})

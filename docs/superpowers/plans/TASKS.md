@@ -2,7 +2,7 @@
 
 This file is the memory of the work. Each task is run in a fresh chat (the user runs `/clear` between tasks), so everything a task needs is here, in `2026-12-06-mod-upgrades.md` (the full plan), or in the repo. Do not rely on chat history.
 
-Repo: `C:\Users\Ilayr\claude-mods`, branch `main`. The old `mod-upgrades` branch (eb1a4ef) is fully inside `main` and was never on GitHub; work now goes on `main`. At T26 (2026-12-13) `main` was pushed to GitHub (`Razchik/claude-mods`, 9fc69de) with the user's approval, so GitHub holds all the work; the repo refuses anonymous reads, so it looks private. T0 to T34 are done (the mod modes in the Mods pane are complete and released); no task is `todo`. The plan for T28 to T33 is `2026-12-13-mod-modes-in-pane.md` and its spec is `docs/superpowers/specs/2026-12-13-mod-modes-in-pane-design.md`.
+Repo: `C:\Users\Ilayr\claude-mods`, branch `main`. The old `mod-upgrades` branch (eb1a4ef) is fully inside `main` and was never on GitHub; work now goes on `main`. At T26 (2026-12-13) `main` was pushed to GitHub (`Razchik/claude-mods`, 9fc69de) with the user's approval, so GitHub holds all the work; the repo refuses anonymous reads, so it looks private. T0 to T35 are done (T35, a filetree fix, is committed but not pushed or installed); no task is `todo`. The plan for T28 to T33 is `2026-12-13-mod-modes-in-pane.md` and its spec is `docs/superpowers/specs/2026-12-13-mod-modes-in-pane-design.md`.
 
 ## How to work (read before every task)
 
@@ -83,6 +83,7 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T32 | efficient-browser-use | Shared mode (plan Task 5) | medium | done (4a65437); efficient-browser-use 0.4.0 keeps `shrink` or `describe` in switches.json; 33 tests pass, validate passes |
 | T33 | brain-dump, rule-saver | Their own on/off command flips the /mods switch (plan Task 6) | medium | done (d4a61df); both 0.4.0, `enabled` in the mod's store moves to switches.json; 16 and 26 tests pass (brain-dump's 10 old failures were the test's `/` paths on Windows), both validate |
 | T34 | all | Release T28 to T33: push `main` and update the installed mods (as T26), only when the user asks | medium | done (4885a89 pushed); 8 mods updated at user scope (mods, context-distiller 0.8.0, model-picker 0.8.0, search-distiller 0.7.0, effort-optimizer, efficient-browser-use, brain-dump, rule-saver 0.4.0); the tracked files of all 22 installed mods match the repo. Restart needed |
+| T35 | filetree | Off in `/mods` must stop its background work (asked after T34) | medium | done (see git log): filetree 0.9.7; off = no startup, git polling, watcher, pane or guards, checked every 2 s so On needs no restart; 299 of 300 tests pass (the content-search timing test fails on this machine with or without the change), validate passes. Not pushed, installed copy still 0.9.6 |
 
 ### Task details (only what is not in the full plan)
 
@@ -127,6 +128,7 @@ Full plan sections for each task are in `2026-12-06-mod-upgrades.md`. Use the ma
 
 ## Notes for the user (collected as the work goes)
 
+- T35 (filetree 0.9.7): not seen on screen. After updating and restarting: turn File Tree off in `/mods` while its pane is open (the pane should close within about 2 seconds and guarded paths stop being refused), then on again (the pane returns, guards apply again). Also start a chat with it off: no tree pane should appear. Other mods were not checked for the same gap.
 - T34 (2026-12-13): notes below that say an installed copy is "not updated" or "not running yet" are out of date: all 22 installed mods match the repo. Restart Claude Code to load the eight updated ones, then check `/mods` in desktop and terminal, wide and narrow (T28 to T33 notes say what to look at). Still nothing seen on screen.
 - T26: older notes below that say a mod is "not running yet" or "not updated" are out of date: on 2026-12-13 all 22 installed mods matched the repo. Restart Claude Code to load the three updated ones, then look at them on screen (their T23a-c and T27 notes below say what to check).
 - Mods leftovers (T14): the 2 old copies were not running; they were stale cache folders. Fixed in mods 0.7.2 (reload to see the pane clear). Disk clean-up is yours to approve: `~/.claude/plugins/cache/my-mods/` still holds unused `cache-clock/`, `helper-desk/` and `input-router/` folders (all uninstalled, safe to delete). I deleted nothing.
