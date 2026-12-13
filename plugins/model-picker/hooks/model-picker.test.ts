@@ -1,12 +1,21 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+const SW = '/Users/test/.claude/mods/switches.json'
+const BROKEN = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
+// A test on Windows may hand back C:\\Users\\... for /Users/...
+const norm = (p: string) => p.replace(/^[A-Za-z]:/, '').split('\\').join('/')
+
 // Every $ call the mod makes, answered here, so no real file or model is touched.
-function mockAll(on: any, w: { judged: number; ran: (string | undefined)[] }) {
-  on('env.get', async () => ({ value: undefined }))
+function mockAll(on: any, w: { judged: number; ran: (string | undefined)[]; files?: Record<string, string> }) {
+  const files = w.files ?? {}
+  on('env.get', async (_: unknown, e: { name: string }) => ({ value: e.name === 'HOME' ? '/Users/test' : undefined }))
   on('session.id', async () => ({ value: 's1' }))
-  on('fs.exists', async () => ({ value: false }))
-  on('fs.read', async () => ({ value: '' }))
-  on('fs.write', async () => ({ value: undefined }))
+  on('fs.exists', async (_: unknown, e: { path: string }) => ({ value: norm(e.path) in files }))
+  on('fs.read', async (_: unknown, e: { path: string }) => ({ value: files[norm(e.path)] ?? '' }))
+  on('fs.write', async (_: unknown, e: { path: string; text: string }) => {
+    files[norm(e.path)] = e.text
+    return { value: undefined }
+  })
   on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
   on('state.get', async () => ({ value: { value: undefined } }))
   on('state.set', async () => ({ value: undefined }))
@@ -48,15 +57,21 @@ for (const [name, model, parentModel, judged, ran] of [
 
 // ---- modes: suggest, auto and off ----
 
-type World = { asked: string[]; options: string[][]; answers: (string | undefined)[]; judged: number; ran: (string | undefined)[]; mode: string | undefined }
-const world = (answers: (string | undefined)[], mode?: string): World => ({ asked: [], options: [], answers: [...answers], judged: 0, ran: [], mode })
+type World = { asked: string[]; options: string[][]; answers: (string | undefined)[]; judged: number; ran: (string | undefined)[]; mode: string | undefined; files: Record<string, string> }
+const world = (answers: (string | undefined)[], mode?: string): World => ({ asked: [], options: [], answers: [...answers], judged: 0, ran: [], mode, files: {} })
+const json = (w: World) => JSON.parse(w.files[SW] ?? '{}') as Record<string, unknown>
+const saved = (w: World) => json(w)['model-picker:mode']
 
-// The same stand-ins as above, plus the mod's store (the mode) and the question dialog.
+// The same stand-ins as above, plus the mod's store (the mode before 0.8.0) and the question dialog.
 function mockModes(on: any, w: World) {
   mockAll(on, w)
   on('store.get', async (_: unknown, e: { key: string }) => ({ value: e.key === 'mode' ? w.mode : undefined }))
   on('store.set', async (_: unknown, e: { key: string; value?: unknown }) => {
     if (e.key === 'mode') w.mode = String(e.value)
+    return { value: undefined }
+  })
+  on('store.delete', async (_: unknown, e: { key: string }) => {
+    if (e.key === 'mode') w.mode = undefined
     return { value: undefined }
   })
   on('session.start', async (_: unknown, e: { cwd?: string }) => ({ cwd: e.cwd }))
@@ -144,15 +159,15 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const run = command($)
     expect(await run('mode')).toMatch(/Mode: auto/)
     expect(await run('suggest')).toMatch(/suggest/)
-    expect(w.mode, 'saved for the next chat').toBe('suggest')
+    expect(saved(w), 'saved for the next chat').toBe('suggest')
     await spawn('t1')
     expect(w.asked, 'suggest asks').toHaveLength(1)
     expect(await run('off')).toMatch(/off/)
-    expect(w.mode).toBe('off')
+    expect(saved(w)).toBe('off')
     await spawn('t2')
     expect(w.judged, 'off judges nothing more').toBe(1)
     expect(await run('on'), 'on brings it back from off to the default').toMatch(/auto/)
-    expect(w.mode).toBe('auto')
+    expect(saved(w)).toBe('auto')
     await spawn('t3')
     expect(w.asked, 'auto does not ask').toHaveLength(1)
     expect(w.judged).toBe(2)
@@ -166,5 +181,117 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await spawn('t1')
     expect(w.asked).toEqual([])
     expect(w.ran).toEqual(['claude-haiku-5-5'])
+  })
+
+  // ---- the shared mode: "model-picker:mode" in switches.json, which the /mods pane also writes ----
+  const shared = async ($: any, on: any, w: World, file?: string) => {
+    mockModes(on, w)
+    const clock = mock.clock(on, { now: 1_000_000_000_000 })
+    if (file !== undefined) w.files[SW] = file
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    await clock.settle()
+    return {
+      spawn: (id: string) =>
+        ($.agent.spawn as unknown as (e: object) => Promise<unknown>)({
+          subagentType: 'general-purpose',
+          description: 'list the files',
+          prompt: 'List the files in this folder.',
+          parentModel: 'claude-opus-5-5',
+          tool_use_id: id,
+        }),
+      run: command($),
+      // One poll.
+      tick: async () => {
+        await clock.advance(3000)
+        await clock.settle()
+      },
+    }
+  }
+
+  test(`a key changed in switches.json applies within 3 seconds (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['Use Haiku'])
+    const s = await shared($, on, w)
+    expect(w.files[SW], 'the default is not written').toBeUndefined()
+    w.files[SW] = JSON.stringify({ 'model-picker:mode': 'off' })
+    await s.tick()
+    await s.spawn('t1')
+    expect(w.judged, 'off').toBe(0)
+    w.files[SW] = JSON.stringify({ 'model-picker:mode': 'suggest' })
+    await s.tick()
+    await s.spawn('t2')
+    expect(w.asked, 'suggest asks').toHaveLength(1)
+    w.files[SW] = JSON.stringify({ 'model-picker:mode': 'auto' })
+    await s.tick()
+    await s.spawn('t3')
+    expect(w.asked, 'auto does not ask').toHaveLength(1)
+    expect(w.ran).toEqual([undefined, 'claude-haiku-5-5', 'claude-haiku-5-5'])
+  })
+
+  test(`a saved mode moves to switches.json and survives (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'off')
+    const s = await shared($, on, w)
+    expect(json(w)).toEqual({ 'model-picker:mode': 'off' })
+    expect(w.mode, 'the old key stays until the file is seen to hold it').toBe('off')
+    await s.tick()
+    expect(w.mode).toBeUndefined()
+    expect(await s.run('mode')).toMatch(/Mode: off/)
+  })
+
+  test(`a lost write is retried (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'suggest')
+    const s = await shared($, on, w)
+    w.files[SW] = '{}'
+    await s.tick()
+    expect(json(w)).toEqual({ 'model-picker:mode': 'suggest' })
+    expect(w.mode).toBe('suggest')
+    await s.tick()
+    expect(w.mode).toBeUndefined()
+  })
+
+  test(`the command writes the shared key and leaves the others (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([])
+    const s = await shared($, on, w, JSON.stringify({ handoff: false, 'model-picker:hidden': true }))
+    await s.run('off')
+    expect(json(w)).toEqual({ handoff: false, 'model-picker:hidden': true, 'model-picker:mode': 'off' })
+    await s.tick()
+    expect(await s.run('mode')).toMatch(/Mode: off/)
+  })
+
+  for (const file of ['{oops', '[1]']) {
+    test(`a broken switches.json is left alone: ${file} (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+      const w = world([], 'suggest')
+      const s = await shared($, on, w, file)
+      await s.tick()
+      expect(await s.run('off')).toBe(BROKEN)
+      expect(w.files[SW]).toBe(file)
+      expect(w.mode, 'the saved mode is not dropped').toBe('suggest')
+      expect(await s.run('mode'), 'the mode did not change').not.toMatch(/Mode: off/)
+    })
+  }
+
+  test(`a mode the mod does not know means auto (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'off')
+    const s = await shared($, on, w, JSON.stringify({ 'model-picker:mode': 'turbo' }))
+    await s.spawn('t1')
+    expect(w.ran).toEqual(['claude-haiku-5-5'])
+    expect(w.mode, 'the shared key wins over the old one').toBeUndefined()
+  })
+
+  test(`subagents started before the first read already have the shared mode (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([])
+    mockModes(on, w)
+    mock.clock(on, { now: 1_000_000_000_000 })
+    w.files[SW] = JSON.stringify({ 'model-picker:mode': 'off' })
+    const spawn = (id: string) =>
+      ($.agent.spawn as unknown as (e: object) => Promise<unknown>)({
+        subagentType: 'general-purpose',
+        description: 'list the files',
+        prompt: 'List the files in this folder.',
+        parentModel: 'claude-opus-5-5',
+        tool_use_id: id,
+      })
+    await Promise.all([spawn('t1'), spawn('t2')])
+    expect(w.judged).toBe(0)
+    expect(w.ran).toEqual([undefined, undefined])
   })
 }

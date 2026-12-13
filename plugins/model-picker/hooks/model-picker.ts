@@ -84,9 +84,9 @@ async function findClaudeDir($: EngineInterface, home: string): Promise<string> 
 }
 const claudeDirOf = ($: EngineInterface) => claudeDir || `${fromRoot($)}/.claude`
 let session = ''
-let timerStarted = false
+let started: Promise<void> | null = null
 
-// Three modes for the subagent model, kept for every chat in the mod's store (/model-picker suggest | auto | off):
+// Three modes for the subagent model, kept for every chat (/model-picker suggest | auto | off, or the /mods pane):
 // suggest offers the model Haiku picked and asks before a subagent moves, auto sets it with no question (what the
 // mod did before modes existed, so the default), off leaves the model alone and makes no judge call.
 // Main chat effort routing is its own option (routeMainEffort) and is not touched by the mode.
@@ -94,7 +94,6 @@ export type Mode = 'suggest' | 'auto' | 'off'
 export const MODES: readonly Mode[] = ['suggest', 'auto', 'off']
 const DEFAULT_MODE: Mode = 'auto'
 let mode: Mode = DEFAULT_MODE
-let modeLoaded = false
 const MODE_ABOUT: Record<Mode, string> = {
   suggest: 'suggest: Haiku picks a model for each subagent, and you are asked before one moves.',
   auto: 'auto: Haiku picks a model for each subagent and it is set with no question.',
@@ -103,21 +102,47 @@ const MODE_ABOUT: Record<Mode, string> = {
 const MODE_HELP = 'Change it with /model-picker suggest, auto or off.'
 const modeLine = () => `Mode: ${mode}. ${MODE_ABOUT[mode]} ${MODE_HELP}`
 
-async function loadMode($: EngineInterface) {
-  if (modeLoaded) return
-  modeLoaded = true
-  try {
-    const saved = await $.store.get('mode')
-    mode = (MODES as readonly unknown[]).includes(saved) ? (saved as Mode) : DEFAULT_MODE
-  } catch {
-    mode = DEFAULT_MODE
-  }
+const isMode = (v: unknown): v is Mode => (MODES as readonly unknown[]).includes(v)
+// The mode is shared with the /mods pane through this key of switches.json.
+const MODE_KEY = `${NAME}:mode`
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
+
+const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
+
+// The shared settings: {} when the file is not there. Throws when it cannot be read or is not a JSON object.
+async function parseSwitches($: EngineInterface): Promise<Record<string, unknown>> {
+  const path = switchesPath($)
+  if (!(await $.fs.exists(path))) return {}
+  const json = JSON.parse(String(await $.fs.read(path))) as unknown
+  if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('not a JSON object')
+  return json as Record<string, unknown>
 }
 
-async function setMode($: EngineInterface, next: Mode) {
-  mode = next
-  modeLoaded = true
-  await $.store.set('mode', next).catch(() => undefined)
+// Read the file again right before writing and change only our own keys. false, and nothing written,
+// when the file cannot be read or is not a JSON object.
+async function writeSwitches($: EngineInterface, change: (json: Record<string, unknown>) => void): Promise<boolean> {
+  const json = await parseSwitches($).catch(() => null)
+  if (!json) return false
+  change(json)
+  await $.fs.write(switchesPath($), `${JSON.stringify(json, null, 2)}\n`)
+  return true
+}
+
+// Follow the shared mode. Before 0.8.0 the mode was kept in the mod's store: it is copied to the file
+// once, and dropped from the store only when a later read shows it there, so a lost write is retried.
+async function syncMode($: EngineInterface, json: Record<string, unknown>) {
+  const shared = json[MODE_KEY]
+  const saved = await $.store.get('mode').catch(() => undefined)
+  if (shared !== undefined) {
+    mode = isMode(shared) ? shared : DEFAULT_MODE
+    if (saved !== undefined) await $.store.delete('mode')
+    return
+  }
+  mode = isMode(saved) ? saved : DEFAULT_MODE
+  if (isMode(saved))
+    await writeSwitches($, j => {
+      j[MODE_KEY] ??= saved
+    })
 }
 
 // One question at a time: spawns that run side by side must not stack dialogs.
@@ -129,7 +154,7 @@ function inLine<T>(job: () => Promise<T>): Promise<T> {
 }
 
 // The /mods switchboard: "model-picker": false turns the mod off in every chat, and
-// "model-picker:hidden": true keeps the pane shut until it is asked for. Read only.
+// "model-picker:hidden": true keeps the pane shut until it is asked for. "model-picker:mode" is followed too.
 let off = false
 let hidden = false
 let switchError = ''
@@ -138,8 +163,9 @@ async function readSwitch($: EngineInterface) {
   let now = off
   let nowHidden = hidden
   try {
-    const path = `${claudeDirOf($)}/mods/switches.json`
-    const json = (await $.fs.exists(path)) ? (JSON.parse(String(await $.fs.read(path))) as Record<string, unknown>) : {}
+    const json = await parseSwitches($)
+    // A failure here must not stop the switch below from being read.
+    await syncMode($, json).catch(err => log($, `mode not synced: ${String(err)}`))
     now = json[NAME] === false
     nowHidden = json[`${NAME}:hidden`] === true
     switchError = ''
@@ -227,23 +253,23 @@ async function log($: EngineInterface, line: string) {
   }
 }
 
-/** Home, session id and the switch timer, whichever hook runs first. */
+/** Home, session id, the first read of switches.json and the switch timer, whichever hook runs first. */
 async function ready($: EngineInterface) {
-  if (!home) {
-    home = await findHome($)
-    await findClaudeDir($, home)
-  }
+  // One promise: a hook that runs beside the first one waits for the mode too.
+  await (started ??= start($))
   if (!session) session = await $.session.id().catch(() => '')
-  await loadMode($)
-  if (!timerStarted) {
-    timerStarted = true
-    await readSwitch($).catch(() => undefined)
-    $.clock.every(3000, () => {
-      void readSwitch($)
-        .then(() => checkOpen($))
-        .catch(err => log($, `switch poll: ${String(err)}`))
-    })
-  }
+}
+
+async function start($: EngineInterface) {
+  home = await findHome($)
+  await findClaudeDir($, home)
+  session = await $.session.id().catch(() => '')
+  await readSwitch($).catch(() => undefined)
+  $.clock.every(3000, () => {
+    void readSwitch($)
+      .then(() => checkOpen($))
+      .catch(err => log($, `switch poll: ${String(err)}`))
+  })
 }
 
 /** A pick waiting for its subagent's run to end, to be priced and logged. */
@@ -510,9 +536,8 @@ export const register: Register = (on, options) => {
   home = ''
   claudeDir = ''
   session = ''
-  timerStarted = false
+  started = null
   mode = DEFAULT_MODE
-  modeLoaded = false
   askLine = Promise.resolve()
   off = false
   hidden = false
@@ -550,7 +575,11 @@ export const register: Register = (on, options) => {
     const word = e.args.trim().toLowerCase()
     if (word === 'suggest' || word === 'auto' || word === 'off' || word === 'on') {
       const next: Mode = word === 'on' ? (mode === 'off' ? DEFAULT_MODE : mode) : word
-      await setMode($, next)
+      const isSaved = await writeSwitches($, json => {
+        json[MODE_KEY] = next
+      })
+      if (!isSaved) return { text: NOT_SAVED }
+      mode = next
       return { text: `${TITLE}: ${MODE_ABOUT[next]}` }
     }
     if (word === 'mode') return { text: `${TITLE}: ${modeLine()}` }

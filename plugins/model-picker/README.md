@@ -22,7 +22,7 @@ Three modes decide what happens to a subagent's model, kept for every chat:
 - `suggest`: Haiku picks, then asks **Run the <agent> subagent on Haiku instead of Opus?** with the choices *Use Haiku* and *Keep Opus*. A no, or a question you dismiss, keeps the model. Nothing is asked when the pick is the model it already had. Questions come one at a time.
 - `off`: subagents keep the model they would have had. No Haiku call, no question, no pane card.
 
-Set one with `/model-picker suggest`, `/model-picker auto` or `/model-picker off`. `/model-picker on` brings it back from off to `auto`, and `/model-picker mode` says which one is set. Only the exact word counts. The mode covers the subagent model only: main chat effort routing is its own option (`routeMainEffort`, off by default), and the main chat model is never changed.
+Set one with `/model-picker suggest`, `/model-picker auto` or `/model-picker off`. `/model-picker on` brings it back from off to `auto`, and `/model-picker mode` says which one is set. Only the exact word counts. The same modes are buttons on the mod's row in `/mods`: both write `"model-picker:mode"` in `~/.claude/mods/switches.json`, and a change made there applies within 3 seconds. The mode covers the subagent model only: main chat effort routing is its own option (`routeMainEffort`, off by default), and the main chat model is never changed.
 
 ## Token use
 

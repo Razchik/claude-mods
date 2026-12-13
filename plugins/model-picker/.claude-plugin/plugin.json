@@ -1,6 +1,6 @@
 {
   "name": "model-picker",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Runs each subagent on the cheapest model that can do its task.",
   "author": {
     "name": "claude-code-templates, changes by BenAI",
