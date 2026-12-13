@@ -14,6 +14,7 @@ const NAME = 'efficient-browser-use'
 const LABEL = 'Efficient Browser Use'
 
 type Mode = 'shrink' | 'describe'
+const isMode = (v: unknown): v is Mode => v === 'shrink' || v === 'describe'
 type Settings = { mode: Mode; scale: number; min: number }
 
 // Half of each side is a quarter of the tokens. Never below 512 px on the long side.
@@ -57,6 +58,8 @@ let settings: Settings = { ...DEFAULTS }
 let fullPasses = 0
 let seq = 0
 let describerReady = false
+// "describe and on" at the last read of switches.json: the describer is registered when this turns true.
+let describing = false
 const totals = { seen: 0, images: 0, before: 0, after: 0, pasted: 0 }
 // "efficient-browser-use:hidden" in switches.json: the pane never opens by itself.
 let hidden = false
@@ -98,38 +101,98 @@ const logPath = () => `${claudeDir}/mods-logs/${NAME}.log`
 const ledgerPath = () => `${claudeDir}/mods-logs/savings.jsonl`
 const tmpDir = () => `${claudeDir}/mods-logs/${NAME}/tmp`
 
-// The /mods switchboard: "efficient-browser-use": false turns the mod off in every chat, and
-// "efficient-browser-use:hidden": true keeps the pane shut until it is asked for. Read only.
-async function readSwitch($: EngineInterface) {
-  let now = off
-  let nowHidden = hidden
+// The /mods switchboard: "efficient-browser-use": false turns the mod off in every chat,
+// "efficient-browser-use:hidden": true keeps the pane shut until it is asked for, and
+// "efficient-browser-use:mode" is shrink or describe, which the command writes too.
+const MODE_KEY = `${NAME}:mode`
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
+const switchesPath = () => `${claudeDir}/mods/switches.json`
+
+// The shared settings: {} when the file is not there, null when it cannot be read or is not a JSON object.
+async function loadSwitches($: EngineInterface): Promise<Record<string, unknown> | null> {
   try {
-    const path = `${claudeDir}/mods/switches.json`
-    const json = (await $.fs.exists(path)) ? (JSON.parse(String(await $.fs.read(path))) as Record<string, unknown>) : {}
-    now = json[NAME] === false
-    nowHidden = json[`${NAME}:hidden`] === true
+    const path = switchesPath()
+    const json = (await $.fs.exists(path)) ? (JSON.parse(String(await $.fs.read(path))) as unknown) : {}
+    if (!isObj(json)) throw new Error('not a JSON object')
     switchError = ''
+    return json
   } catch (err) {
     // A broken file changes nothing. Logged once, not every 3 seconds.
     const said = err instanceof Error ? err.message : String(err)
     if (said !== switchError) void log($, `switches.json not read, nothing changed: ${said}`)
     switchError = said
+    return null
   }
+}
+
+// Read the file again right before writing and change only our own keys. false, and nothing written,
+// when the file cannot be read or is not a JSON object.
+async function writeSwitches($: EngineInterface, change: (json: Record<string, unknown>) => void): Promise<boolean> {
+  const json = await loadSwitches($)
+  if (!json) return false
+  change(json)
+  await $.fs.write(switchesPath(), `${JSON.stringify(json, null, 2)}\n`)
+  return true
+}
+
+function applyMode(mode: Mode) {
+  if (mode !== settings.mode) settings = { ...settings, mode }
+}
+
+// Follow the shared mode. Before 0.4.0 the mode was kept with the sizes in the mod's store: it is
+// copied to the file once, and dropped from the store only when a later read shows it there, so a
+// lost write is retried.
+async function syncMode($: EngineInterface, json: Record<string, unknown>) {
+  const shared = json[MODE_KEY]
+  const stored = await $.store.get('settings').catch(() => undefined)
+  const saved = isObj(stored) ? stored.mode : undefined
+  if (shared !== undefined) {
+    applyMode(isMode(shared) ? shared : DEFAULTS.mode)
+    if (isObj(stored) && saved !== undefined) {
+      const { mode: _, ...sizes } = stored
+      await $.store.set('settings', sizes)
+    }
+    return
+  }
+  if (!isMode(saved)) return applyMode(DEFAULTS.mode)
+  applyMode(saved)
+  await writeSwitches($, j => {
+    j[MODE_KEY] ??= saved
+  })
+}
+
+// A new scale or min. A mode not yet seen in switches.json stays in the store.
+async function saveSizes($: EngineInterface) {
+  const stored = await $.store.get('settings').catch(() => undefined)
+  const old = isObj(stored) && isMode(stored.mode) ? { mode: stored.mode } : {}
+  await $.store.set('settings', { ...old, scale: settings.scale, min: settings.min })
+}
+
+async function readSwitch($: EngineInterface) {
+  const json = await loadSwitches($)
+  if (!json) return
+  const nowHidden = json[`${NAME}:hidden`] === true
   if (nowHidden !== hidden) {
     hidden = nowHidden
     setSwitchHidden(hidden)
     if (hidden) await closePane($)
   }
-  if (now === off) return
-  off = now
-  if (off) fullPasses = 0
-  await setOff($, off).catch(() => undefined)
-  if (off) await closePane($)
-  try {
-    $.ui.status(off ? undefined : statusLine())
-  } catch {
-    // The next shrink sets it again.
+  const now = json[NAME] === false
+  if (now !== off) {
+    off = now
+    if (off) fullPasses = 0
+    await setOff($, off).catch(() => undefined)
+    if (off) await closePane($)
+    try {
+      $.ui.status(off ? undefined : statusLine())
+    } catch {
+      // The next shrink sets it again.
+    }
   }
+  await syncMode($, json)
+  const want = !off && settings.mode === 'describe'
+  if (want && !describing) await registerDescriber($)
+  describing = want
 }
 
 // Open in /mods writes an empty file named for this mod and this chat: open the pane, remove the file.
@@ -572,7 +635,8 @@ export const register: Register = on => {
     const stored = await $.store.get('settings').catch(() => undefined)
     if (isObj(stored)) {
       settings = {
-        mode: stored.mode === 'describe' ? 'describe' : 'shrink',
+        // Only until switches.json is read, and while it cannot be.
+        mode: isMode(stored.mode) ? stored.mode : settings.mode,
         scale: typeof stored.scale === 'number' ? stored.scale : DEFAULTS.scale,
         min: typeof stored.min === 'number' ? stored.min : DEFAULTS.min,
       }
@@ -584,7 +648,6 @@ export const register: Register = on => {
         .then(() => checkOpen($))
         .catch(err => log($, `switch poll: ${String(err)}`))
     })
-    if (settings.mode === 'describe' && !off) await registerDescriber($)
     return next(e)
   })
 
@@ -769,14 +832,16 @@ export const register: Register = on => {
         text: `${LABEL}: pane open. This chat: ${totals.seen} picture${totals.seen === 1 ? '' : 's'} seen, ${totals.images} shrunk.${added > 0 ? ` ${added} card(s) came back from the ledger.` : ''}`,
       }
     }
-    const save = () => $.store.set('settings', settings)
     if (word === 'full') {
       fullPasses = 1
       return { text: `${LABEL}: the next picture comes through at full size. Then shrinking starts again.` }
     }
-    if (word === 'shrink' || word === 'describe') {
-      settings = { ...settings, mode: word }
-      await save()
+    if (isMode(word)) {
+      const saved = await writeSwitches($, json => {
+        json[MODE_KEY] = word
+      })
+      if (!saved) return { text: NOT_SAVED }
+      applyMode(word)
       if (word === 'describe') await registerDescriber($)
       return {
         text:
@@ -790,7 +855,7 @@ export const register: Register = on => {
       const ok = word === 'scale' ? n >= 0.2 && n <= 0.9 : Number.isInteger(n) && n >= 256 && n <= 1568
       if (!ok) return { text: word === 'scale' ? 'Give a scale from 0.2 to 0.9, for example /efficient-browser-use scale 0.5' : 'Give a size from 256 to 1568 px, for example /efficient-browser-use min 512' }
       settings = { ...settings, [word]: n }
-      await save()
+      await saveSizes($)
       return { text: `${LABEL}: ${word} is now ${n}.` }
     }
     return {

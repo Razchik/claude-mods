@@ -37,7 +37,7 @@ Then restart Claude Code or type `/reload-plugins`, and type `/mods` to switch m
 | `cache-manager` | Counts down until the prompt cache goes cold, and can keep it warm. | `/cache-manager`, `/keepwarm` | Chat's model, keep-warm only |
 | `checkpoint` | Saves a restore point before files change, so you can undo a turn. | `/checkpoint`, `/checkpoints` | - |
 | `done-ping` | Notifies you when a long turn finishes or Claude needs you. | `/done-ping` | - |
-| `efficient-browser-use` | Shrinks browser screenshots. A pane shows a captioned card for each, with a small copy you can enlarge. | `/efficient-browser-use` | Haiku, `describe` mode only |
+| `efficient-browser-use` | Shrinks browser screenshots. A pane shows a captioned card for each, with a small copy you can enlarge. Modes: `shrink` (default) and `describe`, also in `/mods`. | `/efficient-browser-use` | Haiku, `describe` mode only |
 | `effort-optimizer` | Picks the effort level each prompt needs. Modes: suggest (default, asks first), auto, off. | `/effort-optimizer` | Haiku, each prompt |
 | `filetree` | A file tree with git status, search and diffs. | `/filetree` | - |
 | `handoff` | Moves a long chat into a fresh one with a written summary. | `/handoff`, `/refresh` | Chat's model, per handoff |

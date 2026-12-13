@@ -51,7 +51,7 @@
       "name": "efficient-browser-use",
       "source": "./plugins/efficient-browser-use",
       "description": "Shrinks browser screenshots so browsing costs less.",
-      "version": "0.3.0"
+      "version": "0.4.0"
     },
     {
       "name": "effort-optimizer",

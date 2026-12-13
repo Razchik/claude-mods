@@ -53,6 +53,8 @@ What it shows:
 - `/efficient-browser-use describe`: a Haiku subagent writes each screenshot out in words, so Claude gets no picture. `/efficient-browser-use shrink` goes back.
 - `/efficient-browser-use scale 0.5`, `/efficient-browser-use min 512`: change the shrink.
 
+`shrink` (the default) and `describe` are kept for every chat, as `"efficient-browser-use:mode"` in `~/.claude/mods/switches.json`. `/mods` has a button for each, and a change there applies within 3 seconds. A mode saved by 0.3.0 moves there by itself. If that file is not valid JSON, the mode is not saved and does not change.
+
 The `/mods` switchboard turns it off with `"efficient-browser-use": false` in `~/.claude/mods/switches.json`.
 
 ## Limits
