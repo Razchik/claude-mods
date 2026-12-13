@@ -4,7 +4,12 @@ import { expect, mock, test } from 'claude-code/testing'
 const LONG = Array.from({ length: 200 }, (_, i) => `Finding ${i}: the figure rose again this quarter in the north.`).join('\n')
 const QUESTION = 'Shorten big search results with Haiku in this chat?'
 
-type World = { asked: string[]; answers: string[]; models: number; mode: string | undefined; state: Record<string, unknown> }
+type World = { asked: string[]; answers: string[]; models: number; mode: string | undefined; state: Record<string, unknown>; files: Record<string, string> }
+
+const SW = '/Users/test/.claude/mods/switches.json'
+const BROKEN = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
+// A test on Windows may hand back C:\\Users\\... for /Users/...
+const norm = (p: string) => p.replace(/^[A-Za-z]:/, '').split('\\').join('/')
 
 // Every $ call the mod makes, answered here, so no real search, file or model is touched.
 function mockAll(on: any, w: World) {
@@ -14,17 +19,24 @@ function mockAll(on: any, w: World) {
     w.state[addr(e)] = e.value
     return { value: { isSet: true } }
   })
-  // The mod's own store keeps the mode for every chat.
+  // Before 0.7.0 the mod kept the mode in its own store.
   on('store.get', async (_: unknown, e: { key: string }) => ({ value: e.key === 'autoMode' ? w.mode : undefined }))
   on('store.set', async (_: unknown, e: { key: string; value?: unknown }) => {
     if (e.key === 'autoMode') w.mode = String(e.value)
     return { value: undefined }
   })
-  on('env.get', async () => ({ value: undefined }))
+  on('store.delete', async (_: unknown, e: { key: string }) => {
+    if (e.key === 'autoMode') w.mode = undefined
+    return { value: undefined }
+  })
+  mock.env(on, { HOME: '/Users/test' })
   on('session.id', async () => ({ value: 's1' }))
-  on('fs.exists', async () => ({ value: false }))
-  on('fs.read', async () => ({ value: '' }))
-  on('fs.write', async () => ({ value: undefined }))
+  on('fs.exists', async (_: unknown, e: { path: string }) => ({ value: norm(e.path) in w.files }))
+  on('fs.read', async (_: unknown, e: { path: string }) => ({ value: w.files[norm(e.path)] ?? '' }))
+  on('fs.write', async (_: unknown, e: { path: string; text: string }) => {
+    w.files[norm(e.path)] = e.text
+    return { value: undefined }
+  })
   on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
   on('ui.open', async () => ({ value: { isPlaced: false } }))
   on('session.start', async (_: unknown, e: { cwd?: string }) => ({ cwd: e.cwd }))
@@ -46,7 +58,9 @@ function mockAll(on: any, w: World) {
   }))
 }
 
-const world = (answers: string[], mode?: string): World => ({ asked: [], answers: [...answers], models: 0, mode, state: {} })
+const world = (answers: string[], mode?: string): World => ({ asked: [], answers: [...answers], models: 0, mode, state: {}, files: {} })
+
+const saved = (w: World) => (JSON.parse(w.files[SW] ?? '{}') as Record<string, unknown>)['search-distiller:mode']
 
 for (const surface of ['desktop', 'terminal'] as const) {
   const start = async ($: any, on: any, w: World) => {
@@ -99,16 +113,16 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const run = command($)
     expect(await run('mode')).toMatch(/Mode: suggest/)
     expect(await run('auto')).toMatch(/auto/)
-    expect(w.mode, 'saved for the next chat').toBe('auto')
+    expect(saved(w), 'saved for the next chat').toBe('auto')
     await search('north figures', 'w1')
     expect(w.asked, 'auto does not ask').toEqual([])
     expect(w.models).toBe(1)
     expect(await run('off')).toMatch(/off/)
-    expect(w.mode).toBe('off')
+    expect(saved(w)).toBe('off')
     await search('south figures', 'w2')
     expect(w.models, 'off makes no call').toBe(1)
     expect(await run('on'), 'on brings it back from off to suggest').toMatch(/suggest/)
-    expect(w.mode).toBe('suggest')
+    expect(saved(w)).toBe('suggest')
     await search('east figures', 'w3')
     expect(w.asked, 'suggest asks again').toEqual([QUESTION])
     expect(w.models, 'the no was kept').toBe(1)
@@ -133,5 +147,95 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const w = world([], 'auto')
     await start($, on, w)
     expect(await command($)('mode')).toMatch(/Mode: auto/)
+  })
+
+  // ---- the shared mode: "search-distiller:mode" in switches.json, which the /mods pane also writes ----
+  const shared = async ($: any, on: any, w: World, file?: string) => {
+    mockAll(on, w)
+    const clock = mock.clock(on, { now: 1_000_000_000_000 })
+    if (file !== undefined) w.files[SW] = file
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    await clock.settle()
+    return {
+      search: (query: string, id: string) =>
+        ($.tool.call as unknown as (e: object) => Promise<unknown>)({ tool: 'WebSearch', tool_use_id: id, query }),
+      run: command($),
+      // One poll.
+      tick: async () => {
+        await clock.advance(3000)
+        await clock.settle()
+      },
+      json: () => JSON.parse(w.files[SW] ?? '{}') as Record<string, unknown>,
+    }
+  }
+
+  test(`a key changed in switches.json applies within 3 seconds (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['No', 'Yes'])
+    const s = await shared($, on, w)
+    await s.search('north figures', 'w1')
+    expect(w.files[SW], 'the default is not written').toBeUndefined()
+    w.files[SW] = JSON.stringify({ 'search-distiller:mode': 'off' })
+    await s.tick()
+    expect(await s.run('mode')).toMatch(/Mode: off/)
+    w.files[SW] = JSON.stringify({ 'search-distiller:mode': 'suggest' })
+    await s.tick()
+    await s.search('south figures', 'w2')
+    expect(w.asked, 'the change forgot the no').toEqual([QUESTION, QUESTION])
+    w.files[SW] = JSON.stringify({ 'search-distiller:mode': 'auto' })
+    await s.tick()
+    await s.search('east figures', 'w3')
+    expect(w.asked, 'auto does not ask').toHaveLength(2)
+    expect(w.models).toBe(2)
+  })
+
+  test(`a saved mode moves to switches.json and survives (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'off')
+    const s = await shared($, on, w)
+    expect(s.json()).toEqual({ 'search-distiller:mode': 'off' })
+    expect(w.mode, 'the old key stays until the file is seen to hold it').toBe('off')
+    await s.tick()
+    expect(w.mode).toBeUndefined()
+    expect(await s.run('mode')).toMatch(/Mode: off/)
+  })
+
+  test(`a lost write is retried (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'auto')
+    const s = await shared($, on, w)
+    w.files[SW] = '{}'
+    await s.tick()
+    expect(s.json()).toEqual({ 'search-distiller:mode': 'auto' })
+    expect(w.mode).toBe('auto')
+    await s.tick()
+    expect(w.mode).toBeUndefined()
+  })
+
+  test(`the command writes the shared key and leaves the others (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([])
+    const s = await shared($, on, w, JSON.stringify({ handoff: false, 'search-distiller:hidden': true }))
+    await s.run('auto')
+    expect(s.json()).toEqual({ handoff: false, 'search-distiller:hidden': true, 'search-distiller:mode': 'auto' })
+    await s.tick()
+    expect(await s.run('mode')).toMatch(/Mode: auto/)
+  })
+
+  test(`a broken switches.json is left alone (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'auto')
+    const s = await shared($, on, w, '{oops')
+    await s.tick()
+    expect(await s.run('off')).toBe(BROKEN)
+    expect(w.files[SW]).toBe('{oops')
+    expect(w.mode, 'the saved mode is not dropped').toBe('auto')
+    expect(await s.run('mode'), 'the mode did not change').not.toMatch(/Mode: off/)
+  })
+
+  test(`an unknown value in switches.json means suggest (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['No'], 'auto')
+    const s = await shared($, on, w, JSON.stringify({ 'search-distiller:mode': 'turbo' }))
+    await s.tick()
+    expect(w.mode, 'the shared key wins over the old one').toBeUndefined()
+    expect(await s.run('mode')).toMatch(/Mode: suggest/)
+    await s.search('north figures', 'w1')
+    expect(w.asked).toEqual([QUESTION])
+    expect(s.json(), 'and the file is not rewritten').toEqual({ 'search-distiller:mode': 'turbo' })
   })
 }

@@ -14,7 +14,7 @@ This mod calls a model, billed to your own account.
 
 ## Auto mode
 
-Auto mode works on every WebSearch that Claude itself runs in the main chat. Three modes decide what happens, kept for every chat:
+Auto mode works on every WebSearch that Claude itself runs in the main chat. Three modes decide what happens. The mode is kept for every chat in `~/.claude/mods/switches.json` (`"search-distiller:mode"`), so the `/mods` pane shows and sets it too; a change there takes effect within 3 seconds:
 
 - `suggest` (the default): asks before Haiku shortens a result, as below.
 - `auto`: shortens every big result with no question. Haiku is billed each time.

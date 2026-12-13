@@ -156,6 +156,27 @@ function remember<V>(map: Map<string, V>, id: string, value: V) {
   for (const k of [...map.keys()].slice(0, Math.max(0, map.size - MAX_AGENT_MEMO))) map.delete(k)
 }
 
+const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
+
+// The shared settings: {} when the file is not there. Throws when it cannot be read or is not a JSON object.
+async function parseSwitches($: EngineInterface): Promise<Record<string, unknown>> {
+  const path = switchesPath($)
+  if (!(await $.fs.exists(path))) return {}
+  const json = JSON.parse(String(await $.fs.read(path))) as unknown
+  if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('not a JSON object')
+  return json as Record<string, unknown>
+}
+
+// Read the file again right before writing and change only our own keys. false, and nothing written,
+// when the file cannot be read or is not a JSON object.
+async function writeSwitches($: EngineInterface, change: (json: Record<string, unknown>) => void): Promise<boolean> {
+  const json = await parseSwitches($).catch(() => null)
+  if (!json) return false
+  change(json)
+  await $.fs.write(switchesPath($), `${JSON.stringify(json, null, 2)}\n`)
+  return true
+}
+
 // The /mods switchboard turns this mod off in every chat with switches.json; Model Picker's switch is read too.
 async function readSwitch($: EngineInterface) {
   let now = off
@@ -163,8 +184,9 @@ async function readSwitch($: EngineInterface) {
   let nowHidden = switchHidden
   try {
     const mods = `${claudeDirOf($)}/mods`
-    let json: Record<string, unknown> = {}
-    if (await $.fs.exists(`${mods}/switches.json`)) json = JSON.parse(String(await $.fs.read(`${mods}/switches.json`))) as Record<string, unknown>
+    const json = await parseSwitches($)
+    // A failure here must not stop the switch below from being read.
+    await syncMode($, json).catch(err => log($, 'mode', err))
     now = json[NAME] === false
     nowHidden = json[`${NAME}:hidden`] === true
     // Model Picker's manifest is a file; the folder alone is the second check.
@@ -1322,7 +1344,7 @@ async function addAuto($: EngineInterface, row: AutoView) {
 // to ask) keeps that one result and asks again next time. /search-distiller is the person's own ask: no question.
 let asking: Promise<boolean> | null = null
 
-// Three modes for Claude's own searches, kept for every chat in the mod's store (/search-distiller suggest | auto | off):
+// Three modes for Claude's own searches, kept for every chat in switches.json (/search-distiller suggest | auto | off):
 // suggest asks once per chat before Haiku shortens (the question above), auto shortens with no question, off shortens
 // nothing. The /search-distiller research command is the person's own ask, so it runs in every mode.
 type AutoMode = 'suggest' | 'auto' | 'off'
@@ -1335,12 +1357,33 @@ const MODE_ABOUT: Record<AutoMode, string> = {
 }
 const MODE_HELP = 'Change it with /search-distiller suggest, auto or off.'
 const modeLine = () => `Mode: ${autoMode}. ${MODE_ABOUT[autoMode]} ${MODE_HELP}`
+const isMode = (v: unknown): v is AutoMode => (AUTO_MODES as readonly unknown[]).includes(v)
+// The mode is shared with the /mods pane through this key of switches.json.
+const MODE_KEY = `${NAME}:mode`
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
 
 // A new mode starts clean: the yes or no kept for this chat was given under the old one.
-async function setMode($: EngineInterface, next: AutoMode) {
+async function applyMode($: EngineInterface, next: AutoMode) {
+  if (next === autoMode) return
   autoMode = next
   await $.state.set(ALLOW, '').catch(() => undefined)
-  await $.store.set('autoMode', next)
+}
+
+// Follow the shared mode. Before 0.7.0 the mode was kept in the mod's store: it is copied to the file
+// once, and dropped from the store only when a later read shows it there, so a lost write is retried.
+async function syncMode($: EngineInterface, json: Record<string, unknown>) {
+  const shared = json[MODE_KEY]
+  const saved = await $.store.get('autoMode')
+  if (shared !== undefined) {
+    await applyMode($, isMode(shared) ? shared : 'suggest')
+    if (saved !== undefined) await $.store.delete('autoMode')
+    return
+  }
+  if (!isMode(saved)) return applyMode($, 'suggest')
+  await applyMode($, saved)
+  await writeSwitches($, j => {
+    j[MODE_KEY] ??= saved
+  })
 }
 
 async function mayShorten($: EngineInterface): Promise<boolean> {
@@ -1462,12 +1505,6 @@ export const register: Register = on => {
       argumentHint: '[deep] <question> | pane | suggest | auto | off',
       immediate: true,
     })
-    try {
-      const saved = await $.store.get('autoMode')
-      autoMode = (AUTO_MODES as readonly unknown[]).includes(saved) ? (saved as AutoMode) : 'suggest'
-    } catch {
-      autoMode = 'suggest'
-    }
     await readSwitch($).catch(err => log($, 'switches', err))
     $.clock.every(3000, () => {
       void readSwitch($)
@@ -1488,7 +1525,11 @@ export const register: Register = on => {
     if (word === 'suggest' || word === 'auto' || word === 'off' || word === 'on') {
       // "on" brings the mode back from off, to suggest.
       const next: AutoMode = word === 'on' ? (autoMode === 'off' ? 'suggest' : autoMode) : word
-      await setMode($, next)
+      const isSaved = await writeSwitches($, json => {
+        json[MODE_KEY] = next
+      })
+      if (!isSaved) return { text: NOT_SAVED }
+      await applyMode($, next)
       return { text: `${TITLE}: ${MODE_ABOUT[next]}` }
     }
     if (word === 'mode') return { text: `${TITLE}: ${modeLine()}` }
