@@ -8,18 +8,43 @@ It merges two older mods into one: Read Router (files) and Connector Reader (con
 
 This mod calls a model, billed to your own account.
 
-- **When:** a big file you said yes to, big command output you said yes to, and big connector results or JSON from a shell command (no question for those two).
+- **When:** in `suggest`, a big file, command output or connector result you said yes to; in `auto` and `safe`, every big one (`safe` never for plan and task files); in `off`, never.
 - **Model:** Haiku, or Sonnet if you pick it for a file or for command output.
 - **How much:** one request per piece of the text; a big file is split into several. Kept notes are reused with no new request.
 - **Free:** small inputs, a "No" answer, and the field trimming done in code.
 
+## Modes
+
+Set with `/context-distiller <mode>`; kept for every chat.
+
+| Mode | What happens |
+|---|---|
+| `suggest` (default) | Asks before distilling: per file, once per chat for command output, once per chat for connector results. |
+| `auto` | Never asks. Every big input goes to Haiku, plan and task files too. |
+| `safe` | Like `auto`, but plan and task files are never distilled: Claude reads them in full, with no question and no model call. |
+| `off` | Distills nothing. `on` brings it back as `suggest`. |
+
+### Plan and task files (safe mode)
+
+Notes that drop one instruction cost more tokens than distilling saves, so `safe` keeps these whole, for Read (whole or a range), for Bash reads (a shell glob such as `cat docs/plans/*.md` too) and for PowerShell reads:
+
+- Instruction files: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md`, `.cursorrules`, `.cursor/rules/`, `.github/copilot-instructions.md`, `.github/instructions/`, `.claude/*.md` and `.claude/{commands,agents,rules,skills,plans}/`.
+- Text files under a `plans`, `specs` or `tasks` / `todo` folder, and everything under `docs/superpowers/`.
+- A text file, or a file with no extension, whose name has one of these words: plan, plans, todo, todos, task, tasks, spec, specs, roadmap, backlog, requirements, instructions, checklist, prd. So `TASKS.md` and `upgrade-plan-v2.md` are kept, `explanation.md` and `plan.json` are not.
+
+A file the mod would otherwise have distilled gets a pane card marked "Kept whole", one per file per chat.
+
+`/context-distiller keep` shows the list. `keep add <pattern>` adds your own, `keep remove <pattern>` removes one of yours or switches a default off (`@words` is the name-word rule), and `keep reset` goes back to the default. A pattern with no slash is a file name, with a slash it is the end of a path; `*` stays in one folder, `**` crosses folders, `{a,b}` is one of a or b, capitals do not matter, and backslashes work.
+
+The PowerShell part is only this guard: the mod does not distill PowerShell output in any mode. A search over a whole folder that names no file and no glob (`grep -rn word docs/plans`) is not recognised, and its output can still be shortened.
+
 ## Questions before distilling
 
-Before a big file is distilled, Claude Code asks **Distill <file name>?** with Yes and No. On **No** the file is read as normal and no model is called. On **Yes** it asks **Which model should distill <file name>?** with `haiku` first (the default) and `sonnet`. The answer is kept for that version of the file, so reading it again or in ranges does not ask again. If the question is dismissed, or nobody can answer (`-p` runs), the file is read as normal. Notes already kept from an earlier distil are reused without asking.
+These are the questions of `suggest` mode. Before a big file is distilled, Claude Code asks **Distill <file name>?** with Yes and No. On **No** the file is read as normal and no model is called. On **Yes** it asks **Which model should distill <file name>?** with `haiku` first (the default) and `sonnet`. The answer is kept for that version of the file, so reading it again or in ranges does not ask again. If the question is dismissed, or nobody can answer (`-p` runs), the file is read as normal. Notes already kept from an earlier distil are reused without asking.
 
 Big command output that is not one file (a search, or a command that prints parts of several files) asks **Distill big command output in this chat?**, then **Which model should distill command output?**. The answer holds until the chat ends, because every command is different. A dismissed question passes that one output and asks again next time.
 
-Connector results, and JSON printed by a shell command, go to Haiku with no question. A Sonnet hand-off shows no price in the pane, because no Sonnet price table is kept here.
+Connector results ask **Distill big connector results in this chat?** once per chat, and go to Haiku. A Sonnet hand-off shows no price in the pane, because no Sonnet price table is kept here.
 
 ## What it does
 
@@ -100,7 +125,9 @@ To hide it:
 
 ## Commands
 
-- `/context-distiller`: what it did in this chat, per part, with tokens before and after.
+- `/context-distiller`: the mode, and what it did in this chat, per part, with tokens before and after.
+- `/context-distiller suggest` (or `auto`, `safe`, `off`, `on`): set the mode.
+- `/context-distiller keep` (with `add <pattern>`, `remove <pattern>` or `reset`): the plan and task files `safe` mode reads whole.
 - `/context-distiller full`: the next big input in this chat comes through whole, once.
 - `/context-distiller off file` (or `connector`): turn one part off in this chat. `/context-distiller on file` turns it back on.
 - `/context-distiller pane`: show the pane again after Hide or the X, with every card from this chat.
@@ -135,6 +162,7 @@ To turn one part off in every chat, add `"context-distiller:file": false` (or `:
 
 ## History
 
+- v0.7.0, 2026-12-13: new `safe` mode (plan and task files are never distilled) and `/context-distiller keep` to change the list.
 - v0.5.0, 2026-12-07: big command output now asks once per chat before it is distilled.
 - v0.4.0, 2026-12-07: renamed from Input Router to Context Distiller (`/context-distiller`). New: the two questions above, and Sonnet as a choice for files.
 - v0.3.1, 2026-11-03: the edit escape checks tokens too. In the files demo, Claude read five long-line transcripts in two 76-line halves (about 7,500 tokens each) and all ten reads passed, so the demo saved 0 tokens. Now a range under 100 lines that is over 2,000 tokens gets the notes.

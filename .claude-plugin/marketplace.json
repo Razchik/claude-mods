@@ -81,7 +81,7 @@
       "name": "context-distiller",
       "source": "./plugins/context-distiller",
       "description": "A cheaper model summarizes big files and results, so Claude reads less.",
-      "version": "0.6.0"
+      "version": "0.7.0"
     },
     {
       "name": "model-picker",

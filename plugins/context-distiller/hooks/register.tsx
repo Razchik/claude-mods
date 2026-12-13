@@ -15,9 +15,11 @@ import type { Card, CardPart, CardTool } from '../types'
 //
 // Results with images belong to Efficient Browser Use, so image files and image blocks pass on untouched.
 //
-// Three modes, kept for every chat in the mod's store (/context-distiller suggest | auto | off):
+// Four modes, kept for every chat in the mod's store (/context-distiller suggest | auto | safe | off):
 //   suggest  asks before distilling: per file, then once per chat for command output and for connector results
 //   auto     never asks; everything over the limit goes to Haiku
+//   safe     like auto, but plan and task files (TASKS.md, plans, to-do and spec files, see KEEP_DEFAULT) are
+//            never distilled: they are read in full, with no question and no model call
 //   off      nothing is distilled; every read and result passes as it ran
 
 const NAME = 'context-distiller'
@@ -181,8 +183,8 @@ async function findClaudeDir($: EngineInterface, home: string): Promise<string> 
 }
 const claudeDirOf = ($: EngineInterface) => claudeDir || `${fromRoot($)}/.claude`
 let off = false
-type Mode = 'suggest' | 'auto' | 'off'
-const MODES: readonly Mode[] = ['suggest', 'auto', 'off']
+type Mode = 'suggest' | 'auto' | 'safe' | 'off'
+const MODES: readonly Mode[] = ['suggest', 'auto', 'safe', 'off']
 let mode: Mode = 'suggest'
 let polling = false
 // The chat id of the newest session.start: the 3-second poll checks that chat's /mods Open file, so after
@@ -601,6 +603,161 @@ function isInstruction(path: string) {
     /\/\.claude\/projects\/[^/]+\/memory\//.test(path) ||
     (!!claudeDir && path.replace(/\\/g, '/').startsWith(`${claudeDir}/projects/`) && path.includes('/memory/'))
   )
+}
+
+// ---------- Safe mode: plan and task files are never distilled ----------
+// A plan, a task list or a spec is read for what it says, word for word: notes that miss one instruction cost
+// more than the tokens they save. In safe mode these files always come through whole, with no question and no
+// model call (Read, Bash and PowerShell). The list below is the default; /context-distiller keep adds or removes.
+//
+// How a pattern reads: no slash = the file name; a slash = the end of the path (any folder above it).
+// `*` stays inside one folder, `**` crosses folders, `{a,b}` is one of a or b, capital letters are ignored,
+// and backslashes (Windows paths) count as slashes. `@words` is the one special entry, see KEEP_WORDS.
+const DOC = '{md,mdx,markdown,txt,rst,org,adoc}'
+const DOC_EXT = new Set(['md', 'mdx', 'markdown', 'txt', 'rst', 'org', 'adoc'])
+const KEEP_DEFAULT: readonly string[] = [
+  // Instruction files: what Claude, Cursor and Copilot are told to do.
+  'CLAUDE.md',
+  'CLAUDE.local.md',
+  'AGENTS.md',
+  'GEMINI.md',
+  'SKILL.md',
+  '.cursorrules',
+  '**/.cursor/rules/**',
+  '**/.github/copilot-instructions.md',
+  '**/.github/instructions/**',
+  '**/.claude/*.md',
+  '**/.claude/{commands,agents,rules,skills,plans}/**',
+  // Plan and task folders (text files in them).
+  `**/{plans,plan}/**/*.${DOC}`,
+  `**/{specs,spec}/**/*.${DOC}`,
+  `**/{tasks,todos,todo}/**/*.${DOC}`,
+  '**/docs/superpowers/**',
+  // A text file (or one with no extension) whose name has one of the KEEP_WORDS: TASKS.md, PLAN.md, todo.txt,
+  // mod-upgrade-plan-v2.md, ImplementationPlan.md. Not explanation.md or plant-care.md: whole words only.
+  '@words',
+]
+const KEEP_WORDS = new Set(['plan', 'plans', 'todo', 'todos', 'task', 'tasks', 'spec', 'specs', 'roadmap', 'backlog', 'requirements', 'instructions', 'checklist', 'prd'])
+
+// What the person added and switched off, kept for every chat in the mod's store under "keep".
+type Keep = { add: string[]; remove: string[] }
+let keep: Keep = { add: [], remove: [] }
+const keepFrom = (raw: unknown): Keep => {
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : [])
+  const r = (raw ?? {}) as Partial<Keep>
+  return { add: list(r.add), remove: list(r.remove) }
+}
+const sameRule = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+const keepRules = () => [...KEEP_DEFAULT.filter(r => !keep.remove.some(x => sameRule(x, r))), ...keep.add]
+
+const globs = new Map<string, RegExp>()
+function globRegex(pattern: string): RegExp {
+  const key = pattern.trim().replace(/\\/g, '/')
+  const known = globs.get(key)
+  if (known) return known
+  let re = ''
+  let inBrace = false
+  for (let i = 0; i < key.length; i += 1) {
+    const c = key[i]!
+    if (c === '*') {
+      if (key[i + 1] === '*') {
+        if (key[i + 2] === '/') {
+          re += '(?:.*/)?'
+          i += 2
+        } else {
+          re += '.*'
+          i += 1
+        }
+      } else re += '[^/]*'
+    } else if (c === '?') re += '[^/]'
+    else if (c === '{') {
+      re += '(?:'
+      inBrace = true
+    } else if (c === '}' && inBrace) {
+      re += ')'
+      inBrace = false
+    } else if (c === ',' && inBrace) re += '|'
+    else re += c.replace(/[.+^$()|[\]\\{}]/g, '\\$&')
+  }
+  if (inBrace) re += ')'
+  const compiled = new RegExp(key.includes('/') ? `^(?:.*/)?${re}$` : `^${re}$`, 'i')
+  globs.set(key, compiled)
+  return compiled
+}
+
+// plan, TASKS, mod-upgrade-plan-v2, ImplementationPlan: the words of a file name, and only with a text extension or none.
+function nameHasWord(base: string) {
+  const dot = base.lastIndexOf('.')
+  const stem = dot > 0 ? base.slice(0, dot) : base
+  const ext = dot > 0 ? base.slice(dot + 1).toLowerCase() : ''
+  if (ext && !DOC_EXT.has(ext)) return false
+  return stem
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .some(w => KEEP_WORDS.has(w))
+}
+
+// Whether a path is a plan or task file: the defaults without the ones switched off, plus the person's own.
+function keptWhole(path: string) {
+  const p = path.replace(/\\/g, '/')
+  const base = p.split('/').pop() ?? p
+  return keepRules().some(rule => {
+    if (rule === '@words') return nameHasWord(base)
+    try {
+      return globRegex(rule).test(rule.includes('/') ? p : base)
+    } catch {
+      return false
+    }
+  })
+}
+
+// File names a PowerShell command names, quoted or not (a quoted path may hold spaces): anything with a dot or a slash.
+function commandPaths(cmd: string): string[] {
+  return [...cmd.matchAll(/'([^']+)'|"([^"]+)"|([^\s'";&|<>(){},]+)/g)]
+    .map(m => (m[1] ?? m[2] ?? m[3] ?? '').trim())
+    .filter(t => t && !t.startsWith('-') && !t.startsWith('$') && /[./\\*]/.test(t))
+}
+
+// The plan or task file a Bash command reads: one of the files it names that exist, or a shell glob written over
+// them (docs/plans/*.md, TASKS*.md), which names no file as it stands. A relative glob is also tried under each
+// folder the command cds into.
+function keptInCommand(cmd: string, files: readonly string[]) {
+  const globbed = commandPaths(cmd).filter(w => /[*?]/.test(w))
+  const cds = [...cmd.matchAll(/\bcd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/g)].map(m => (m[1] ?? m[2] ?? m[3]!).replace(/\/$/, ''))
+  return files.find(keptWhole) ?? [...globbed, ...cds.flatMap(d => globbed.map(w => `${d}/${w}`))].find(keptWhole)
+}
+
+function keepText() {
+  const lines = [
+    `${TITLE}: plan and task files kept whole in safe mode (/context-distiller safe). Claude reads them in full, with no question and no model call.`,
+    ...KEEP_DEFAULT.map(r =>
+      r === '@words'
+        ? `- ${keep.remove.some(x => sameRule(x, r)) ? '(off) ' : ''}@words: any text file, or file with no extension, whose name has the word ${[...KEEP_WORDS].join(', ')}`
+        : `- ${keep.remove.some(x => sameRule(x, r)) ? '(off) ' : ''}${r}`,
+    ),
+    ...keep.add.map(r => `- ${r} (yours)`),
+    'A pattern with no slash is a file name; with a slash it is the end of a path. * stays in one folder, ** crosses folders, {a,b} is one of a or b. Capitals do not matter.',
+    'Change it: /context-distiller keep add <pattern>, keep remove <pattern> (a default or your own), keep reset.',
+  ]
+  return lines.join('\n')
+}
+
+// A plan or task file came through whole: one card per file per chat, so a file read again and again stays one line.
+const wholeReads = new Map<string, number>()
+async function keptCard($: EngineInterface, path: string, size: number, tool: CardTool) {
+  // A file under the limit would have passed anyway: no card for it.
+  if (size < MIN_TOKENS) return
+  const sid = await sessionId($)
+  await log($, 'file', 'whole', `${path}: plan or task file, read whole (~${fmt(size)} tokens, ${tool}), safe mode`)
+  const mine = cards.find(c => c.session === sid && c.phase === 'whole' && c.where === path)
+  if (mine) {
+    const n = (wholeReads.get(mine.id) ?? 1) + 1
+    wholeReads.set(mine.id, n)
+    await setCard($, mine, { before: size, state: `Kept whole, ${n} reads` })
+    return
+  }
+  await newCard($, { part: 'file', tool, label: baseName(path), where: path, before: size, requests: 0, phase: 'whole', state: 'Kept whole, not distilled' })
 }
 
 // What a read is for: the person's real request (in a subagent, its own prompt) and Claude's words just before
@@ -1095,7 +1252,7 @@ function coverLine(path: string, share: number) {
 // the same file, so a ranged Read loop never asks twice. null: no (or nobody to ask), so the read passes as it ran.
 const decisions = new Map<string, Promise<Choice | null>>()
 async function chooseModel($: EngineInterface, path: string, stat: { mtimeMs: number; size: number }): Promise<Choice | null> {
-  if (mode === 'auto') return 'haiku'
+  if (mode === 'auto' || mode === 'safe') return 'haiku'
   const key = `${path}|${stat.mtimeMs}|${stat.size}`
   const known = decisions.get(key)
   if (known) return known
@@ -1120,7 +1277,7 @@ async function chooseModel($: EngineInterface, path: string, stat: { mtimeMs: nu
 // question (or nobody to ask) passes that one output and asks again next time. null: pass the output as it ran.
 let askingShell: Promise<Choice | null> | null = null
 async function chooseShellModel($: EngineInterface): Promise<Choice | null> {
-  if (mode === 'auto') return 'haiku'
+  if (mode === 'auto' || mode === 'safe') return 'haiku'
   const { value: kept } = await $.state.get(SHELL)
   if (kept) return kept === 'no' ? null : kept
   askingShell ??= (async (): Promise<Choice | null> => {
@@ -1148,7 +1305,7 @@ async function chooseShellModel($: EngineInterface): Promise<Choice | null> {
 // once per chat, like shell output. A dismissed question passes that one result and asks again next time.
 let askingConnector: Promise<boolean> | null = null
 async function allowConnector($: EngineInterface): Promise<boolean> {
-  if (mode === 'auto') return true
+  if (mode === 'auto' || mode === 'safe') return true
   const { value: kept } = await $.state.get(CONNECTOR)
   if (kept) return kept === 'yes'
   askingConnector ??= (async (): Promise<boolean> => {
@@ -1164,6 +1321,51 @@ async function allowConnector($: EngineInterface): Promise<boolean> {
     askingConnector = null
   })
   return askingConnector
+}
+
+// /context-distiller keep [add <pattern> | remove <pattern> | reset]: the plan and task file list (safe mode).
+async function keepCommand($: EngineInterface, args: string): Promise<string> {
+  const usage = `${TITLE}: use /context-distiller keep to list, keep add <pattern>, keep remove <pattern>, or keep reset.`
+  const [, sub = 'list', ...rest] = args.split(/\s+/)
+  const pattern = rest.join(' ').trim().replace(/^(['"])(.*)\1$/, '$2').trim()
+  const save = async () => {
+    await $.store.set('keep', keep)
+  }
+  const how = mode === 'safe' ? '' : ' They are only kept whole in safe mode: /context-distiller safe.'
+  switch (sub.toLowerCase()) {
+    case 'list':
+      return `${keepText()}${how}`
+    case 'reset':
+      keep = { add: [], remove: [] }
+      await save()
+      return `${TITLE}: the plan and task file list is back to the default.${how}`
+    case 'add': {
+      if (!pattern) return usage
+      try {
+        globRegex(pattern)
+      } catch {
+        return `${TITLE}: "${pattern}" is not a pattern I can read. ${usage}`
+      }
+      keep = { add: keep.add.some(x => sameRule(x, pattern)) ? keep.add : [...keep.add, pattern], remove: keep.remove.filter(x => !sameRule(x, pattern)) }
+      await save()
+      return `${TITLE}: files matching ${pattern} are now read whole.${how}`
+    }
+    case 'remove': {
+      if (!pattern) return usage
+      if (keep.add.some(x => sameRule(x, pattern))) {
+        keep = { add: keep.add.filter(x => !sameRule(x, pattern)), remove: keep.remove }
+        await save()
+        return `${TITLE}: removed ${pattern} from your list.${how}`
+      }
+      const def = KEEP_DEFAULT.find(r => sameRule(r, pattern))
+      if (!def) return `${TITLE}: ${pattern} is not in the list. /context-distiller keep shows it.`
+      keep = { add: keep.add, remove: keep.remove.some(x => sameRule(x, def)) ? keep.remove : [...keep.remove, def] }
+      await save()
+      return `${TITLE}: ${def} is switched off, so it is no longer kept whole. /context-distiller keep add ${def} brings it back.${how}`
+    }
+    default:
+      return usage
+  }
 }
 
 // A new mode starts clean: the answers kept for this chat were given under the old one.
@@ -1878,13 +2080,14 @@ const ABOUT: Record<Part, string> = {
 const MODE_ABOUT: Record<Mode, string> = {
   suggest: 'suggest. It asks before it distills: for each big file, and once per chat for command output and for connector results.',
   auto: 'auto. It distills every big file, command output and connector result with Haiku and asks nothing.',
+  safe: 'safe. Like auto, it distills big files, command output and connector results with Haiku and asks nothing, but plan and task files (TASKS.md, plans, to-do and spec files, CLAUDE.md) are always read whole. /context-distiller keep shows and changes that list.',
   off: 'off. Nothing is distilled: every read and result comes through as it ran. /context-distiller suggest or auto turns it back on.',
 }
 
 async function statusText($: EngineInterface) {
   const sid = await sessionId($)
   const list = done.get(sid) ?? []
-  const lines = [`${TITLE} is on.`, `- Mode: ${mode}. ${MODE_ABOUT[mode]} Change it with /context-distiller suggest, auto or off.`]
+  const lines = [`${TITLE} is on.`, `- Mode: ${MODE_ABOUT[mode]} Change it with /context-distiller suggest, auto, safe or off.`]
   for (const p of PARTS) {
     const mine = list.filter(d => d.part === p)
     const state = globalOff.has(p)
@@ -2226,6 +2429,12 @@ async function bashPart(
     await pass($, tokens(text), `${rule}: instruction file, passed word for word: ${clip(cmd, 200)}`)
     return ran
   }
+  // Safe mode: a plan or task file the command names is read in full.
+  const plan = mode === 'safe' ? keptInCommand(cmd, files) : undefined
+  if (plan) {
+    await keptCard($, plan, tokens(text), 'Bash').catch(() => undefined)
+    return ran
+  }
   const big = Boolean(r.persistedOutputPath) || text.length >= BASH_MIN_CHARS
   // A plain print of part of one file (sed -n, head, tail, awk NR, cat -n | sed): a piece, as a ranged Read is.
   // A whole `cat` of a big file gets the file notes further down.
@@ -2362,8 +2571,8 @@ export const register: Register = on => {
     try {
       await $.command.register({
         name: 'context-distiller',
-        description: 'Context Distiller. suggest: ask before distilling. auto: distill with no question. off: distill nothing. No argument: mode and what it did. full: let the next big input through whole. pane: show the Haiku pane',
-        argumentHint: '[suggest | auto | off | full | pane | off <file|connector> | on <file|connector>]',
+        description: 'Context Distiller. suggest: ask before distilling. auto: distill with no question. safe: like auto, but plan and task files are always read whole. off: distill nothing. keep: the plan and task file list. No argument: mode and what it did. full: let the next big input through whole. pane: show the Haiku pane',
+        argumentHint: '[suggest | auto | safe | off | keep [add|remove <pattern> | reset] | full | pane | off <file|connector> | on <file|connector>]',
         immediate: true,
       })
     } catch (err) {
@@ -2377,6 +2586,11 @@ export const register: Register = on => {
       mode = (MODES as readonly unknown[]).includes(saved) ? (saved as Mode) : 'suggest'
     } catch {
       mode = 'suggest'
+    }
+    try {
+      keep = keepFrom(await $.store.get('keep'))
+    } catch {
+      keep = { add: [], remove: [] }
     }
     await loadCards($)
     if (!polling) {
@@ -2401,6 +2615,15 @@ export const register: Register = on => {
       const ran = await next(e)
       const text = typeof ran.text === 'string' ? ran.text : ''
       await pass($, tokens(text), `${e.file_path}: instruction file, passed word for word`)
+      return ran
+    }
+    // Safe mode: a plan or task file (whole or a range) is read in full, with no question and no model call.
+    if (mode === 'safe' && keptWhole(e.file_path)) {
+      const ran = await next(e)
+      if (ran.deny === undefined && ran.isError !== true) {
+        const text = typeof ran.text === 'string' ? ran.text : ''
+        await keptCard($, e.file_path, tokens(text), 'Read').catch(() => undefined)
+      }
       return ran
     }
     // Core's saved tool results (tool-results/) are routed like any file, so subagents paging through them are
@@ -2510,6 +2733,27 @@ export const register: Register = on => {
     }
   }).catch(($, e, next) => next(e))
 
+  // ---------- PowerShell: only the plan and task file guard ----------
+  // This mod does not distill PowerShell output. In safe mode a PowerShell read of a plan or task file passes
+  // as it ran and the pane says it was kept whole, the same as for Read and Bash.
+  on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
+    if (mode !== 'safe' || !(await partOn($, 'file'))) return next(e)
+    const ran = await next(e)
+    if (ran.deny !== undefined || ran.isError === true) return ran
+    // The command has run: from here a failure hands back its output, never a second run.
+    try {
+      const path = commandPaths(String(e.command ?? '')).find(keptWhole)
+      if (path) {
+        const r = ran.result as { stdout?: unknown } | undefined
+        const text = typeof r?.stdout === 'string' ? r.stdout : typeof ran.text === 'string' ? ran.text : ''
+        await keptCard($, path, tokens(text), 'PowerShell')
+      }
+    } catch (err) {
+      await log($, 'file', 'PowerShell guard failed', err)
+    }
+    return ran
+  }).catch(($, e, next) => next(e))
+
   // ---------- connector ----------
   on('tool.call', async ($, e, next) => {
     const tool = String(e.tool)
@@ -2578,12 +2822,13 @@ export const register: Register = on => {
     const width = Math.max(32, e.props.bodyColumns)
     const cw = width - 4
     const working = list.some(c => c.phase === 'working')
-    const handed = list.filter(c => c.phase !== 'kept')
+    const handed = list.filter(c => c.phase !== 'kept' && c.phase !== 'whole')
+    const wholeN = list.filter(c => c.phase === 'whole').length
     const before = list.reduce((s, c) => s + (c.after === null ? 0 : c.before), 0)
     const after = list.reduce((s, c) => s + (c.after ?? 0), 0)
     const usd = handed.some(c => c.usd !== null) ? handed.reduce((s, c) => s + (c.usd ?? 0), 0) : null
     const summary = list.length
-      ? [`${list.length} in this chat`, after ? `${fmt(before)} to ${fmt(after)} tokens` : '', handed.length ? `Haiku ${usdText(usd)}` : ''].filter(Boolean).join(' · ')
+      ? [`${list.length} in this chat`, after ? `${fmt(before)} to ${fmt(after)} tokens` : '', handed.length ? `Haiku ${usdText(usd)}` : '', wholeN ? `${wholeN} kept whole` : ''].filter(Boolean).join(' · ')
       : 'Nothing handed to Haiku yet'
 
     const mascot = Svg ? (
@@ -2600,11 +2845,11 @@ export const register: Register = on => {
     const card = (c: Card) => {
       const live = c.phase === 'working'
       const isOpen = openId === c.id
-      const mark = live ? '●' : c.phase === 'done' ? '✓' : c.phase === 'failed' ? '✗' : '↺'
+      const mark = live ? '●' : c.phase === 'done' ? '✓' : c.phase === 'failed' ? '✗' : c.phase === 'whole' ? '○' : '↺'
       const markColor = live ? HAIKU : c.phase === 'failed' ? BAD : c.phase === 'done' ? GOOD : undefined
       const stateColor = live ? HAIKU : c.phase === 'failed' ? BAD : c.phase === 'done' ? GOOD : undefined
       const secs = c.endedAt ? Math.max(0, Math.round((c.endedAt - c.startedAt) / 1000)) : 0
-      const numbers = [
+      const numbers = c.phase === 'whole' ? `no Haiku call · ${fmt(c.before)} tokens in full · ${clockOf(c.startedAt)}` : [
         c.after === null ? `${fmt(c.before)} tokens in` : `${fmt(c.before)} to ${fmt(c.after)} tokens`,
         c.requests ? `${c.requests} Haiku request${c.requests === 1 ? '' : 's'} · ${usdText(c.usd)}` : 'no Haiku call',
         clockOf(c.startedAt),
@@ -2704,7 +2949,8 @@ export const register: Register = on => {
       if (!opened.isPlaced) return { text: `${TITLE}: the pane is open but not drawn yet (${opened.reason}).` }
       return { text: `${TITLE}: pane opened with ${count} card${count === 1 ? '' : 's'} from this chat. New cards show up when Haiku reads a big file or connector result.` }
     }
-    if (what === undefined && (verb === 'suggest' || verb === 'auto' || verb === 'off' || verb === 'on')) {
+    if (verb === 'keep') return { text: await keepCommand($, e.args.trim()) }
+    if (what === undefined && (verb === 'suggest' || verb === 'auto' || verb === 'safe' || verb === 'off' || verb === 'on')) {
       // "on" with no part brings the mode back from off, to suggest.
       const next: Mode = verb === 'on' ? (mode === 'off' ? 'suggest' : mode) : verb
       await setMode($, next)
