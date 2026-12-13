@@ -86,6 +86,48 @@ const claudeDirOf = ($: EngineInterface) => claudeDir || `${fromRoot($)}/.claude
 let session = ''
 let timerStarted = false
 
+// Three modes for the subagent model, kept for every chat in the mod's store (/model-picker suggest | auto | off):
+// suggest offers the model Haiku picked and asks before a subagent moves, auto sets it with no question (what the
+// mod did before modes existed, so the default), off leaves the model alone and makes no judge call.
+// Main chat effort routing is its own option (routeMainEffort) and is not touched by the mode.
+export type Mode = 'suggest' | 'auto' | 'off'
+export const MODES: readonly Mode[] = ['suggest', 'auto', 'off']
+const DEFAULT_MODE: Mode = 'auto'
+let mode: Mode = DEFAULT_MODE
+let modeLoaded = false
+const MODE_ABOUT: Record<Mode, string> = {
+  suggest: 'suggest: Haiku picks a model for each subagent, and you are asked before one moves.',
+  auto: 'auto: Haiku picks a model for each subagent and it is set with no question.',
+  off: 'off: subagents keep the model they would have had. Nothing is judged or asked.',
+}
+const MODE_HELP = 'Change it with /model-picker suggest, auto or off.'
+const modeLine = () => `Mode: ${mode}. ${MODE_ABOUT[mode]} ${MODE_HELP}`
+
+async function loadMode($: EngineInterface) {
+  if (modeLoaded) return
+  modeLoaded = true
+  try {
+    const saved = await $.store.get('mode')
+    mode = (MODES as readonly unknown[]).includes(saved) ? (saved as Mode) : DEFAULT_MODE
+  } catch {
+    mode = DEFAULT_MODE
+  }
+}
+
+async function setMode($: EngineInterface, next: Mode) {
+  mode = next
+  modeLoaded = true
+  await $.store.set('mode', next).catch(() => undefined)
+}
+
+// One question at a time: spawns that run side by side must not stack dialogs.
+let askLine: Promise<unknown> = Promise.resolve()
+function inLine<T>(job: () => Promise<T>): Promise<T> {
+  const run = askLine.then(job, job)
+  askLine = run.catch(() => undefined)
+  return run
+}
+
 // The /mods switchboard: "model-picker": false turns the mod off in every chat, and
 // "model-picker:hidden": true keeps the pane shut until it is asked for. Read only.
 let off = false
@@ -192,6 +234,7 @@ async function ready($: EngineInterface) {
     await findClaudeDir($, home)
   }
   if (!session) session = await $.session.id().catch(() => '')
+  await loadMode($)
   if (!timerStarted) {
     timerStarted = true
     await readSwitch($).catch(() => undefined)
@@ -468,6 +511,9 @@ export const register: Register = (on, options) => {
   claudeDir = ''
   session = ''
   timerStarted = false
+  mode = DEFAULT_MODE
+  modeLoaded = false
+  askLine = Promise.resolve()
   off = false
   hidden = false
   switchError = ''
@@ -491,8 +537,8 @@ export const register: Register = (on, options) => {
     await ready($)
     await $.command.register({
       name: NAME,
-      description: 'Model Picker: Haiku picks each subagent model. Shows what it picked and the saving. pane: open the pane',
-      argumentHint: '[pane]',
+      description: 'Model Picker: Haiku picks each subagent model. Shows what it picked and the saving. pane: open the pane. suggest: ask before a subagent moves. auto: set it with no question. off: leave the model alone.',
+      argumentHint: '[pane | suggest | auto | off]',
     })
     return next(e)
   })
@@ -500,13 +546,22 @@ export const register: Register = (on, options) => {
   on('command.run', { command: NAME }, async ($, e) => {
     await ready($)
     if (off) return { text: `${TITLE} is off. Turn it on with /mods.` }
+    // Only the exact word sets a mode. "on" brings it back from off to the default.
+    const word = e.args.trim().toLowerCase()
+    if (word === 'suggest' || word === 'auto' || word === 'off' || word === 'on') {
+      const next: Mode = word === 'on' ? (mode === 'off' ? DEFAULT_MODE : mode) : word
+      await setMode($, next)
+      return { text: `${TITLE}: ${MODE_ABOUT[next]}` }
+    }
+    if (word === 'mode') return { text: `${TITLE}: ${modeLine()}` }
     await openPane($, true)
-    if (e.args.trim().toLowerCase() === 'pane') {
-      return { text: `${TITLE}: pane open. This chat: ${sessionPicks} picks logged, about $${usd(sessionSaved).toFixed(4)} saved.` }
+    if (word === 'pane') {
+      return { text: `${TITLE}: pane open. Mode: ${mode}. This chat: ${sessionPicks} picks logged, about $${usd(sessionSaved).toFixed(4)} saved.` }
     }
     const lines = [
       `${TITLE} is on.`,
       `Judge: ${JUDGE_MODEL_ID} (JSON tier and confidence). Moves down only at confidence ${policy.minDowngradeConfidence} or more, up at ${policy.minUpgradeConfidence} or more. Time limit ${cfg.timeoutMs}ms.`,
+      modeLine(),
       `Subagent model routing: ${routeSubagentModel ? 'on' : 'off'}. Main chat effort routing: ${routeMainEffort ? 'on' : 'off'}. Main chat model: never changed.`,
       `Tiers: ${policy.tiers.fast} / ${policy.tiers.balanced} / ${policy.tiers.deep}.`,
       `This chat: ${sessionPicks} picks logged, about $${usd(sessionSaved).toFixed(4)} saved at list price (${PRICE_DATE}).`,
@@ -578,7 +633,7 @@ export const register: Register = (on, options) => {
 
   on('agent.spawn', async ($, e, next) => {
     await ready($)
-    if (off) return next(e)
+    if (off || mode === 'off') return next(e)
     await first($, 'agent.spawn', e.subagentType)
 
     const asked = e.model && e.model !== 'inherit' ? e.model : undefined
@@ -630,8 +685,29 @@ export const register: Register = (on, options) => {
     // a change and hide the "kept, wanted" reason in the log.
     const modelOnly = decision ? { ...decision, effort: null, effortConfidence: null } : null
     const { model, reason } = route(modelOnly, { model: current }, policy)
-    const ran = model ?? current
-    const { outcome, why } = explain(decision, current, model, policy)
+    // suggest: the move is offered, not made. A no, or a question nobody answered, keeps the model.
+    let chosen = model
+    let declined = false
+    if (model && mode === 'suggest') {
+      const use = `Use ${BAR_NAME(model)}`
+      const question = `Run the ${e.subagentType} subagent${task} on ${BAR_NAME(model)} instead of ${BAR_NAME(current)}?`
+      const answer = await inLine(() => $.ui.ask(question, { options: [use, `Keep ${BAR_NAME(current)}`], header: 'Model' })).catch(
+        err => {
+          void log($, `question not answered, kept ${current}: ${String(err)}`)
+          return ''
+        },
+      )
+      if (answer !== use) {
+        chosen = null
+        declined = true
+      }
+    }
+    const ran = chosen ?? current
+    const explained = explain(decision, current, model, policy)
+    const outcome: Outcome = declined ? 'declined' : explained.outcome
+    const why = declined
+      ? `Kept ${BAR_NAME(current)}: Haiku suggested ${BAR_NAME(model as string)}, and it was not accepted.`
+      : explained.why
     if (cardId) {
       await setCard($, cardId, {
         phase: 'running',
@@ -647,11 +723,12 @@ export const register: Register = (on, options) => {
         judgeMs: Math.round(ms),
       }).catch(() => undefined)
     }
-    const result = await next(model ? { ...e, model } : e)
+    const result = await next(chosen ? { ...e, model: chosen } : e)
 
-    await log($, `${e.subagentType}${task}: ${model ? `${current} -> ${model}` : `kept ${current}`}: ${reason}`)
+    const outcomeText = declined ? `kept ${current} (suggested ${model}, not accepted)` : chosen ? `${current} -> ${chosen}` : `kept ${current}`
+    await log($, `${e.subagentType}${task}: ${outcomeText}: ${reason}`)
     if (logDecisions) {
-      $.ui.log(`[${NAME}] ${e.subagentType} ${model ? `-> ${model}` : `kept ${current}`}: ${reason}`)
+      $.ui.log(`[${NAME}] ${e.subagentType} ${chosen ? `-> ${chosen}` : `kept ${current}`}: ${reason}`)
       $.ui.status(`router · ${e.subagentType} → ${canonicalModel(ran)}`)
     }
 
@@ -671,7 +748,7 @@ export const register: Register = (on, options) => {
         description: e.description,
         replaced: current,
         model: ran,
-        changed: Boolean(model),
+        changed: Boolean(chosen),
         reason,
         decision: said,
         router,

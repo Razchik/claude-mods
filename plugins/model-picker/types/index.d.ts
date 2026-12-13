@@ -1,5 +1,5 @@
 /** Why the model stayed or moved, as the pane words it. */
-export type Outcome = 'moved' | 'forced' | 'agreed' | 'under-bar' | 'no-answer'
+export type Outcome = 'moved' | 'forced' | 'agreed' | 'under-bar' | 'no-answer' | 'declined'
 
 /** One subagent the mod looked at, as the pane shows it. Newest first. */
 export type PickCard = {

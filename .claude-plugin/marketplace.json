@@ -87,7 +87,7 @@
       "name": "model-picker",
       "source": "./plugins/model-picker",
       "description": "Runs each subagent on the cheapest model that can do its task.",
-      "version": "0.6.2"
+      "version": "0.7.0"
     },
     {
       "name": "mods",

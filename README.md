@@ -50,7 +50,7 @@ Then restart Claude Code or type `/reload-plugins`, and type `/mods` to switch m
 | `usage-bar` | Shows what fills the context window, and your plan limits. | `/usage-bar` | - |
 | `command-guard` *(optional)* | Holds commands that could lose your work and shows what would be lost. | | Haiku, only with house rules |
 | `context-distiller` *(optional)* | Summarizes big files, command output and connector results. Modes: suggest (default, asks first), auto, off. | `/context-distiller` | Haiku or Sonnet |
-| `model-picker` *(optional)* | Picks the model each subagent runs on. | `/model-picker` | Haiku, per subagent |
+| `model-picker` *(optional)* | Picks the model each subagent runs on. Modes: auto (default), suggest (asks before a subagent moves), off. | `/model-picker` | Haiku, per subagent |
 | `replay-theater` *(optional)* | Steps through the file edits Claude made. | `/replay-theater` | Haiku, rarely |
 | `screen-share` *(optional)* | Covers private details on screen while you record. | `/screen-share` | - |
 | `search-distiller` *(optional)* | Shortens big web searches and researches questions. Modes: suggest (default, asks first), auto, off. | `/search-distiller` | Haiku; deep research adds subagents |

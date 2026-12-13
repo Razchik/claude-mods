@@ -14,9 +14,19 @@ Picks the model each subagent runs on. Before a subagent starts, Haiku reads its
 
 The judge call goes through `$.model.complete` with `model: "haiku"`. The mod makes no other network call and needs no API key.
 
+## Modes
+
+Three modes decide what happens to a subagent's model, kept for every chat:
+
+- `auto` (the default, and how the mod always worked): Haiku picks, and the pick is set with no question.
+- `suggest`: Haiku picks, then asks **Run the <agent> subagent on Haiku instead of Opus?** with the choices *Use Haiku* and *Keep Opus*. A no, or a question you dismiss, keeps the model. Nothing is asked when the pick is the model it already had. Questions come one at a time.
+- `off`: subagents keep the model they would have had. No Haiku call, no question, no pane card.
+
+Set one with `/model-picker suggest`, `/model-picker auto` or `/model-picker off`. `/model-picker on` brings it back from off to `auto`, and `/model-picker mode` says which one is set. Only the exact word counts. The mode covers the subagent model only: main chat effort routing is its own option (`routeMainEffort`, off by default), and the main chat model is never changed.
+
 ## Token use
 
-One small Haiku request each time a subagent starts. A subagent already on Haiku is not checked.
+One small Haiku request each time a subagent starts, in `auto` and `suggest` mode (none in `off`). A subagent already on Haiku is not checked.
 
 ## Credit
 
@@ -42,7 +52,7 @@ This is a copy of `cli-tool/components/mods/productivity/jev-model-router` from 
   - `detail`: a short file in `~/.claude/mods-logs/model-picker/` with the decision and the cost math.
   - No ledger line when the judge gave no decision.
 - **Plain log.** `~/.claude/mods-logs/model-picker.log`: the setup line, the first time each hook fires, every spawn, every judge answer with its confidence, and every ledger line.
-- **Command.** `/model-picker` shows the judge, the bars, the picks in this chat and the saving.
+- **Command.** `/model-picker` shows the mode, the judge, the bars, the picks in this chat and the saving. `/model-picker suggest|auto|off|on|mode` sets or shows the mode.
 
 Known limit: when the Agent call names no model, the "replaced" model is the parent's. An agent type with its own model in its definition is not seen here, so its saving can be overstated.
 
