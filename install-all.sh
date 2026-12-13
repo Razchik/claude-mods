@@ -13,7 +13,7 @@ REPO="Razchik/claude-mods"
 ALL=0
 MARKETPLACE="my-mods"
 # In the marketplace, but not installed unless --all is given.
-OPTIONAL=" context-distiller model-picker search-distiller replay-theater screen-share "
+OPTIONAL=" context-distiller model-picker search-distiller replay-theater screen-share secret-vault command-guard "
 # Renamed mods, old:new. The old copy goes first, so no mod runs twice.
 RENAMED="helper-desk:subagents cache-clock:cache-manager input-router:context-distiller research-router:search-distiller hq:subagents task-progress:subagents chat-inventory:overview blast-radius:command-guard model-router:model-picker reflect:rule-saver context-bar-plus:usage-bar"
 

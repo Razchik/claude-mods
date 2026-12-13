@@ -69,6 +69,11 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T20 | task-progress -> subagents, chat-inventory -> overview | Renames: folders, plugin.json, marketplace, README table (and a new "Renamed mods" section), state keys, switch names with old-name migration, /mods lists, install scripts (read and syntax-checked only, not run) | heavy | done (not committed): subagents 0.12.0, overview 0.6.0, mods 0.7.4, context-distiller 0.5.1 (its MCP prefix list); a saved plan file and old switch names still load; tests pass, validate passes |
 | T21 | subagents, overview | Move the plan bar (progress above the prompt, plan tool, sounds, toasts) from subagents to overview; the bar and the To-do list read one plan | heavy | done (not committed): overview owns the plan tool `mcp__overview__plan` (the two old tool names still answer), the bar, the crew "xN" button, "working" and the pane auto-open; subagents now only draws the agents pane; 97 tests in overview, 32 in subagents pass |
 | T22 | efficient-browser-use | Pane: a caption on every card, an Enlarge button (480 px copy), a small copy for each of the newest 30 pictures | medium | done (not committed): efficient-browser-use 0.3.0; 17 tests (new, the mod had none) pass at 90 and 36 columns on desktop and terminal; validate passes |
+| T23a | context-distiller | Add `suggest`, `auto` and `off` modes (same pattern as effort-optimizer's `/effort-optimizer on|auto|suggest`). Today file and connector results are distilled with no prompt and only big command output asks | medium | todo |
+| T23b | search-distiller | Same three modes: `suggest` asks before distilling, `auto` just does it, `off` does nothing | medium | todo |
+| T23c | model-picker | Same three modes: `suggest` offers a model per subagent, `auto` sets it, `off` leaves the model alone | medium | todo |
+| T24 | secret-vault, command-guard | Made optional: added to `$Optional` / `OPTIONAL` in both install scripts, README rows moved to the optional group | light | done (committed on main): an installed copy still updates; a fresh install skips them without `-All`/`--all`; both scripts syntax-checked, not run |
+| T25 | README | Describe the modes from T23a-c; the renamed-mods section is already removed (done with T24) | light | todo |
 
 ### Task details (only what is not in the full plan)
 

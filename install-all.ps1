@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = 'Continue'
 $Marketplace = 'my-mods'
 # In the marketplace, but not installed unless -All is given.
-$Optional = @('context-distiller', 'model-picker', 'search-distiller', 'replay-theater', 'screen-share')
+$Optional = @('context-distiller', 'model-picker', 'search-distiller', 'replay-theater', 'screen-share', 'secret-vault', 'command-guard')
 # Renamed mods, old name = new name. The old copy goes first, so no mod runs twice.
 $Renamed = @{ 'helper-desk' = 'subagents'; 'cache-clock' = 'cache-manager'; 'input-router' = 'context-distiller'; 'research-router' = 'search-distiller'; 'hq' = 'subagents'; 'task-progress' = 'subagents'; 'chat-inventory' = 'overview'; 'blast-radius' = 'command-guard'; 'model-router' = 'model-picker'; 'reflect' = 'rule-saver'; 'context-bar-plus' = 'usage-bar' }
 
