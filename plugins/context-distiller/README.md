@@ -15,7 +15,7 @@ This mod calls a model, billed to your own account.
 
 ## Modes
 
-Set with `/context-distiller <mode>`; kept for every chat.
+Set with `/context-distiller <mode>` or by pressing a mode in the `/mods` pane. The mode is kept for every chat, as `"context-distiller:mode"` in `~/.claude/mods/switches.json`, and a change reaches open chats within about 3 seconds. A mode saved by 0.7.0 or earlier is moved there by itself.
 
 | Mode | What happens |
 |---|---|
@@ -120,7 +120,7 @@ To hide it:
 - The Hide button hides the pane in this chat. Closing it with its X (or Esc) does the same, with a toast that says how to get it back. Without that, the next hand-off would pop it back.
 - `/context-distiller pane` shows it again after Hide or the X, with every card from this chat. It works at any window width.
 - The `/mods` Open button writes `~/.claude/mods/.open-context-distiller-<session id>`. The mod checks for that file every 3 seconds, opens the pane in that chat and removes the file. The engine counts this open as the mod's own, so on a window under 144 columns the pane waits and a toast names `/context-distiller pane`.
-- `"context-distiller:hidden": true` in `~/.claude/mods/switches.json` hides it in every chat (the `/mods` Shown and Hidden button sets it). The mod still works. The mod never writes that file.
+- `"context-distiller:hidden": true` in `~/.claude/mods/switches.json` hides it in every chat (the `/mods` Shown and Hidden button sets it). The mod still works.
 - The `/mods` switch (`"context-distiller": false`) turns the whole mod off, pane too.
 
 ## Commands
@@ -132,7 +132,7 @@ To hide it:
 - `/context-distiller off file` (or `connector`): turn one part off in this chat. `/context-distiller on file` turns it back on.
 - `/context-distiller pane`: show the pane again after Hide or the X, with every card from this chat.
 
-To turn one part off in every chat, add `"context-distiller:file": false` (or `:connector`) to `~/.claude/mods/switches.json` by hand. The mod reads that file every 3 seconds and never writes it.
+To turn one part off in every chat, add `"context-distiller:file": false` (or `:connector`) to `~/.claude/mods/switches.json` by hand. The mod reads that file every 3 seconds; the only key it writes there is `"context-distiller:mode"`, and it leaves a file that is not valid JSON alone.
 
 ## Files it writes
 

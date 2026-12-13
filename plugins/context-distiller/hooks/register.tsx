@@ -186,6 +186,11 @@ let off = false
 type Mode = 'suggest' | 'auto' | 'safe' | 'off'
 const MODES: readonly Mode[] = ['suggest', 'auto', 'safe', 'off']
 let mode: Mode = 'suggest'
+const isMode = (v: unknown): v is Mode => (MODES as readonly unknown[]).includes(v)
+// The mode is shared with the /mods pane through this key of switches.json.
+const MODE_KEY = `${NAME}:mode`
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
+let badSwitches = false
 let polling = false
 // The chat id of the newest session.start: the 3-second poll checks that chat's /mods Open file, so after
 // /clear or a resume it looks for the new chat's file, as Task Progress does.
@@ -203,11 +208,67 @@ const RECENT_MAX = 8
 let globalHidden = false
 const hiddenIn = new Set<string>()
 
+const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
+
+// The shared settings: {} when the file is not there, null when it cannot be read or is not a JSON object.
+async function loadSwitches($: EngineInterface): Promise<Record<string, unknown> | null> {
+  try {
+    const path = switchesPath($)
+    if (!(await $.fs.exists(path))) return {}
+    const json = JSON.parse(String(await $.fs.read(path))) as unknown
+    return json && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+// Read the file again right before writing and change only our own keys. false, and nothing written,
+// when the file cannot be read or is not a JSON object.
+async function writeSwitches($: EngineInterface, change: (json: Record<string, unknown>) => void): Promise<boolean> {
+  const json = await loadSwitches($)
+  if (!json) return false
+  change(json)
+  await $.fs.write(switchesPath($), `${JSON.stringify(json, null, 2)}\n`)
+  return true
+}
+
+// A new mode starts clean: the answers kept for this chat were given under the old one.
+async function applyMode($: EngineInterface, next: Mode) {
+  if (next === mode) return
+  mode = next
+  decisions.clear()
+  await $.state.set(SHELL, '').catch(() => undefined)
+  await $.state.set(CONNECTOR, '').catch(() => undefined)
+}
+
+// Follow the shared mode. Before 0.8.0 the mode was kept in the mod's store: it is copied to the file
+// once, and dropped from the store only when a later read shows it there, so a lost write is retried.
+async function syncMode($: EngineInterface, json: Record<string, unknown>) {
+  const shared = json[MODE_KEY]
+  const saved = await $.store.get('mode')
+  if (shared !== undefined) {
+    await applyMode($, isMode(shared) ? shared : 'suggest')
+    if (saved !== undefined) await $.store.delete('mode')
+    return
+  }
+  if (!isMode(saved)) return applyMode($, 'suggest')
+  await applyMode($, saved)
+  await writeSwitches($, j => {
+    j[MODE_KEY] ??= saved
+  })
+}
+
 // The /mods switchboard turns this mod off in every chat with switches.json. Missing means on.
 async function readSwitch($: EngineInterface) {
+  const json = await loadSwitches($)
+  if (!json) {
+    // Keep the last values, and say so once.
+    if (!badSwitches) await log($, 'mod', 'switches.json cannot be read, so nothing changes')
+    badSwitches = true
+    return
+  }
+  badSwitches = false
   try {
-    const path = `${claudeDirOf($)}/mods/switches.json`
-    const json = (await $.fs.exists(path)) ? (JSON.parse(String(await $.fs.read(path))) as Record<string, unknown>) : {}
     const wasShown = !off && !globalHidden
     const wasOff = off
     off = json[NAME] === false
@@ -219,6 +280,7 @@ async function readSwitch($: EngineInterface) {
     // The /mods switch turns the pane off with the mod.
     if (wasShown && (off || globalHidden)) void $.ui.close({ id: PANE }).catch(() => undefined)
     if (off !== wasOff) void $.state.set(OFF, off).catch(() => undefined)
+    await syncMode($, json)
   } catch {
     // Keep the last value.
   }
@@ -1366,15 +1428,6 @@ async function keepCommand($: EngineInterface, args: string): Promise<string> {
     default:
       return usage
   }
-}
-
-// A new mode starts clean: the answers kept for this chat were given under the old one.
-async function setMode($: EngineInterface, next: Mode) {
-  mode = next
-  decisions.clear()
-  await $.state.set(SHELL, '').catch(() => undefined)
-  await $.state.set(CONNECTOR, '').catch(() => undefined)
-  await $.store.set('mode', mode)
 }
 
 // The file's notes for this task (kept in memory or on disk, or fresh from Haiku), in place of `before` tokens of
@@ -2582,12 +2635,6 @@ export const register: Register = on => {
     if (typeof e.cwd === 'string') cwd = e.cwd
     await readSwitch($)
     try {
-      const saved = await $.store.get('mode')
-      mode = (MODES as readonly unknown[]).includes(saved) ? (saved as Mode) : 'suggest'
-    } catch {
-      mode = 'suggest'
-    }
-    try {
       keep = keepFrom(await $.store.get('keep'))
     } catch {
       keep = { add: [], remove: [] }
@@ -2953,7 +3000,11 @@ export const register: Register = on => {
     if (what === undefined && (verb === 'suggest' || verb === 'auto' || verb === 'safe' || verb === 'off' || verb === 'on')) {
       // "on" with no part brings the mode back from off, to suggest.
       const next: Mode = verb === 'on' ? (mode === 'off' ? 'suggest' : mode) : verb
-      await setMode($, next)
+      const saved = await writeSwitches($, json => {
+        json[MODE_KEY] = next
+      })
+      if (!saved) return { text: NOT_SAVED }
+      await applyMode($, next)
       return { text: `${TITLE}: ${MODE_ABOUT[next]}` }
     }
     if ((verb === 'off' || verb === 'on') && what !== undefined && REMOVED.has(what)) {

@@ -81,6 +81,11 @@ function mockAll(on: On, w: World) {
     else (w.store ??= {})[e.key] = e.value
     return { value: undefined } as never
   })
+  on('store.delete', async (_: unknown, e: { key: string }) => {
+    if (e.key === 'mode') w.mode = undefined
+    else delete w.store?.[e.key]
+    return { value: undefined } as never
+  })
   // Core's own PowerShell: every command prints the big file's text.
   const onPs = on as unknown as (event: string, match: object, hook: () => Promise<unknown>) => void
   onPs('tool.call', { tool: 'PowerShell' }, async () => ({ text: BIG, result: { stdout: BIG, stderr: '', interrupted: false } }))
@@ -99,6 +104,14 @@ type Call = (input: Record<string, unknown>) => Promise<{ text?: string; result?
 const SEARCH = 'grep -rn north /Users/test/project/reports'
 const OTHER = 'grep -rn quarterly /Users/test/project/reports'
 const QUESTION = 'Distill big command output in this chat?'
+
+// The mods' shared settings file, as a test with no HOME places it and as one with HOME=/Users/test does.
+const savedMode = (w: World) => {
+  const k = Object.keys(w.files).find(f => f.endsWith('/mods/switches.json'))
+  return k ? (JSON.parse(w.files[k]!) as Record<string, unknown>)['context-distiller:mode'] : undefined
+}
+const SW = '/Users/test/.claude/mods/switches.json'
+const BROKEN = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
 
 for (const surface of ['desktop', 'terminal'] as const) {
   const shell = async ($: Parameters<TestBody>[0], on: On, w: World) => {
@@ -199,6 +212,93 @@ for (const surface of ['desktop', 'terminal'] as const) {
   }
   const CONNECTOR_QUESTION = 'Distill big connector results in this chat?'
 
+  // ---- the shared mode: "context-distiller:mode" in switches.json, which the /mods pane also writes ----
+  const shared = async ($: Parameters<TestBody>[0], on: On, w: World, file?: string) => {
+    mockAll(on, w)
+    mock.env(on, { HOME: '/Users/test' })
+    on('command.run', async () => ({ text: '' }) as never)
+    const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
+    if (file !== undefined) w.files[SW] = file
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    await clock.settle()
+    return {
+      call: (input: Record<string, unknown>) => ($.tool.call as unknown as Call)(input),
+      run: async (args: string) => (await ($.command.run({ command: 'context-distiller', args } as never) as unknown as Promise<{ text?: string }>))?.text ?? '',
+      // One poll.
+      tick: async () => {
+        await clock.advance(3000)
+        await clock.settle()
+      },
+      settle: () => clock.settle(),
+      json: () => JSON.parse(w.files[SW] ?? '{}') as Record<string, unknown>,
+    }
+  }
+
+  test(`a key changed in switches.json applies within 3 seconds (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([])
+    const s = await shared($, on, w)
+    expect(await s.run('')).toMatch(/Mode: suggest/)
+    expect(w.files[SW], 'the default is not written').toBeUndefined()
+    w.files[SW] = JSON.stringify({ 'context-distiller:mode': 'auto' })
+    await s.tick()
+    await s.call({ tool: 'Read', tool_use_id: 'k1', file_path: PATH })
+    await s.settle()
+    expect(w.asked, 'auto does not ask').toEqual([])
+    expect(w.models.length, 'and distills').toBeGreaterThan(0)
+    expect(await s.run('')).toMatch(/Mode: auto/)
+  })
+
+  test(`a saved mode moves to switches.json and survives (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'off')
+    const s = await shared($, on, w)
+    expect(s.json()).toEqual({ 'context-distiller:mode': 'off' })
+    expect(w.mode, 'the old key stays until the file is seen to hold it').toBe('off')
+    await s.tick()
+    expect(w.mode).toBeUndefined()
+    expect(await s.run('')).toMatch(/Mode: off/)
+  })
+
+  test(`a lost write is retried (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'auto')
+    const s = await shared($, on, w)
+    w.files[SW] = '{}'
+    await s.tick()
+    expect(s.json()).toEqual({ 'context-distiller:mode': 'auto' })
+    expect(w.mode).toBe('auto')
+    await s.tick()
+    expect(w.mode).toBeUndefined()
+  })
+
+  test(`the command writes the shared key and leaves the others (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([])
+    const s = await shared($, on, w, JSON.stringify({ handoff: false, 'context-distiller:hidden': true }))
+    await s.run('auto')
+    expect(s.json()).toEqual({ handoff: false, 'context-distiller:hidden': true, 'context-distiller:mode': 'auto' })
+    await s.tick()
+    expect(await s.run('')).toMatch(/Mode: auto/)
+  })
+
+  test(`a broken switches.json is left alone (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'auto')
+    const s = await shared($, on, w, '{oops')
+    await s.tick()
+    expect(await s.run('safe')).toBe(BROKEN)
+    expect(w.files[SW]).toBe('{oops')
+    expect(w.mode, 'the saved mode is not dropped').toBe('auto')
+    expect(await s.run(''), 'the mode did not change').not.toMatch(/Mode: safe/)
+  })
+
+  test(`an unknown value in switches.json means suggest (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['No'], 'auto')
+    const s = await shared($, on, w, JSON.stringify({ 'context-distiller:mode': 'turbo' }))
+    await s.tick()
+    expect(w.mode, 'the shared key wins over the old one').toBeUndefined()
+    expect(await s.run('')).toMatch(/Mode: suggest/)
+    await s.call({ tool: 'Read', tool_use_id: 'u1', file_path: PATH })
+    expect(w.asked).toEqual(['Distill big-report.md?'])
+    expect(s.json(), 'and the file is not rewritten').toEqual({ 'context-distiller:mode': 'turbo' })
+  })
+
   test(`auto mode distills a file, shell output and a connector result with no question, on Haiku (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
     const w = world([], 'auto')
     const { call, clock } = await start($, on, w)
@@ -258,14 +358,14 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const run = async (args: string) => (await ($.command.run({ command: 'context-distiller', args } as never) as unknown as Promise<{ text?: string }>))?.text ?? ''
     expect(await run('')).toMatch(/Mode: suggest/)
     expect(await run('auto')).toMatch(/auto/)
-    expect(w.mode, 'saved for the next chat').toBe('auto')
+    expect(savedMode(w), 'saved for the next chat').toBe('auto')
     await call({ tool: 'Read', tool_use_id: 'm1', file_path: PATH })
     await clock.settle()
     expect(w.asked, 'auto does not ask').toEqual([])
     expect(await run('off')).toMatch(/off/)
-    expect(w.mode).toBe('off')
+    expect(savedMode(w)).toBe('off')
     expect(await run('suggest')).toMatch(/suggest/)
-    expect(w.mode).toBe('suggest')
+    expect(savedMode(w)).toBe('suggest')
     // Back in suggest mode a file with no notes yet is asked about (a file read in auto mode already has its notes).
     w.files['/Users/test/project/other-report.md'] = `${BIG}
 One more line.`
@@ -396,10 +496,10 @@ One more line.`
     const { call, clock } = await start($, on, w)
     const run = async (args: string) => (await ($.command.run({ command: 'context-distiller', args } as never) as unknown as Promise<{ text?: string }>))?.text ?? ''
     expect(await run('safe')).toMatch(/safe/)
-    expect(w.mode, 'saved for the next chat').toBe('safe')
+    expect(savedMode(w), 'saved for the next chat').toBe('safe')
     expect(await run('')).toMatch(/Mode: safe/)
     expect(await run('on'), 'on keeps safe').toMatch(/safe/)
-    expect(w.mode).toBe('safe')
+    expect(savedMode(w)).toBe('safe')
     const list = await run('keep')
     expect(list).toMatch(/tasks/)
     expect(list).toMatch(/plans/)

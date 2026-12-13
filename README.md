@@ -20,7 +20,7 @@ claude plugin marketplace add Razchik/claude-mods
 bash ~/.claude/plugins/marketplaces/my-mods/install-all.sh
 ```
 
-Then restart Claude Code or type `/reload-plugins`, and type `/mods` to switch mods on or off.
+Then restart Claude Code or type `/reload-plugins`, and type `/mods` to switch mods on or off and pick their modes.
 
 - **Optional mods** are skipped unless you add `-All` (Windows) or `--all`.
 - **Only one mod:** `claude plugin install <mod>@my-mods --scope user`
@@ -41,7 +41,7 @@ Then restart Claude Code or type `/reload-plugins`, and type `/mods` to switch m
 | `effort-optimizer` | Picks the effort level each prompt needs. Modes: suggest (default, asks first), auto, off. | `/effort-optimizer` | Haiku, each prompt |
 | `filetree` | A file tree with git status, search and diffs. | `/filetree` | - |
 | `handoff` | Moves a long chat into a fresh one with a written summary. | `/handoff`, `/refresh` | Chat's model, per handoff |
-| `mods` | The pane that switches mods on and off. | `/mods` | - |
+| `mods` | The pane that switches mods on and off, and shows each mod's mode and switches it in one click. | `/mods` | - |
 | `overview` | A progress bar above the prompt for the current plan, and a pane listing the to-dos, connectors, files and skills this chat used. | `/overview` | - |
 | `rule-saver` | Saves your corrections as lasting rules. | `/rule-saver`, `/rule-saver-undo` | Small classifier, then Sonnet |
 | `savings-proof` | Shows the tokens your mods saved. | `/savings-proof` | - |

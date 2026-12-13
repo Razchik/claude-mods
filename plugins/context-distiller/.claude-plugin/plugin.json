@@ -1,6 +1,6 @@
 {
   "name": "context-distiller",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A cheaper model summarizes big files and results, so Claude reads less.",
   "author": {
     "name": "Ben AI",

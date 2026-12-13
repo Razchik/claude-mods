@@ -451,3 +451,139 @@ for (const [surface, bodyColumns] of [['desktop', 80], ['terminal', 80], ['deskt
     expect(await v.find({ text: 'Brain-Dump Shaper' }), 'a mod with no status still gets its row').toBeDefined()
   })
 }
+
+// Mods with modes: the pane shows every choice, the current one marked, and a press switches it.
+const modedDisk = (modeSource: boolean): Record<string, string> => ({
+  '/.claude/mods/context-distiller/.claude-plugin/plugin.json': JSON.stringify({ name: 'context-distiller', description: 'Summarizes big files' }),
+  '/.claude/mods/context-distiller/hooks/hooks.json': JSON.stringify({ modules: ['./register.tsx'] }),
+  '/.claude/mods/context-distiller/hooks/register.tsx': modeSource ? "'switches.json' `${NAME}:mode`" : "'switches.json'",
+  '/.claude/mods/efficient-browser-use/.claude-plugin/plugin.json': JSON.stringify({ name: 'efficient-browser-use', description: 'Shrinks pictures' }),
+  '/.claude/mods/efficient-browser-use/hooks/hooks.json': JSON.stringify({ modules: ['./register.ts'] }),
+  '/.claude/mods/efficient-browser-use/hooks/register.ts': modeSource ? "'switches.json' `${NAME}:mode`" : "'switches.json'",
+})
+
+// Stand-ins for a machine holding those two mods. `text` sets switches.json, `read` parses it.
+function modedWorld(on: Parameters<NonNullable<Parameters<typeof test>[2]>>[1], modeSource = true) {
+  const disk = modedDisk(modeSource)
+  const files: Record<string, string> = {}
+  const onDisk = (path: string) => Object.keys(disk).find(k => path.endsWith(k))
+  const written = () => Object.keys(files).find(k => k.endsWith('/.claude/mods/switches.json'))
+  let preset: string | null = null
+  const isSwitches = (path: string) => path.endsWith('/.claude/mods/switches.json')
+  on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
+  on('session.id', async () => ({ value: 'sid-123' }) as never)
+  on('command.register', async () => ({ value: undefined }) as never)
+  mock.clock(on, { now: new Date(2026, 11, 13, 9, 0).getTime() })
+  on('ui.open', async () => ({ value: { isPlaced: true } }) as never)
+  on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  on('fs.exists', async ($, e) => {
+    const path = posix((e as { path: string }).path)
+    return { value: path in files || (isSwitches(path) && preset !== null) || onDisk(path) !== undefined } as never
+  })
+  on('fs.read', async ($, e) => {
+    const path = posix((e as { path: string }).path)
+    if (path in files) return { value: files[path] } as never
+    if (isSwitches(path) && preset !== null) return { value: preset } as never
+    const k = onDisk(path)
+    if (k === undefined) throw new Error(`ENOENT ${path}`)
+    return { value: disk[k] } as never
+  })
+  on('fs.write', async ($, e) => {
+    const { path, text } = e as { path: string; text: string }
+    files[posix(path)] = text
+    return { value: undefined } as never
+  })
+  on('fs.list', async ($, e) => {
+    const path = posix((e as { path?: string }).path ?? '').replace(/\/+$/, '')
+    if (path.endsWith('/.claude/mods')) return { value: ['context-distiller', 'efficient-browser-use'].map(name => ({ name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false })) } as never
+    const names = Object.keys(disk).filter(k => path.endsWith(k.slice(0, k.lastIndexOf('/')))).map(k => k.slice(k.lastIndexOf('/') + 1))
+    if (!names.length) throw new Error(`ENOENT ${path}`)
+    return { value: names.map(name => ({ name, kind: 'file', size: 10, mtimeMs: 0, isLink: false })) } as never
+  })
+  mock.env(on, {})
+  return {
+    set: (text: string) => {
+      const k = written()
+      if (k) files[k] = text
+      else preset = text
+    },
+    text: () => files[written() ?? ''] ?? preset,
+    read: () => JSON.parse(files[written() ?? ''] ?? preset ?? '{}') as unknown,
+  }
+}
+
+type Dollar = Parameters<NonNullable<Parameters<typeof test>[2]>>[0]
+async function openPane($: Dollar, surface: 'desktop' | 'terminal', bodyColumns: number) {
+  await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+  await $.command.run({ command: 'mods', args: '' } as never)
+  return $.ui.mount({ plugin: 'mods', surface, component: 'Pane', requestId: 'mods', props: { ...(props as object), bodyColumns } as never })
+}
+
+for (const [surface, cols] of [['desktop', 80], ['terminal', 80], ['desktop', 40], ['terminal', 24]] as const) {
+  test(`shows a mod's modes and a press switches it (${surface}, ${cols} columns)`, { timeoutMs: 20000 }, async ($, on) => {
+    const world = modedWorld(on)
+    const v = await openPane($, surface, cols)
+
+    for (const choice of ['off', 'suggest', 'auto', 'safe']) expect(await v.find({ key: `mode-context-distiller-${choice}` }), choice).toBeDefined()
+    for (const choice of ['off', 'shrink', 'describe']) expect(await v.find({ key: `mode-efficient-browser-use-${choice}` }), choice).toBeDefined()
+    expect(await v.find({ key: 'mode-efficient-browser-use-suggest' }), 'each mod has its own choices').toBeUndefined()
+    expect(await v.find({ key: 'toggle-context-distiller' }), 'the choices replace On/Off').toBeUndefined()
+    expect(await v.find({ key: 'choices-context-distiller' }), 'the choices have their own row').toBeDefined()
+    expect(await v.find({ text: '● Suggest' }), 'the default is lit').toBeDefined()
+    expect(await v.find({ text: '○ Off' }), 'off is not').toBeDefined()
+    expect(await v.find({ text: '● Shrink' })).toBeDefined()
+    expect(await v.find({ text: 'Modes apply to every chat too.' }), 'footer').toBeDefined()
+
+    await v.press({ key: 'mode-context-distiller-auto' })
+    expect(world.read()).toEqual({ 'context-distiller:mode': 'auto' })
+    expect(await v.find({ text: 'Context Distiller: Auto in every chat.' })).toBeDefined()
+    expect(await v.find({ text: '● Auto' })).toBeDefined()
+
+    await v.press({ key: 'mode-context-distiller-off' })
+    expect(world.read(), 'off leaves the mode').toEqual({ 'context-distiller': false, 'context-distiller:mode': 'auto' })
+    expect(await v.find({ text: '● Off' })).toBeDefined()
+    expect(await v.find({ text: '○ Auto' }), 'only one choice is lit').toBeDefined()
+    expect(await v.find({ text: 'Context Distiller is off in every chat.' })).toBeDefined()
+    expect(await v.find({ text: /· 1 off ·/ }), 'the summary counts it').toBeDefined()
+
+    await v.press({ key: 'mode-context-distiller-safe' })
+    expect(world.read()).toEqual({ 'context-distiller:mode': 'safe' })
+    expect(await v.find({ text: '● Safe' })).toBeDefined()
+    expect(await v.find({ text: /· 0 off ·/ })).toBeDefined()
+  })
+}
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(`lights the default for an unknown mode, and Off for a typed off (${surface})`, { timeoutMs: 20000 }, async ($, on) => {
+    const world = modedWorld(on)
+    world.set(JSON.stringify({ 'context-distiller:mode': 'turbo', 'efficient-browser-use:mode': 'describe' }))
+    const v = await openPane($, surface, 80)
+    expect(await v.find({ text: '● Suggest' }), 'turbo is not a mode').toBeDefined()
+    expect(await v.find({ text: '● Describe' })).toBeDefined()
+
+    world.set(JSON.stringify({ 'context-distiller:mode': 'off' }))
+    await v.press({ key: 'help' })
+    await v.press({ key: 'help' })
+    expect(await v.find({ text: '● Off' }), 'mode off lights Off').toBeDefined()
+    expect(await v.find({ text: /· 1 off ·/ }), 'and counts as off').toBeDefined()
+  })
+
+  test(`an installed copy that does not read the mode keeps On/Off (${surface})`, { timeoutMs: 20000 }, async ($, on) => {
+    modedWorld(on, false)
+    const v = await openPane($, surface, 80)
+    expect(await v.find({ key: 'toggle-context-distiller' })).toBeDefined()
+    expect(await v.find({ key: 'mode-context-distiller-auto' })).toBeUndefined()
+    expect(await v.find({ key: 'mode-context-distiller-off' })).toBeUndefined()
+  })
+
+  test(`never writes over a broken switches.json (${surface})`, { timeoutMs: 20000 }, async ($, on) => {
+    const world = modedWorld(on)
+    world.set('{oops')
+    const v = await openPane($, surface, 80)
+    for (const key of ['mode-context-distiller-auto', 'mode-context-distiller-off', 'toggle-cache-manager', 'show-subagents']) {
+      await v.press({ key })
+      expect(world.text(), `${key} leaves the file`).toBe('{oops')
+      expect(await v.find({ text: /Could not change .*switches\.json is not valid JSON/ }), `${key} says why`).toBeDefined()
+    }
+  })
+}

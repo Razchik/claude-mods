@@ -81,7 +81,7 @@
       "name": "context-distiller",
       "source": "./plugins/context-distiller",
       "description": "A cheaper model summarizes big files and results, so Claude reads less.",
-      "version": "0.7.0"
+      "version": "0.8.0"
     },
     {
       "name": "model-picker",
@@ -92,8 +92,8 @@
     {
       "name": "mods",
       "source": "./plugins/mods",
-      "description": "The Mods pane: turn your mods on or off.",
-      "version": "0.7.4"
+      "description": "The Mods pane: turn your mods on or off, and pick their modes.",
+      "version": "0.8.0"
     },
     {
       "name": "rule-saver",

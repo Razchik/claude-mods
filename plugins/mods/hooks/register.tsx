@@ -27,7 +27,20 @@ const TONE_COLOR: Readonly<Record<Tone, string | undefined>> = { idle: undefined
 type Mod = { name: string; title: string; what: string; pane: boolean; hide: boolean; ask: boolean; tip: string }
 // A row in the pane: a known mod or one found on disk. switchable: its source reads switches.json.
 // leftover: the title of the mod that replaced a retired name still running on disk, else ''.
-type Row = Mod & { switchable: boolean; chatOnly: boolean; leftover: string }
+// modes: set when the mod has modes and the running copy reads its "<name>:mode" key.
+type Row = Mod & { switchable: boolean; chatOnly: boolean; leftover: string; modes: Modes | null }
+type Modes = { values: readonly string[]; fallback: string }
+
+// The mods with modes. Their row shows one button per choice instead of On/Off.
+const MODES_OF: Readonly<Record<string, Modes>> = {
+  'context-distiller': { values: ['off', 'suggest', 'auto', 'safe'], fallback: 'suggest' },
+  'search-distiller': { values: ['off', 'suggest', 'auto'], fallback: 'suggest' },
+  'model-picker': { values: ['off', 'suggest', 'auto'], fallback: 'auto' },
+  'effort-optimizer': { values: ['off', 'suggest', 'auto'], fallback: 'suggest' },
+  'efficient-browser-use': { values: ['shrink', 'describe'], fallback: 'shrink' },
+}
+// Off is a choice for every one of them, listed first.
+const choicesOf = (modes: Modes) => ['off', ...modes.values.filter(v => v !== 'off')]
 
 const MODS: readonly Mod[] = [
   { name: 'cache-manager', title: 'Cache Manager', what: 'Counts down until the cache goes cold', pane: false, hide: true, ask: false, tip: '/cache-manager to show or hide' },
@@ -130,6 +143,15 @@ async function readSwitches($: EngineInterface) {
 const isOff = (json: Record<string, unknown>, name: string) => json[name] === false
 const isHidden = (json: Record<string, unknown>, name: string) => json[`${name}:hidden`] === true
 
+// The lit choice: off when the mod is switched off, else its saved mode, else the default.
+function litOf(json: Record<string, unknown>, name: string, modes: Modes): string {
+  if (isOff(json, name)) return 'off'
+  const mode = json[`${name}:mode`]
+  return typeof mode === 'string' && modes.values.includes(mode) ? mode : modes.fallback
+}
+
+const offIn = (json: Record<string, unknown>, m: Row) => m.switchable && (m.modes ? litOf(json, m.name, m.modes) === 'off' : isOff(json, m.name))
+
 async function save($: EngineInterface, json: Record<string, unknown>) {
   await mkdirs($, `${claudeDirOf($)}/mods`)
   const text = `${JSON.stringify(json, null, 2)}\n`
@@ -137,25 +159,59 @@ async function save($: EngineInterface, json: Record<string, unknown>) {
   lastRaw = text
 }
 
-// Read, change, write the whole file. Off is `false`; on deletes the key.
-async function flip($: EngineInterface, name: string) {
-  const json = await readSwitches($)
-  const turnOff = !isOff(json, name)
-  if (turnOff) json[name] = false
-  else delete json[name]
+// Read the file again right before writing and change only our own keys. A file that is there
+// but is not a JSON object is left as it is: writing would lose what is in it.
+async function change($: EngineInterface, edit: (json: Record<string, unknown>) => void) {
+  const path = switchesPath($)
+  let json: Record<string, unknown> = {}
+  if (await $.fs.exists(path)) {
+    let found: unknown = null
+    const text = String(await $.fs.read(path))
+    try {
+      found = JSON.parse(text)
+    } catch {
+      found = null
+    }
+    if (!found || typeof found !== 'object' || Array.isArray(found)) throw new Error('switches.json is not valid JSON. Fix or delete it, then try again.')
+    json = found as Record<string, unknown>
+  }
+  edit(json)
   await save($, json)
+}
+
+// Off is `false`; on deletes the key.
+async function flip($: EngineInterface, name: string) {
+  let turnOff = false
+  await change($, json => {
+    turnOff = !isOff(json, name)
+    if (turnOff) json[name] = false
+    else delete json[name]
+  })
   return turnOff
 }
 
 // Hidden is `"<name>:hidden": true`; shown deletes the key.
 async function flipHidden($: EngineInterface, name: string) {
-  const json = await readSwitches($)
   const key = `${name}:hidden`
-  const hide = !isHidden(json, name)
-  if (hide) json[key] = true
-  else delete json[key]
-  await save($, json)
+  let hide = false
+  await change($, json => {
+    hide = !isHidden(json, name)
+    if (hide) json[key] = true
+    else delete json[key]
+  })
   return hide
+}
+
+// Off keeps the mode; any other choice switches the mod on in that mode, in one write.
+async function choose($: EngineInterface, name: string, choice: string) {
+  await change($, json => {
+    if (choice === 'off') {
+      json[name] = false
+    } else {
+      delete json[name]
+      json[`${name}:mode`] = choice
+    }
+  })
 }
 
 async function askOpen($: EngineInterface, name: string) {
@@ -302,7 +358,7 @@ async function inspect($: EngineInterface, dir: string, chatOnly: boolean): Prom
   if (!name || name === 'mods') return null
   const retired = RETIRED[name]
   if (retired) {
-    return { name, title: titleCase(name), what: `Old name of ${retired}. Still running: remove this copy.`, tip: '', pane: false, hide: false, ask: false, switchable: false, chatOnly, leftover: retired }
+    return { name, title: titleCase(name), what: `Old name of ${retired}. Still running: remove this copy.`, tip: '', pane: false, hide: false, ask: false, switchable: false, chatOnly, leftover: retired, modes: null }
   }
   const source = await hooksSource($, dir)
   const known = MODS.find(m => m.name === name)
@@ -318,6 +374,7 @@ async function inspect($: EngineInterface, dir: string, chatOnly: boolean): Prom
     switchable: source.includes('switches.json'),
     chatOnly,
     leftover: '',
+    modes: source.includes(':mode') ? (MODES_OF[name] ?? null) : null,
   }
 }
 
@@ -343,7 +400,7 @@ async function scan($: EngineInterface): Promise<Row[]> {
   const rows: Row[] = MODS.map(m => {
     const hit = found.get(m.name)
     found.delete(m.name)
-    return { ...m, switchable: hit ? hit.switchable : true, chatOnly: hit ? hit.chatOnly : false, leftover: '' }
+    return { ...m, switchable: hit ? hit.switchable : true, chatOnly: hit ? hit.chatOnly : false, leftover: '', modes: hit?.modes ?? null }
   })
   const rest = [...found.values()].sort((a, b) => a.title.localeCompare(b.title))
   const mods = rest.filter(r => !r.leftover)
@@ -359,7 +416,7 @@ async function getRows($: EngineInterface, force = false) {
   return rows
 }
 
-const sigOf = (rows: readonly Row[]) => rows.map(r => `${r.name}|${r.title}|${r.what}|${r.tip}|${r.switchable}|${r.chatOnly}|${r.leftover}`).join('\n')
+const sigOf = (rows: readonly Row[]) => rows.map(r => `${r.name}|${r.title}|${r.what}|${r.tip}|${r.switchable}|${r.chatOnly}|${r.leftover}|${!!r.modes}`).join('\n')
 
 // While the pane is open, look again every 10 seconds and redraw when the list changed.
 async function scanPoll($: EngineInterface) {
@@ -477,6 +534,25 @@ export const register: Register = on => {
     return { element: e.element }
   })
 
+  // A mode button is `mode-<mod>-<choice>`.
+  on('ui.press', { plugin: 'mods', element: /^mode-.+$/ }, async ($, e) => {
+    const at = e.element.lastIndexOf('-')
+    const name = e.element.slice('mode-'.length, at)
+    const choice = e.element.slice(at + 1)
+    const mod = (await getRows($)).find(m => m.name === name && m.switchable)
+    if (!mod?.modes || !choicesOf(mod.modes).includes(choice)) return { element: e.element }
+    try {
+      await choose($, name, choice)
+      await $.state.set(NOTE, choice === 'off' ? `${mod.title} is off in every chat.` : `${mod.title}: ${titleCase(choice)} in every chat.`)
+      // Pressing the same choice twice leaves the note as it was, so ask for the redraw.
+      $.ui.invalidate('ui.render')
+    } catch (err) {
+      await log($, `mode ${name}`, err)
+      await $.state.set(NOTE, failNote($, `Could not change ${mod.title}`, err))
+    }
+    return { element: e.element }
+  })
+
   // Open: for a side pane that is On and Shown, asks this chat to open it again.
   on('ui.press', { plugin: 'mods', element: /^open-.+$/ }, async ($, e) => {
     const name = e.element.slice('open-'.length)
@@ -510,14 +586,14 @@ export const register: Register = on => {
       list = await getRows($)
     } catch (err) {
       await log($, 'scan', err)
-      list = MODS.map(m => ({ ...m, switchable: true, chatOnly: false, leftover: '' }))
+      list = MODS.map(m => ({ ...m, switchable: true, chatOnly: false, leftover: '', modes: null }))
     }
 
     const desktop = e.surface !== 'terminal' && 'Svg' in els
     const narrow = cols < NARROW
     const live = list.filter(m => !m.leftover)
-    const offCount = live.filter(m => m.switchable && isOff(json, m.name)).length
-    const hiddenCount = live.filter(m => m.hide && m.switchable && !isOff(json, m.name) && isHidden(json, m.name)).length
+    const offCount = live.filter(m => offIn(json, m)).length
+    const hiddenCount = live.filter(m => m.hide && m.switchable && !offIn(json, m) && isHidden(json, m.name)).length
     const summary = `${live.length - offCount} on · ${offCount} off · ${hiddenCount} hidden`
     const leftovers = list.filter(m => m.leftover)
     let status: Record<string, Status> = {}
@@ -529,10 +605,10 @@ export const register: Register = on => {
     const talking = live.filter(m => status[m.name] && status[m.name]!.tone !== 'idle').slice(0, 4)
 
     const renderRow = (m: Row, section: Section) => {
-      const off = m.switchable && isOff(json, m.name)
+      const off = offIn(json, m)
       const hidden = isHidden(json, m.name)
       const tile = desktop ? TILE_COLS + 1 : 2
-      const buttons = m.switchable && !narrow ? BUTTONS_COLS : 0
+      const buttons = m.switchable && !m.modes && !narrow ? BUTTONS_COLS : 0
       const width = Math.max(10, cols - tile - buttons - (buttons ? 1 : 0))
       const dim = off || !!m.leftover
       const marker = desktop ? (
@@ -588,6 +664,22 @@ export const register: Register = on => {
         return (
           <Box key={`row-${m.name}`} flexDirection="row" marginTop={1}>
             {head}
+          </Box>
+        )
+      }
+      // Every choice on its own row under the text, wrapping when the pane is narrow.
+      if (m.modes) {
+        const lit = litOf(json, m.name, m.modes)
+        return (
+          <Box key={`row-${m.name}`} flexDirection="column" marginTop={1}>
+            {head}
+            <Box key={`choices-${m.name}`} flexDirection="row" flexWrap="wrap" columnGap={2} marginLeft={tile} width={cols - tile}>
+              {choicesOf(m.modes).map(choice => (
+                <Button key={`mode-${m.name}-${choice}`} onPress={noop}>
+                  {choice === lit ? <Text color={GOOD}>{`● ${titleCase(choice)}`}</Text> : <Text dimColor>{`○ ${titleCase(choice)}`}</Text>}
+                </Button>
+              ))}
+            </Box>
           </Box>
         )
       }
@@ -728,6 +820,9 @@ export const register: Register = on => {
         <Box marginTop={1} flexDirection="column">
           <Text dimColor wrap="wrap">
             Off means off in every chat. Hidden keeps it on but out of sight. Changes apply within 3 seconds.
+          </Text>
+          <Text dimColor wrap="wrap">
+            Modes apply to every chat too.
           </Text>
           <Text dimColor wrap="wrap">
             New mods appear here by themselves.
