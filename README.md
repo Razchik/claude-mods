@@ -39,7 +39,6 @@ Then restart Claude Code or type `/reload-plugins`, and type `/mods` to switch m
 | `done-ping` | Notifies you when a long turn finishes or Claude needs you. | `/done-ping` | - |
 | `efficient-browser-use` | Shrinks browser screenshots. A pane shows a captioned card for each, with a small copy you can enlarge. Modes: `shrink` (default) and `describe`, also in `/mods`. | `/efficient-browser-use` | Haiku, `describe` mode only |
 | `effort-optimizer` | Picks the effort level each prompt needs. Modes: suggest (default, asks first), auto, off. | `/effort-optimizer` | Haiku, each prompt |
-| `filetree` | A file tree with git status, search and diffs. Off in `/mods` also stops its git polling and lifts its guards. | `/filetree` | - |
 | `handoff` | Moves a long chat into a fresh one with a written summary. | `/handoff`, `/refresh` | Chat's model, per handoff |
 | `mods` | The pane that switches mods on and off, and shows each mod's mode and switches it in one click. | `/mods` | - |
 | `overview` | A progress bar above the prompt for the current plan, and a pane listing the to-dos, connectors, files and skills this chat used. | `/overview` | - |
@@ -50,6 +49,7 @@ Then restart Claude Code or type `/reload-plugins`, and type `/mods` to switch m
 | `usage-bar` | Shows what fills the context window, and your plan limits. | `/usage-bar` | - |
 | `command-guard` *(optional)* | Holds commands that could lose your work and shows what would be lost. | | Haiku, only with house rules |
 | `context-distiller` *(optional)* | Summarizes big files, command output and connector results. Modes: suggest (default, asks first), auto, safe (auto, but plan and task files are always read whole), off. | `/context-distiller` | Haiku or Sonnet |
+| `filetree` *(optional)* | A file tree with git status, search and diffs. Off in `/mods` also stops its git polling and lifts its guards. | `/filetree` | - |
 | `model-picker` *(optional)* | Picks the model each subagent runs on. Modes: auto (default), suggest (asks before a subagent moves), off. | `/model-picker` | Haiku, per subagent |
 | `replay-theater` *(optional)* | Steps through the file edits Claude made. | `/replay-theater` | Haiku, rarely |
 | `screen-share` *(optional)* | Covers private details on screen while you record. | `/screen-share` | - |
