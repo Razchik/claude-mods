@@ -46,7 +46,9 @@ declare module 'claude-code' {
       open: string
       off: boolean
       /** The answer to "Distill big command output in this chat?": no, or the model picked. Unset until answered. */
-      shell: 'no' | 'haiku' | 'sonnet'
+      shell: 'no' | 'haiku' | 'sonnet' | ''
+      /** The answer to "Distill big connector results in this chat?": yes or no. Empty or unset until answered (also after a mode change). */
+      connector: 'yes' | 'no' | ''
     }
   }
 }

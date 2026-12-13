@@ -14,9 +14,13 @@ type World = {
   answers: string[]
   models: string[]
   files: Record<string, string>
+  /** The saved mode (the mod's store): suggest when missing. */
+  mode?: string
+  /** How many times the connector's own tool ran. */
+  connectorRuns: number
 }
 
-const world = (answers: string[]): World => ({ asked: [], options: [], answers, models: [], files: { [PATH]: BIG } })
+const world = (answers: string[], mode?: string): World => ({ asked: [], options: [], answers, models: [], files: { [PATH]: BIG }, mode, connectorRuns: 0 })
 // The engine may hand paths back with a drive letter and backslashes.
 const norm = (p: string) => p.replace(/^[A-Za-z]:/, "").split(String.fromCharCode(92)).join("/")
 
@@ -63,6 +67,17 @@ function mockAll(on: On, w: World) {
   // Core's own Bash: every command prints the big file's text.
   const onBash = on as unknown as (event: string, match: object, hook: () => Promise<unknown>) => void
   onBash('tool.call', { tool: 'Bash' }, async () => ({ text: BIG, result: { stdout: BIG, stderr: '', interrupted: false } }))
+  // A connector tool (an mcp__ tool) whose result is big.
+  const onConnector = on as unknown as (event: string, match: object, hook: () => Promise<unknown>) => void
+  onConnector('tool.call', { tool: 'mcp__crm__list_contacts' }, async () => {
+    w.connectorRuns++
+    return { result: [{ type: 'text', text: BIG }] }
+  })
+  on('store.get', async (_: unknown, e: { key: string }) => ({ value: e.key === 'mode' ? w.mode : undefined }) as never)
+  on('store.set', async (_: unknown, e: { key: string; value?: unknown }) => {
+    if (e.key === 'mode') w.mode = String(e.value)
+    return { value: undefined } as never
+  })
   const state: Record<string, unknown> = {}
   const addr = (e: unknown) => { const r = ((e as { ref?: { plugin?: string; key?: string } }).ref ?? e) as { plugin?: string; key?: string }; return `${r.plugin}/${r.key}` }
   on('state.get', async ($, e) => ({ value: { value: state[addr(e)] } }) as never)
@@ -166,6 +181,91 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await ($.tool.call as unknown as Call)({ tool: 'Read', tool_use_id: 't1', file_path: PATH })
     await clock.settle()
     expect(w.models, 'no model call when nobody answers').toEqual([])
+  })
+
+  // ---- modes: suggest (asks), auto (never asks, Haiku), off (nothing is distilled) ----
+  const start = async ($: Parameters<TestBody>[0], on: On, w: World) => {
+    mockAll(on, w)
+    const clock = mock.clock(on, { now: Date.UTC(2026, 11, 7, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/project', surface, isInteractive: true } as never)
+    const call = (input: Record<string, unknown>) => ($.tool.call as unknown as Call)(input)
+    return { call, clock }
+  }
+  const CONNECTOR_QUESTION = 'Distill big connector results in this chat?'
+
+  test(`auto mode distills a file, shell output and a connector result with no question, on Haiku (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world([], 'auto')
+    const { call, clock } = await start($, on, w)
+    const file = await call({ tool: 'Read', tool_use_id: 'a1', file_path: PATH })
+    const out = await call({ tool: 'Bash', tool_use_id: 'a2', command: SEARCH })
+    const conn = await call({ tool: 'mcp__crm__list_contacts', tool_use_id: 'a3' })
+    await clock.settle()
+    expect(w.asked, 'auto never asks').toEqual([])
+    expect(w.models.length, 'all three went to the helper').toBeGreaterThanOrEqual(3)
+    expect(w.models.every(m => /haiku/.test(m)), 'on Haiku').toBe(true)
+    expect(JSON.stringify(file)).toContain('Haiku (a helper model)')
+    expect(JSON.stringify(out)).toContain('Haiku (a helper model)')
+    expect(JSON.stringify(conn)).toContain('Haiku (a helper model)')
+  })
+
+  test(`off mode passes files, shell output and connector results through, with no question and no model call (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['Yes', 'Haiku'], 'off')
+    const { call, clock } = await start($, on, w)
+    const file = await call({ tool: 'Read', tool_use_id: 'o1', file_path: PATH })
+    const out = await call({ tool: 'Bash', tool_use_id: 'o2', command: SEARCH })
+    const conn = await call({ tool: 'mcp__crm__list_contacts', tool_use_id: 'o3' })
+    await clock.settle()
+    expect(w.asked, 'off never asks').toEqual([])
+    expect(w.models, 'off never calls a model').toEqual([])
+    expect(JSON.stringify([file, out, conn])).not.toContain('Context Distiller')
+    expect(w.connectorRuns, 'the connector tool still ran').toBe(1)
+  })
+
+  test(`suggest mode (the default) asks about a connector result once per chat, and a yes distills on Haiku (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['Yes'])
+    const { call, clock } = await start($, on, w)
+    const first = await call({ tool: 'mcp__crm__list_contacts', tool_use_id: 'c1' })
+    await call({ tool: 'mcp__crm__list_contacts', tool_use_id: 'c2' })
+    await clock.settle()
+    expect(w.asked, 'one question for the chat').toEqual([CONNECTOR_QUESTION])
+    expect(w.options[0]).toEqual(['Yes', 'No'])
+    expect(w.models.length, 'both results distilled').toBe(2)
+    expect(w.models.every(m => /haiku/.test(m))).toBe(true)
+    expect(JSON.stringify(first)).toContain('Haiku (a helper model)')
+  })
+
+  test(`suggest mode: no to the connector question passes the result as it ran, with no model call (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['No'])
+    const { call, clock } = await start($, on, w)
+    const first = await call({ tool: 'mcp__crm__list_contacts', tool_use_id: 'c1' })
+    await call({ tool: 'mcp__crm__list_contacts', tool_use_id: 'c2' })
+    await clock.settle()
+    expect(w.asked, 'asked once').toEqual([CONNECTOR_QUESTION])
+    expect(w.models).toEqual([])
+    expect(JSON.stringify(first)).not.toContain('Context Distiller')
+  })
+
+  test(`/context-distiller mode sets the mode, keeps it for the next chat, and says so (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world(['No'])
+    on('command.run', async () => ({ text: '' }) as never)
+    const { call, clock } = await start($, on, w)
+    const run = async (args: string) => (await ($.command.run({ command: 'context-distiller', args } as never) as unknown as Promise<{ text?: string }>))?.text ?? ''
+    expect(await run('')).toMatch(/Mode: suggest/)
+    expect(await run('auto')).toMatch(/auto/)
+    expect(w.mode, 'saved for the next chat').toBe('auto')
+    await call({ tool: 'Read', tool_use_id: 'm1', file_path: PATH })
+    await clock.settle()
+    expect(w.asked, 'auto does not ask').toEqual([])
+    expect(await run('off')).toMatch(/off/)
+    expect(w.mode).toBe('off')
+    expect(await run('suggest')).toMatch(/suggest/)
+    expect(w.mode).toBe('suggest')
+    // Back in suggest mode a file with no notes yet is asked about (a file read in auto mode already has its notes).
+    w.files['/Users/test/project/other-report.md'] = `${BIG}
+One more line.`
+    const again = await call({ tool: 'Read', tool_use_id: 'm2', file_path: '/Users/test/project/other-report.md' })
+    expect(w.asked).toEqual(['Distill other-report.md?'])
+    expect(JSON.stringify(again)).not.toContain('Context Distiller')
   })
 
   // The pane is mounted first (as the app does), then a sonnet hand-off lands in it at three widths.

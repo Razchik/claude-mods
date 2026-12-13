@@ -14,6 +14,11 @@ import type { Card, CardPart, CardTool } from '../types'
 // ~/.claude/mods-archive/context-distiller-web-part-2026-11-03/. Everything here is Ben AI's own code.
 //
 // Results with images belong to Efficient Browser Use, so image files and image blocks pass on untouched.
+//
+// Three modes, kept for every chat in the mod's store (/context-distiller suggest | auto | off):
+//   suggest  asks before distilling: per file, then once per chat for command output and for connector results
+//   auto     never asks; everything over the limit goes to Haiku
+//   off      nothing is distilled; every read and result passes as it ran
 
 const NAME = 'context-distiller'
 const TITLE = 'Context Distiller'
@@ -114,6 +119,7 @@ const CARDS = { plugin: 'context-distiller', key: 'cards' } as const
 const OPEN = { plugin: 'context-distiller', key: 'open' } as const
 const OFF = { plugin: 'context-distiller', key: 'off' } as const
 const SHELL = { plugin: 'context-distiller', key: 'shell' } as const
+const CONNECTOR = { plugin: 'context-distiller', key: 'connector' } as const
 const CARDS_MAX = 30
 const CARDS_ALL = 150
 // Notes kept per card, and drawn when one is open (one drawing draws at most 100,000 characters).
@@ -175,6 +181,9 @@ async function findClaudeDir($: EngineInterface, home: string): Promise<string> 
 }
 const claudeDirOf = ($: EngineInterface) => claudeDir || `${fromRoot($)}/.claude`
 let off = false
+type Mode = 'suggest' | 'auto' | 'off'
+const MODES: readonly Mode[] = ['suggest', 'auto', 'off']
+let mode: Mode = 'suggest'
 let polling = false
 // The chat id of the newest session.start: the 3-second poll checks that chat's /mods Open file, so after
 // /clear or a resume it looks for the new chat's file, as Task Progress does.
@@ -277,7 +286,7 @@ async function sessionId($: EngineInterface) {
 }
 
 async function partOn($: EngineInterface, part: Part) {
-  if (off || globalOff.has(part)) return false
+  if (off || mode === 'off' || globalOff.has(part)) return false
   if (chatOff.size === 0) return true
   return !chatOff.get(await sessionId($))?.has(part)
 }
@@ -1086,6 +1095,7 @@ function coverLine(path: string, share: number) {
 // the same file, so a ranged Read loop never asks twice. null: no (or nobody to ask), so the read passes as it ran.
 const decisions = new Map<string, Promise<Choice | null>>()
 async function chooseModel($: EngineInterface, path: string, stat: { mtimeMs: number; size: number }): Promise<Choice | null> {
+  if (mode === 'auto') return 'haiku'
   const key = `${path}|${stat.mtimeMs}|${stat.size}`
   const known = decisions.get(key)
   if (known) return known
@@ -1110,6 +1120,7 @@ async function chooseModel($: EngineInterface, path: string, stat: { mtimeMs: nu
 // question (or nobody to ask) passes that one output and asks again next time. null: pass the output as it ran.
 let askingShell: Promise<Choice | null> | null = null
 async function chooseShellModel($: EngineInterface): Promise<Choice | null> {
+  if (mode === 'auto') return 'haiku'
   const { value: kept } = await $.state.get(SHELL)
   if (kept) return kept === 'no' ? null : kept
   askingShell ??= (async (): Promise<Choice | null> => {
@@ -1131,6 +1142,37 @@ async function chooseShellModel($: EngineInterface): Promise<Choice | null> {
     askingShell = null
   })
   return askingShell
+}
+
+// The one question before connector results are distilled (Haiku always reads them, so no model question). Asked
+// once per chat, like shell output. A dismissed question passes that one result and asks again next time.
+let askingConnector: Promise<boolean> | null = null
+async function allowConnector($: EngineInterface): Promise<boolean> {
+  if (mode === 'auto') return true
+  const { value: kept } = await $.state.get(CONNECTOR)
+  if (kept) return kept === 'yes'
+  askingConnector ??= (async (): Promise<boolean> => {
+    try {
+      const yes = (await $.ui.ask('Distill big connector results in this chat?', { options: ['Yes', 'No'], header: 'Distill' })) === 'Yes'
+      await $.state.set(CONNECTOR, yes ? 'yes' : 'no')
+      return yes
+    } catch (err) {
+      await log($, 'connector', 'ask', err)
+      return false
+    }
+  })().finally(() => {
+    askingConnector = null
+  })
+  return askingConnector
+}
+
+// A new mode starts clean: the answers kept for this chat were given under the old one.
+async function setMode($: EngineInterface, next: Mode) {
+  mode = next
+  decisions.clear()
+  await $.state.set(SHELL, '').catch(() => undefined)
+  await $.state.set(CONNECTOR, '').catch(() => undefined)
+  await $.store.set('mode', mode)
 }
 
 // The file's notes for this task (kept in memory or on disk, or fresh from Haiku), in place of `before` tokens of
@@ -1638,6 +1680,12 @@ async function connector(
     return ran
   }
 
+  // Bash JSON output is command output: it answers to the command-output question, not the connector one.
+  if (shown ? !(await chooseShellModel($)) : !(await allowConnector($))) {
+    await log($, 'connector', 'pass', `${tool}: not distilled, the person did not say yes`)
+    return ran
+  }
+
   const now = await $.clock.now()
   const server = shown ? 'bash' : (tool.split('__')[1] ?? 'mcp')
   const short = shown?.label ?? (tool.split('__').slice(2).join('__') || tool)
@@ -1827,10 +1875,16 @@ const ABOUT: Record<Part, string> = {
   connector: `a connector result over ~${fmt(MIN_CHARS / 4)} tokens is trimmed by code, then read by Haiku if still over ~${fmt(TRIM_ENOUGH_CHARS / 4)}`,
 }
 
+const MODE_ABOUT: Record<Mode, string> = {
+  suggest: 'suggest. It asks before it distills: for each big file, and once per chat for command output and for connector results.',
+  auto: 'auto. It distills every big file, command output and connector result with Haiku and asks nothing.',
+  off: 'off. Nothing is distilled: every read and result comes through as it ran. /context-distiller suggest or auto turns it back on.',
+}
+
 async function statusText($: EngineInterface) {
   const sid = await sessionId($)
   const list = done.get(sid) ?? []
-  const lines = [`${TITLE} is on.`]
+  const lines = [`${TITLE} is on.`, `- Mode: ${mode}. ${MODE_ABOUT[mode]} Change it with /context-distiller suggest, auto or off.`]
   for (const p of PARTS) {
     const mine = list.filter(d => d.part === p)
     const state = globalOff.has(p)
@@ -2308,8 +2362,8 @@ export const register: Register = on => {
     try {
       await $.command.register({
         name: 'context-distiller',
-        description: 'Context Distiller. No argument: what it did in this chat. full: let the next big input through whole. off/on file|connector. pane: show the Haiku pane',
-        argumentHint: '[full | pane | off <file|connector> | on <file|connector>]',
+        description: 'Context Distiller. suggest: ask before distilling. auto: distill with no question. off: distill nothing. No argument: mode and what it did. full: let the next big input through whole. pane: show the Haiku pane',
+        argumentHint: '[suggest | auto | off | full | pane | off <file|connector> | on <file|connector>]',
         immediate: true,
       })
     } catch (err) {
@@ -2318,6 +2372,12 @@ export const register: Register = on => {
     currentSid = await sessionId($)
     if (typeof e.cwd === 'string') cwd = e.cwd
     await readSwitch($)
+    try {
+      const saved = await $.store.get('mode')
+      mode = (MODES as readonly unknown[]).includes(saved) ? (saved as Mode) : 'suggest'
+    } catch {
+      mode = 'suggest'
+    }
     await loadCards($)
     if (!polling) {
       polling = true
@@ -2643,6 +2703,12 @@ export const register: Register = on => {
       const count = cards.filter(c => c.session === sid).length
       if (!opened.isPlaced) return { text: `${TITLE}: the pane is open but not drawn yet (${opened.reason}).` }
       return { text: `${TITLE}: pane opened with ${count} card${count === 1 ? '' : 's'} from this chat. New cards show up when Haiku reads a big file or connector result.` }
+    }
+    if (what === undefined && (verb === 'suggest' || verb === 'auto' || verb === 'off' || verb === 'on')) {
+      // "on" with no part brings the mode back from off, to suggest.
+      const next: Mode = verb === 'on' ? (mode === 'off' ? 'suggest' : mode) : verb
+      await setMode($, next)
+      return { text: `${TITLE}: ${MODE_ABOUT[next]}` }
     }
     if ((verb === 'off' || verb === 'on') && what !== undefined && REMOVED.has(what)) {
       return { text: `${TITLE}: the web part was removed on 2026-11-03. Context Distiller has two parts now: file and connector.` }
