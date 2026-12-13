@@ -1,5 +1,5 @@
 export type BrainDumpState = {
-  /** False after /brain-dump turns the mod off. Mirrors the store. */
+  /** False while the mod is switched off. Mirrors switches.json. */
   enabled: boolean
 }
 

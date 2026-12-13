@@ -15,7 +15,7 @@
       "name": "brain-dump",
       "source": "./plugins/brain-dump",
       "description": "Turns a long, rambling prompt into a clear brief.",
-      "version": "0.3.1"
+      "version": "0.4.0"
     },
     {
       "name": "cache-manager",
@@ -99,7 +99,7 @@
       "name": "rule-saver",
       "source": "./plugins/rule-saver",
       "description": "Offers to save your corrections as lasting rules.",
-      "version": "0.3.1"
+      "version": "0.4.0"
     },
     {
       "name": "replay-theater",

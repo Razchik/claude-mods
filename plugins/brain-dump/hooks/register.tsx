@@ -68,28 +68,83 @@ export type QA = { q: string; a: string | null }
 let home = ''
 let claudeDir = ''
 
-// The /mods switchboard turns this mod off in every chat with switches.json.
+// The /mods switchboard and this mod's own command share one switch: "<mod>": false in
+// switches.json turns it off in every chat. Missing means on.
 const NAME = 'brain-dump'
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
 let off = false
+let badSwitches = false
+
+const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
+
+// The shared settings: {} when the file is not there, null when it cannot be read or is not a JSON object.
+async function loadSwitches($: EngineInterface): Promise<Record<string, unknown> | null> {
+  try {
+    const path = switchesPath($)
+    if (!(await $.fs.exists(path))) return {}
+    const json = JSON.parse(String(await $.fs.read(path))) as unknown
+    return json && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+// Read the file again right before writing and change only our own keys. false, and nothing written,
+// when the file cannot be read or is not a JSON object.
+async function writeSwitches($: EngineInterface, change: (json: Record<string, unknown>) => void): Promise<boolean> {
+  const json = await loadSwitches($)
+  if (!json) return false
+  change(json)
+  await $.fs.write(switchesPath($), `${JSON.stringify(json, null, 2)}\n`)
+  return true
+}
+
+async function applyOff($: EngineInterface, next: boolean) {
+  if (next === off) return
+  off = next
+  await $.state.set(ENABLED, !off).catch(() => undefined)
+}
+
+// Follow the shared switch. Before 0.4.0 an off was kept in the mod's store: it is copied to the file
+// once, and dropped from the store only when a later read shows it there, so a lost write is retried.
+async function syncSwitch($: EngineInterface, json: Record<string, unknown>) {
+  const shared = json[NAME]
+  const saved = await $.store.get('enabled').catch(() => undefined)
+  if (shared === undefined && saved === false) {
+    await applyOff($, true)
+    await writeSwitches($, j => {
+      j[NAME] ??= false
+    })
+    return
+  }
+  await applyOff($, shared === false)
+  if (shared !== undefined && saved !== undefined) await $.store.delete('enabled')
+}
 
 async function readSwitch($: EngineInterface) {
-  let now = false
-  try {
-    const path = `${claudeDirOf($)}/mods/switches.json`
-    if (await $.fs.exists(path)) {
-      const json = JSON.parse(String(await $.fs.read(path))) as Record<string, unknown>
-      now = json[NAME] === false
-    }
-  } catch {
-    now = off
+  const json = await loadSwitches($)
+  if (!json) {
+    // Keep the last value, and say so once.
+    if (!badSwitches) await log($, 'switches.json cannot be read, so nothing changes')
+    badSwitches = true
+    return
   }
-  if (now === off) return
-  off = now
-  try {
-    $.ui.invalidate('ui.render')
-  } catch {
-    // The next state change redraws anyway.
-  }
+  badSwitches = false
+  await syncSwitch($, json)
+}
+
+// The command: flip the switch as the file has it now. null when the file cannot be written.
+async function flipSwitch($: EngineInterface): Promise<boolean | null> {
+  let turnOn = false
+  const saved = await writeSwitches($, json => {
+    turnOn = json[NAME] === false
+    if (turnOn) delete json[NAME]
+    else json[NAME] = false
+  })
+  if (!saved) return null
+  await $.store.delete('enabled').catch(() => undefined)
+  await applyOff($, !turnOn)
+  return turnOn
 }
 
 const words = (text: string) => text.trim().split(/\s+/).filter(Boolean).length
@@ -141,11 +196,6 @@ async function log($: EngineInterface, line: string) {
   } catch {
     // Logging must never break a prompt.
   }
-}
-
-async function isOn($: EngineInterface) {
-  const v = await $.store.get('enabled').catch(() => undefined)
-  return v !== false
 }
 
 const failWhy = (r: { reason: string; error?: string; status?: number | null }) =>
@@ -256,8 +306,8 @@ export const register: Register = on => {
     home = (await findPaths($)).home
     claudeDir = claudeDirOf($)
     await $.command.register({ name: CMD, description: 'Turn brain dump shaping on or off' })
-    await $.state.set(ENABLED, await isOn($))
     await readSwitch($).catch(() => undefined)
+    await $.state.set(ENABLED, !off)
     $.clock.every(3000, () => {
       void readSwitch($).catch(() => undefined)
     })
@@ -265,10 +315,8 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: CMD }, async $ => {
-    if (off) return { text: 'Brain-Dump Shaper is off. Turn it on with /mods.' }
-    const now = !(await isOn($))
-    await $.store.set('enabled', now)
-    await $.state.set(ENABLED, now)
+    const now = await flipSwitch($)
+    if (now === null) return { text: NOT_SAVED }
     const text = now ? 'Brain dump shaping is on.' : 'Brain dump shaping is off.'
     $.ui.toast(text)
     return { text }
@@ -277,7 +325,6 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     if (off) return next(e)
     if (!fromPerson(e) || !isBrainDump(e.text)) return next(e)
-    if (!(await isOn($))) return next(e)
 
     let answer = ''
     try {

@@ -324,3 +324,92 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(notes[0]?.endsWith('no-em-dashes-in-newsletters.md'), 'the first note stays').toBe(true)
   })
 }
+
+// The on/off switch is one key of switches.json, shared with the /mods pane.
+const SWITCHES = '/Users/test/.claude/mods/switches.json'
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  const boot = async ($: Parameters<TestBody>[0], on: On, w: World) => {
+    mockAll(on, w)
+    mock.env(on, { HOME: '/Users/test' })
+    const clock = mock.clock(on, { now: Date.UTC(2026, 9, 15, 12) })
+    await $.session.start({ source: 'startup', cwd: '/Users/test/vault', surface, isInteractive: true } as never)
+    await clock.settle()
+    return clock
+  }
+  const run = async ($: Parameters<TestBody>[0], command: string, args = '') => JSON.stringify(await $.command.run({ command, args } as never))
+  const json = (w: World) => JSON.parse(w.files[SWITCHES] ?? '{}') as Record<string, unknown>
+  const band = async ($: Parameters<TestBody>[0]) => (await $.ui.mount({ plugin: 'rule-saver', surface, component: 'AbovePrompt', props })).find({ key: 'everywhere' })
+
+  test(`the command turns it off and on again, and switches.json follows (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world()
+    w.files[SWITCHES] = JSON.stringify({ skins: false })
+    const clock = await boot($, on, w)
+    await offer($, clock, "No, I said never use em dashes. Don't do that again.", 't1')
+    expect(await band($), 'band up while on').toBeDefined()
+
+    expect(await run($, 'rule-saver'), 'says off').toContain('Rule Saver is off.')
+    expect(json(w), 'only its own key is added').toEqual({ skins: false, 'rule-saver': false })
+    expect(await band($), 'band gone').toBeUndefined()
+    await offer($, clock, 'No, never use em dashes there.', 't2')
+    expect(w.drafts, 'no draft while off').toBe(1)
+
+    await clock.advance(3100)
+    expect(await run($, 'rule-saver'), 'says on').toContain('Rule Saver is on.')
+    expect(json(w), 'its key is removed, nothing else').toEqual({ skins: false })
+    await offer($, clock, 'No, never use em dashes there.', 't3')
+    expect(w.drafts, 'drafting again').toBe(2)
+  })
+
+  test(`/rule-saver folder and /rule-saver-undo work while it is off (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world()
+    w.files[SWITCHES] = JSON.stringify({ 'rule-saver': false })
+    w.store.folder = '~/Documents/rules'
+    await boot($, on, w)
+    expect(await run($, 'rule-saver', 'folder')).toContain('Remembered folder cleared.')
+    expect('folder' in w.store, 'folder forgotten').toBe(false)
+    expect(json(w), 'still off').toEqual({ 'rule-saver': false })
+    expect(await run($, 'rule-saver-undo'), 'undo answers').not.toContain('is off')
+  })
+
+  test(`a switch changed in switches.json applies within 3 seconds (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world()
+    w.files[SWITCHES] = JSON.stringify({ 'rule-saver': false })
+    const clock = await boot($, on, w)
+    await offer($, clock, "No, I said never use em dashes. Don't do that again.", 't1')
+    expect(w.drafts, 'no draft while off').toBe(0)
+
+    w.files[SWITCHES] = '{}'
+    await clock.advance(3100)
+    await offer($, clock, 'No, never use em dashes there.', 't2')
+    expect(w.drafts, 'on again once the key is gone').toBe(1)
+  })
+
+  test(`a stored off moves to switches.json, and a lost write is retried (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world()
+    w.store.enabled = false
+    const clock = await boot($, on, w)
+    expect(json(w), 'carried over').toEqual({ 'rule-saver': false })
+
+    w.files[SWITCHES] = '{}'
+    await clock.advance(3100)
+    expect(json(w), 'written again').toEqual({ 'rule-saver': false })
+    await clock.advance(3100)
+    expect('enabled' in w.store, 'the old key is dropped').toBe(false)
+
+    expect(await run($, 'rule-saver')).toContain('Rule Saver is on.')
+    await clock.advance(3100)
+    expect(json(w), 'stays on').toEqual({})
+  })
+
+  test(`a broken switches.json is left alone (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = world()
+    w.files[SWITCHES] = '{oops'
+    const clock = await boot($, on, w)
+    expect(await run($, 'rule-saver'), 'says it was not saved').toContain(NOT_SAVED)
+    expect(w.files[SWITCHES]).toBe('{oops')
+    await offer($, clock, "No, I said never use em dashes. Don't do that again.", 't1')
+    expect(w.drafts, 'nothing changed: still on').toBe(1)
+  })
+}

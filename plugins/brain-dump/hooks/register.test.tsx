@@ -16,6 +16,9 @@ DONE MEANS
 const filler =
   'so basically I was thinking about the churn thing and um we need something for Ben for Monday and it should use the Stripe export from the third of October and keep it short like under three hundred words and I want the top three reasons people leave and honestly I keep going back and forth on how much detail to put in because Ben does not like long docs and the team call is only thirty minutes and we also need to make sure the numbers match what Sam said last week about the cohort'
 
+// On Windows the test harness hands the mod paths like C:\Users\test\x; the fake disk keys them as /Users/test/x.
+const key = (p: string) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
+
 // Typed loosely: the AskUserQuestion matcher's full type is too deep for tsc.
 type LooseOn = (event: string, match: object, hook: (_$: unknown, e: { questions: { question: string }[] }) => Promise<unknown>) => void
 
@@ -40,11 +43,11 @@ for (const surface of ['desktop', 'terminal'] as const) {
       store[key] = value
       return { value: undefined } as never
     })
-    on('fs.exists', async ($, e) => ({ value: (e as { path: string }).path in files }) as never)
-    on('fs.read', async ($, e) => ({ value: files[(e as { path: string }).path] ?? '' }) as never)
+    on('fs.exists', async ($, e) => ({ value: key((e as { path: string }).path) in files }) as never)
+    on('fs.read', async ($, e) => ({ value: files[key((e as { path: string }).path)] ?? '' }) as never)
     on('fs.write', async ($, e) => {
       const { path, text } = e as { path: string; text: string }
-      files[path] = text
+      files[key(path)] = text
       return { value: undefined } as never
     })
     on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
@@ -116,38 +119,117 @@ for (const surface of ['desktop', 'terminal'] as const) {
   })
 }
 
-for (const surface of ['desktop', 'terminal'] as const) {
-  test(`does nothing when switched off in /mods (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
-    let switches = ''
-    let asks = 0
-    const passed: string[] = []
-    const isSwitches = (e: unknown) => (e as { path: string }).path.endsWith('/.claude/mods/switches.json')
-    on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
-    on('command.register', async () => ({ value: undefined }) as never)
-    const clock = mock.clock(on, { now: 0 })
-    on('store.get', async () => ({ value: undefined }) as never)
-    on('store.set', async () => ({ value: undefined }) as never)
-    on('fs.exists', async ($, e) => ({ value: isSwitches(e) && switches !== '' }) as never)
-    on('fs.read', async ($, e) => ({ value: isSwitches(e) ? switches : '' }) as never)
-    ;(on as unknown as LooseOn)('tool.call', { tool: 'AskUserQuestion' }, async (_$, e) => {
-      asks += 1
-      const { questions } = e
-      return { result: { questions, answers: { [questions[0]?.question ?? '']: 'Send as is' } } }
-    })
-    on('prompt.submit', async ($, e) => {
-      passed.push(e.text)
-      return { text: e.text }
-    })
-    await $.session.start({ source: 'startup', cwd: '/tmp', surface, isInteractive: true } as never)
-    await clock.settle()
-    switches = JSON.stringify({ 'brain-dump': false })
-    await clock.advance(3100)
+// The on/off switch is one key of switches.json, shared with the /mods pane.
+type ShapeOn = Parameters<NonNullable<Parameters<typeof test>[2]>>[1]
+type Shape = Parameters<NonNullable<Parameters<typeof test>[2]>>[0]
+const SWITCHES = '/Users/test/.claude/mods/switches.json'
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
 
-    await $.prompt.submit({ text: longDump, origin: { kind: 'composer' }, wait: false } as never)
-    expect(asks, 'no offer when off').toBe(0)
-    expect(passed[0], 'the dump goes through as typed').toBe(longDump)
-    const said = await $.command.run({ command: 'brain-dump', args: '' } as never)
-    expect(JSON.stringify(said), 'the command says it is off').toContain('Turn it on with /mods')
+function switchWorld(on: ShapeOn, seed: { file?: string; store?: Record<string, unknown> } = {}) {
+  const files: Record<string, string> = seed.file === undefined ? {} : { [SWITCHES]: seed.file }
+  const store: Record<string, unknown> = { ...seed.store }
+  const passed: string[] = []
+  const w = { files, store, passed, asks: 0, clock: mock.clock(on, { now: 0 }) }
+  mock.env(on, { HOME: '/Users/test' })
+  on('session.start', async ($, e) => ({ cwd: e.cwd }) as never)
+  on('command.register', async () => ({ value: undefined }) as never)
+  on('store.get', async ($, e) => ({ value: store[(e as { key: string }).key] }) as never)
+  on('store.set', async ($, e) => {
+    const { key: k, value } = e as { key: string; value: unknown }
+    store[k] = value
+    return { value: undefined } as never
+  })
+  on('store.delete', async ($, e) => {
+    delete store[(e as { key: string }).key]
+    return { value: undefined } as never
+  })
+  on('fs.exists', async ($, e) => ({ value: key((e as { path: string }).path) in files }) as never)
+  on('fs.read', async ($, e) => ({ value: files[key((e as { path: string }).path)] ?? '' }) as never)
+  on('fs.write', async ($, e) => {
+    const { path, text } = e as { path: string; text: string }
+    files[key(path)] = text
+    return { value: undefined } as never
+  })
+  on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  on('ui.toast', async () => ({ value: undefined }) as never)
+  ;(on as unknown as LooseOn)('tool.call', { tool: 'AskUserQuestion' }, async (_$, e) => {
+    w.asks += 1
+    const { questions } = e
+    return { result: { questions, answers: { [questions[0]?.question ?? '']: 'Send as is' } } }
+  })
+  on('prompt.submit', async ($, e) => {
+    passed.push(e.text)
+    return { text: e.text }
+  })
+  return w
+}
+
+const start = async ($: Shape, w: ReturnType<typeof switchWorld>, surface: string) => {
+  await $.session.start({ source: 'startup', cwd: '/tmp', surface, isInteractive: true } as never)
+  await w.clock.settle()
+}
+const dump = ($: Shape) => $.prompt.submit({ text: longDump, origin: { kind: 'composer' }, wait: false } as never)
+const toggle = async ($: Shape) => JSON.stringify(await $.command.run({ command: 'brain-dump', args: '' } as never))
+const json = (w: ReturnType<typeof switchWorld>) => JSON.parse(w.files[SWITCHES] ?? '{}') as Record<string, unknown>
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(`the command turns it off and on again, and switches.json follows (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = switchWorld(on, { file: JSON.stringify({ skins: false }) })
+    await start($, w, surface)
+
+    expect(await toggle($), 'says off').toContain('Brain dump shaping is off.')
+    expect(json(w), 'only its own key is added').toEqual({ skins: false, 'brain-dump': false })
+    await dump($)
+    expect(w.asks, 'no offer when off').toBe(0)
+    expect(w.passed[0], 'the dump goes through as typed').toBe(longDump)
+
+    await w.clock.advance(3100)
+    expect(await toggle($), 'says on').toContain('Brain dump shaping is on.')
+    expect(json(w), 'its key is removed, nothing else').toEqual({ skins: false })
+    await dump($)
+    expect(w.asks, 'offered again').toBe(1)
+  })
+
+  test(`a switch changed in switches.json applies within 3 seconds (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = switchWorld(on)
+    await start($, w, surface)
+    w.files[SWITCHES] = JSON.stringify({ 'brain-dump': false })
+    await w.clock.advance(3100)
+    await dump($)
+    expect(w.asks, 'no offer when off').toBe(0)
+
+    w.files[SWITCHES] = '{}'
+    await w.clock.advance(3100)
+    await dump($)
+    expect(w.asks, 'on again once the key is gone').toBe(1)
+  })
+
+  test(`a stored off moves to switches.json, and a lost write is retried (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = switchWorld(on, { store: { enabled: false } })
+    await start($, w, surface)
+    expect(json(w), 'carried over').toEqual({ 'brain-dump': false })
+    await dump($)
+    expect(w.asks, 'still off').toBe(0)
+
+    w.files[SWITCHES] = '{}'
+    await w.clock.advance(3100)
+    expect(json(w), 'written again').toEqual({ 'brain-dump': false })
+    await w.clock.advance(3100)
+    expect('enabled' in w.store, 'the old key is dropped').toBe(false)
+
+    expect(await toggle($)).toContain('Brain dump shaping is on.')
+    await w.clock.advance(3100)
+    await dump($)
+    expect(w.asks, 'stays on').toBe(1)
+  })
+
+  test(`a broken switches.json is left alone (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const w = switchWorld(on, { file: '{oops' })
+    await start($, w, surface)
+    expect(await toggle($), 'says it was not saved').toContain(NOT_SAVED)
+    expect(w.files[SWITCHES]).toBe('{oops')
+    await dump($)
+    expect(w.asks, 'nothing changed: still on').toBe(1)
   })
 }
 
@@ -172,11 +254,11 @@ function rig(on: On, replies: string[], answers: Record<string, string | null>):
   on('command.register', async () => ({ value: undefined }) as never)
   on('store.get', async () => ({ value: undefined }) as never)
   on('store.set', async () => ({ value: undefined }) as never)
-  on('fs.exists', async ($, e) => ({ value: (e as { path: string }).path in r.files }) as never)
-  on('fs.read', async ($, e) => ({ value: r.files[(e as { path: string }).path] ?? '' }) as never)
+  on('fs.exists', async ($, e) => ({ value: key((e as { path: string }).path) in r.files }) as never)
+  on('fs.read', async ($, e) => ({ value: r.files[key((e as { path: string }).path)] ?? '' }) as never)
   on('fs.write', async ($, e) => {
     const { path, text } = e as { path: string; text: string }
-    r.files[path] = text
+    r.files[key(path)] = text
     return { value: undefined } as never
   })
   on('process.run', async () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)

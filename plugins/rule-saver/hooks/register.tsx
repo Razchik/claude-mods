@@ -38,36 +38,98 @@ let home = ''
 let claudeDir = ''
 // The rules_folder option from the config menu; empty means ask once and remember.
 let configured = ''
-let enabled = true
 // Bumped on every prompt, so a slow draft for an older prompt is dropped.
 let gen = 0
 let turnDone = true
 let pending: { rule: string; slug: string; correction: string } | null = null
 let nextId = 1
 
-// The /mods switchboard turns this mod off in every chat with switches.json.
+// The /mods switchboard and this mod's own command share one switch: "<mod>": false in
+// switches.json turns it off in every chat. Missing means on.
 const NAME = 'rule-saver'
+const NOT_SAVED = 'Not saved: switches.json is not valid JSON. Fix or delete it, then try again.'
 let off = false
+let badSwitches = false
 
-async function readSwitch($: EngineInterface) {
-  let now = false
+const switchesPath = ($: EngineInterface) => `${claudeDirOf($)}/mods/switches.json`
+
+// The shared settings: {} when the file is not there, null when it cannot be read or is not a JSON object.
+async function loadSwitches($: EngineInterface): Promise<Record<string, unknown> | null> {
   try {
-    const path = `${claudeDirOf($)}/mods/switches.json`
-    if (await $.fs.exists(path)) {
-      const json = JSON.parse(String(await $.fs.read(path))) as Record<string, unknown>
-      now = json[NAME] === false
-    }
+    const path = switchesPath($)
+    if (!(await $.fs.exists(path))) return {}
+    const json = JSON.parse(String(await $.fs.read(path))) as unknown
+    return json && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : null
   } catch {
-    now = off
+    return null
   }
-  if (now === off) return
-  off = now
+}
+
+// Read the file again right before writing and change only our own keys. false, and nothing written,
+// when the file cannot be read or is not a JSON object.
+async function writeSwitches($: EngineInterface, change: (json: Record<string, unknown>) => void): Promise<boolean> {
+  const json = await loadSwitches($)
+  if (!json) return false
+  change(json)
+  await $.fs.write(switchesPath($), `${JSON.stringify(json, null, 2)}\n`)
+  return true
+}
+
+// Turning off also drops a draft that is waiting or still being written.
+async function applyOff($: EngineInterface, next: boolean) {
+  if (next === off) return
+  off = next
+  if (off) {
+    pending = null
+    gen += 1
+  }
   try {
     $.ui.invalidate('ui.render')
   } catch {
     // The next state change redraws anyway.
   }
-  if (off) pending = null
+}
+
+// Follow the shared switch. Before 0.4.0 an off was kept in the mod's store: it is copied to the file
+// once, and dropped from the store only when a later read shows it there, so a lost write is retried.
+async function syncSwitch($: EngineInterface, json: Record<string, unknown>) {
+  const shared = json[NAME]
+  const saved = await $.store.get('enabled').catch(() => undefined)
+  if (shared === undefined && saved === false) {
+    await applyOff($, true)
+    await writeSwitches($, j => {
+      j[NAME] ??= false
+    })
+    return
+  }
+  await applyOff($, shared === false)
+  if (shared !== undefined && saved !== undefined) await $.store.delete('enabled')
+}
+
+async function readSwitch($: EngineInterface) {
+  const json = await loadSwitches($)
+  if (!json) {
+    // Keep the last value, and say so once.
+    if (!badSwitches) await log($, 'switches', 'switches.json cannot be read, so nothing changes')
+    badSwitches = true
+    return
+  }
+  badSwitches = false
+  await syncSwitch($, json)
+}
+
+// The command: flip the switch as the file has it now. null when the file cannot be written.
+async function flipSwitch($: EngineInterface): Promise<boolean | null> {
+  let turnOn = false
+  const saved = await writeSwitches($, json => {
+    turnOn = json[NAME] === false
+    if (turnOn) delete json[NAME]
+    else json[NAME] = false
+  })
+  if (!saved) return null
+  await $.store.delete('enabled').catch(() => undefined)
+  await applyOff($, !turnOn)
+  return turnOn
 }
 
 const tilde = (p: string) => (home && p.startsWith(home) ? `~${p.slice(home.length)}` : p)
@@ -188,7 +250,7 @@ function lastAssistantText(messages: readonly SessionMessage[]) {
 }
 
 async function show($: EngineInterface, d: { rule: string; slug: string; correction: string }) {
-  if (!enabled) return
+  if (off) return
   const id = nextId++
   await setBand($, { phase: 'offer', id, rule: d.rule, slug: d.slug, correction: d.correction, path: '', shortPath: '', note: '' })
 }
@@ -368,8 +430,6 @@ export const register: Register = (on, options) => {
     home = (await findPaths($)).home
     claudeDir = claudeDirOf($)
     await $.command.register({ name: 'rule-saver', description: 'Turn rule-saver on or off. /rule-saver folder forgets the remembered rules folder', argumentHint: '[folder]' })
-    const saved = await $.store.get('enabled')
-    enabled = saved !== false
     await readSwitch($).catch(() => undefined)
     await $.command.register({ name: 'rule-saver-undo', description: 'Remove the last rule Rule Saver saved, and nothing else' })
     $.clock.every(3000, () => {
@@ -391,7 +451,7 @@ export const register: Register = (on, options) => {
       const b = await getBand($)
       if (b?.phase === 'offer') await setBand($, null)
     })().catch(err => log($, 'clear', err))
-    if (enabled) void check($, text, mine).catch(err => log($, 'check', err))
+    void check($, text, mine).catch(err => log($, 'check', err))
     return next(e)
   })
 
@@ -410,7 +470,6 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'rule-saver' }, async ($, e) => {
-    if (off) return { text: 'Rule Saver is off. Turn it on with /mods.' }
     const arg = e.args.trim().toLowerCase()
     if (arg === 'folder') {
       await $.store.delete('folder')
@@ -420,17 +479,14 @@ export const register: Register = (on, options) => {
           : 'Remembered folder cleared. Rule Saver asks again at the next Save to vault.',
       }
     }
-    enabled = !enabled
-    await $.store.set('enabled', enabled)
-    if (!enabled) {
-      pending = null
-      await setBand($, null)
-    }
-    return { text: enabled ? 'Rule Saver is on. Corrections get a Save this as a rule? offer.' : 'Rule Saver is off. Type /rule-saver to turn it back on.' }
+    const now = await flipSwitch($)
+    if (now === null) return { text: NOT_SAVED }
+    // An offer left over from before must not come back when the mod is turned on again.
+    if (!now) await setBand($, null)
+    return { text: now ? 'Rule Saver is on. Corrections get a Save this as a rule? offer.' : 'Rule Saver is off. Type /rule-saver to turn it back on.' }
   })
 
   on('command.run', { command: 'rule-saver-undo' }, async $ => {
-    if (off) return { text: 'Rule Saver is off. Turn it on with /mods.' }
     try {
       return { text: await undoLast($) }
     } catch (err) {
@@ -484,7 +540,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (off || !enabled || e.props.hasSurvey || e.props.isWorking) return next(e)
+    if (off || e.props.hasSurvey || e.props.isWorking) return next(e)
     const b = await getBand($)
     if (!b) return next(e)
     const rest = await next(e)
