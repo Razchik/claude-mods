@@ -2,7 +2,7 @@
 
 This file is the memory of the work. Each task is run in a fresh chat (the user runs `/clear` between tasks), so everything a task needs is here, in `2026-12-06-mod-upgrades.md` (the full plan), or in the repo. Do not rely on chat history.
 
-Repo: `C:\Users\Ilayr\claude-mods`, branch `main`. The old `mod-upgrades` branch (eb1a4ef) is fully inside `main` and was never on GitHub; work now goes on `main`. At T26 (2026-12-13) `main` was pushed to GitHub (`Razchik/claude-mods`, 9fc69de) with the user's approval, so GitHub holds all the work; the repo refuses anonymous reads, so it looks private. T0 to T33 are done (the mod modes in the Mods pane are complete). T34 (release) is next and needs the user's yes; the plan for T28 to T33 is `2026-12-13-mod-modes-in-pane.md` and its spec is `docs/superpowers/specs/2026-12-13-mod-modes-in-pane-design.md`.
+Repo: `C:\Users\Ilayr\claude-mods`, branch `main`. The old `mod-upgrades` branch (eb1a4ef) is fully inside `main` and was never on GitHub; work now goes on `main`. At T26 (2026-12-13) `main` was pushed to GitHub (`Razchik/claude-mods`, 9fc69de) with the user's approval, so GitHub holds all the work; the repo refuses anonymous reads, so it looks private. T0 to T34 are done (the mod modes in the Mods pane are complete and released); no task is `todo`. The plan for T28 to T33 is `2026-12-13-mod-modes-in-pane.md` and its spec is `docs/superpowers/specs/2026-12-13-mod-modes-in-pane-design.md`.
 
 ## How to work (read before every task)
 
@@ -82,7 +82,7 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T31 | effort-optimizer | Shared mode (plan Task 4) | medium | done (5f3b4a1); effort-optimizer 0.4.0 keeps its mode in switches.json; 35 tests pass, validate passes |
 | T32 | efficient-browser-use | Shared mode (plan Task 5) | medium | done (4a65437); efficient-browser-use 0.4.0 keeps `shrink` or `describe` in switches.json; 33 tests pass, validate passes |
 | T33 | brain-dump, rule-saver | Their own on/off command flips the /mods switch (plan Task 6) | medium | done (d4a61df); both 0.4.0, `enabled` in the mod's store moves to switches.json; 16 and 26 tests pass (brain-dump's 10 old failures were the test's `/` paths on Windows), both validate |
-| T34 | all | Release T28 to T33: push `main` and update the installed mods (as T26), only when the user asks | medium | todo |
+| T34 | all | Release T28 to T33: push `main` and update the installed mods (as T26), only when the user asks | medium | done (4885a89 pushed); 8 mods updated at user scope (mods, context-distiller 0.8.0, model-picker 0.8.0, search-distiller 0.7.0, effort-optimizer, efficient-browser-use, brain-dump, rule-saver 0.4.0); the tracked files of all 22 installed mods match the repo. Restart needed |
 
 ### Task details (only what is not in the full plan)
 
@@ -127,6 +127,7 @@ Full plan sections for each task are in `2026-12-06-mod-upgrades.md`. Use the ma
 
 ## Notes for the user (collected as the work goes)
 
+- T34 (2026-12-13): notes below that say an installed copy is "not updated" or "not running yet" are out of date: all 22 installed mods match the repo. Restart Claude Code to load the eight updated ones, then check `/mods` in desktop and terminal, wide and narrow (T28 to T33 notes say what to look at). Still nothing seen on screen.
 - T26: older notes below that say a mod is "not running yet" or "not updated" are out of date: on 2026-12-13 all 22 installed mods matched the repo. Restart Claude Code to load the three updated ones, then look at them on screen (their T23a-c and T27 notes below say what to check).
 - Mods leftovers (T14): the 2 old copies were not running; they were stale cache folders. Fixed in mods 0.7.2 (reload to see the pane clear). Disk clean-up is yours to approve: `~/.claude/plugins/cache/my-mods/` still holds unused `cache-clock/`, `helper-desk/` and `input-router/` folders (all uninstalled, safe to delete). I deleted nothing.
 
