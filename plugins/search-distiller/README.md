@@ -8,13 +8,19 @@ It works in two ways: auto mode on Claude's own searches, and the `/search-disti
 
 This mod calls a model, billed to your own account.
 
-- **Auto mode:** one Haiku request for each big search result, only after you say yes in that chat.
+- **Auto mode:** one Haiku request for each big search result. In `suggest` mode (the default) only after you say yes in that chat; in `auto` mode with no question; in `off` mode never.
 - **`/search-distiller <question>`:** several Haiku requests (plan, relevance check, brief).
 - **Deep mode:** also 2 to 4 subagents, on the chat's own model unless Model Picker picks another. This is the costly part.
 
 ## Auto mode
 
-Auto mode works on every WebSearch that Claude itself runs in the main chat.
+Auto mode works on every WebSearch that Claude itself runs in the main chat. Three modes decide what happens, kept for every chat:
+
+- `suggest` (the default): asks before Haiku shortens a result, as below.
+- `auto`: shortens every big result with no question. Haiku is billed each time.
+- `off`: shortens nothing, and asks nothing. The research command below still runs, because you typed it.
+
+Set one with `/search-distiller suggest`, `/search-distiller auto` or `/search-distiller off`. `/search-distiller on` brings it back from off to `suggest`, and `/search-distiller mode` says which one is set. Only the exact word counts: a longer question that starts with `auto` is still a question. Changing the mode forgets this chat's earlier yes or no.
 
 The first time a result is big enough to shorten, it asks **Shorten big search results with Haiku in this chat?**. The answer holds until the chat ends. A dismissed question keeps that one result and asks again next time. The `/search-distiller` command never asks: running it is your yes.
 
@@ -36,6 +42,7 @@ Every Haiku call writes one line to the savings ledger, with `action: "auto: <qu
 
 ## The command
 
+- `/search-distiller suggest`, `auto`, `off`, `on`, `mode`: set or show the mode (see above).
 - `/search-distiller <question>`: the Haiku planner picks quick or deep.
 - `/search-distiller deep <question>`: always deep.
 - `/search-distiller pane`: opens the pane again, even after you closed it or hid it.

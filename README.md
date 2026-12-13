@@ -53,7 +53,7 @@ Then restart Claude Code or type `/reload-plugins`, and type `/mods` to switch m
 | `model-picker` *(optional)* | Picks the model each subagent runs on. | `/model-picker` | Haiku, per subagent |
 | `replay-theater` *(optional)* | Steps through the file edits Claude made. | `/replay-theater` | Haiku, rarely |
 | `screen-share` *(optional)* | Covers private details on screen while you record. | `/screen-share` | - |
-| `search-distiller` *(optional)* | Shortens big web searches (asks first) and researches questions. | `/search-distiller` | Haiku; deep research adds subagents |
+| `search-distiller` *(optional)* | Shortens big web searches and researches questions. Modes: suggest (default, asks first), auto, off. | `/search-distiller` | Haiku; deep research adds subagents |
 | `secret-vault` *(optional)* | Lets Claude use your API keys without seeing them, and blocks committing them. | | - |
 
 Each mod's folder has more detail.

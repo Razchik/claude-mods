@@ -1321,7 +1321,31 @@ async function addAuto($: EngineInterface, row: AutoView) {
 // shared by searches running side by side. A yes or no is kept in the chat's state; a dismissed question (or nobody
 // to ask) keeps that one result and asks again next time. /search-distiller is the person's own ask: no question.
 let asking: Promise<boolean> | null = null
+
+// Three modes for Claude's own searches, kept for every chat in the mod's store (/search-distiller suggest | auto | off):
+// suggest asks once per chat before Haiku shortens (the question above), auto shortens with no question, off shortens
+// nothing. The /search-distiller research command is the person's own ask, so it runs in every mode.
+type AutoMode = 'suggest' | 'auto' | 'off'
+const AUTO_MODES: readonly AutoMode[] = ['suggest', 'auto', 'off']
+let autoMode: AutoMode = 'suggest'
+const MODE_ABOUT: Record<AutoMode, string> = {
+  suggest: 'suggest: asks once per chat before Haiku shortens a big web search result.',
+  auto: 'auto: Haiku shortens every big web search result, with no question.',
+  off: 'off: web search results are never shortened. /search-distiller <question> still runs, because you asked for it.',
+}
+const MODE_HELP = 'Change it with /search-distiller suggest, auto or off.'
+const modeLine = () => `Mode: ${autoMode}. ${MODE_ABOUT[autoMode]} ${MODE_HELP}`
+
+// A new mode starts clean: the yes or no kept for this chat was given under the old one.
+async function setMode($: EngineInterface, next: AutoMode) {
+  autoMode = next
+  await $.state.set(ALLOW, '').catch(() => undefined)
+  await $.store.set('autoMode', next)
+}
+
 async function mayShorten($: EngineInterface): Promise<boolean> {
+  if (autoMode === 'auto') return true
+  if (autoMode === 'off') return false
   const { value } = await $.state.get(ALLOW)
   if (typeof value === 'boolean') return value
   asking ??= (async () => {
@@ -1434,10 +1458,16 @@ export const register: Register = on => {
     session = await $.session.id().catch(() => '')
     await $.command.register({
       name: COMMAND,
-      description: 'Search Distiller: a cheap worker runs the web research and gives Claude a short brief with sources. Put deep first for subagents. "pane" opens the pane.',
-      argumentHint: '[deep] <question> | pane',
+      description: 'Search Distiller: a cheap worker runs the web research and gives Claude a short brief with sources. Put deep first for subagents. "pane" opens the pane. suggest: ask before shortening Claude searches. auto: shorten with no question. off: shorten nothing.',
+      argumentHint: '[deep] <question> | pane | suggest | auto | off',
       immediate: true,
     })
+    try {
+      const saved = await $.store.get('autoMode')
+      autoMode = (AUTO_MODES as readonly unknown[]).includes(saved) ? (saved as AutoMode) : 'suggest'
+    } catch {
+      autoMode = 'suggest'
+    }
     await readSwitch($).catch(err => log($, 'switches', err))
     $.clock.every(3000, () => {
       void readSwitch($)
@@ -1453,18 +1483,29 @@ export const register: Register = on => {
   on('command.run', { command: COMMAND }, async ($, e) => {
     if (off) return { text: OFF_TEXT }
     const raw = (e.args ?? '').trim()
+    // Only the exact word sets a mode; a longer question that starts with one is still a question.
+    const word = raw.toLowerCase()
+    if (word === 'suggest' || word === 'auto' || word === 'off' || word === 'on') {
+      // "on" brings the mode back from off, to suggest.
+      const next: AutoMode = word === 'on' ? (autoMode === 'off' ? 'suggest' : autoMode) : word
+      await setMode($, next)
+      return { text: `${TITLE}: ${MODE_ABOUT[next]}` }
+    }
+    if (word === 'mode') return { text: `${TITLE}: ${modeLine()}` }
     if (/^pane$/i.test(raw)) {
       await openPane($, true)
       const runs = (await read($, runsAtom)) ?? []
       const autos = (await read($, autoAtom)) ?? []
       const short = autos.filter(a => a.status === 'shortened').length
-      return { text: `${TITLE} pane open. This chat: ${runs.length} research run${runs.length === 1 ? '' : 's'}, ${short} of ${autos.length} searches shortened.` }
+      return { text: `${TITLE} pane open. Mode: ${autoMode}. This chat: ${runs.length} research run${runs.length === 1 ? '' : 's'}, ${short} of ${autos.length} searches shortened.` }
     }
     const forceDeep = /^deep\b/i.test(raw)
     const question = raw.replace(/^deep\b[\s:,-]*/i, '').trim()
     if (!question) {
       await openPane($, true)
-      return { text: USAGE_TEXT }
+      return { text: `${USAGE_TEXT}
+
+${modeLine()}` }
     }
     const reply = forceDeep
       ? `${TITLE} is on it, in deep mode. ${MODEL} splits the question, and 2 to 4 subagents research the parts. A short brief with sources comes back here as a new message. Do not research this yourself meanwhile.`
@@ -1476,7 +1517,7 @@ export const register: Register = on => {
   // Auto mode. Only the main chat's own searches: the mod's own calls (origin is this plugin) and
   // every subagent's (agentId set, the deep-mode ones too) pass through, so nothing loops.
   on('tool.call', { tool: 'WebSearch' }, async ($, e, next) => {
-    if (off || next.origin.plugin !== 'engine' || e.agentId) return next(e)
+    if (off || autoMode === 'off' || next.origin.plugin !== 'engine' || e.agentId) return next(e)
     const r = await next(e)
     try {
       const short = await shorten($, String(e.query ?? ''), e.tool_use_id, r as CallResult)
