@@ -2,7 +2,7 @@
 
 This file is the memory of the work. Each task is run in a fresh chat (the user runs `/clear` between tasks), so everything a task needs is here, in `2026-12-06-mod-upgrades.md` (the full plan), or in the repo. Do not rely on chat history.
 
-Repo: `C:\Users\Ilayr\claude-mods`, branch `main`. The old `mod-upgrades` branch (eb1a4ef) is fully inside `main` and was never on GitHub; work now goes on `main`. At T26 (2026-12-13) `main` was pushed to GitHub (`Razchik/claude-mods`, 9fc69de) with the user's approval, so GitHub holds all the work; the repo refuses anonymous reads, so it looks private. All tasks are done.
+Repo: `C:\Users\Ilayr\claude-mods`, branch `main`. The old `mod-upgrades` branch (eb1a4ef) is fully inside `main` and was never on GitHub; work now goes on `main`. At T26 (2026-12-13) `main` was pushed to GitHub (`Razchik/claude-mods`, 9fc69de) with the user's approval, so GitHub holds all the work; the repo refuses anonymous reads, so it looks private. T0 to T27 are done. T28 to T33 (mod modes in the Mods pane) are next; their plan is `2026-12-13-mod-modes-in-pane.md` and its spec is `docs/superpowers/specs/2026-12-13-mod-modes-in-pane-design.md`.
 
 ## How to work (read before every task)
 
@@ -76,8 +76,16 @@ Suggested model: light = a cheaper model is fine; heavy = use a strong model.
 | T25 | README | Describe the modes from T23a-c; the renamed-mods section is already removed (done with T24) | light | done (committed on main): the three rows were already updated in the T23a-c commits (context-distiller and search-distiller: suggest default, auto, off; model-picker: auto default, suggest, off); added the same modes to the effort-optimizer row for consistency. README only, no mod changed |
 | T26 | all | Release decision: the user chose to push `main` and update the installed mods (no PR) | - | done (9fc69de pushed); context-distiller 0.7.0, model-picker 0.7.0 and search-distiller 0.6.0 installed at user scope; all 22 installed mods match the repo. Restart needed to load them |
 | T27 | context-distiller | A mode that never distills plan and task files (TASKS.md, `*plan*.md`, `docs/superpowers/plans/*`, todo/tasks, CLAUDE.md, spec and instruction files): always read in full | medium | done (2c9365b): context-distiller 0.7.0; new `safe` mode (like `auto`, but those files are never distilled, by Read, Bash or PowerShell, with no question or model call), `/context-distiller keep [add|remove <pattern>|reset]` changes the list; 86 tests pass (desktop and terminal, pane at 80, 40, 24 columns), validate passes |
+| T28 | mods, context-distiller | Modes in the Mods pane: the pane buttons, and `context-distiller` reads and writes the shared mode (plan Task 1) | heavy | todo |
+| T29 | search-distiller | Shared mode (plan Task 2) | medium | todo |
+| T30 | model-picker | Shared mode (plan Task 3) | medium | todo |
+| T31 | effort-optimizer | Shared mode (plan Task 4) | medium | todo |
+| T32 | efficient-browser-use | Shared mode (plan Task 5) | medium | todo |
+| T33 | brain-dump, rule-saver | Their own on/off command flips the /mods switch (plan Task 6) | medium | todo |
 
 ### Task details (only what is not in the full plan)
+
+- T28 to T33: read the Global Constraints, "The shared mode pattern" and your own task in `2026-12-13-mod-modes-in-pane.md`. Do them in order (T28 first: the others rely on its pane).
 
 Full plan sections for each task are in `2026-12-06-mod-upgrades.md`. Use the matching Task number there (T3c uses tasks 3; T5a-c use task 5; T7a-b use task 7; T8a-e use task 8; T8f uses task 8f).
 
