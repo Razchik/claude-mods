@@ -304,6 +304,15 @@ export const literal = (text: string): string =>
     .map(line => line.replace(/[!-\/:-@\[-`{-~]/g, mark => REFERENCES[mark] ?? `\\${mark}`).replace(/^ +/, spaces => ' '.repeat(spaces.length)))
     .join('  \n')
 
+// Claude Code marks a paste in the message text as <pasted_content id="…">…</pasted_content id="…">.
+// Its own drawing hides the marks; the outline draws the raw text, so it takes them off.
+const PASTE_OPEN = /<pasted_content(?:\s+id="[^"]*")?>\r?\n?/g
+const PASTE_CLOSE = /\r?\n?<\/pasted_content(?:\s+id="[^"]*")?>/g
+
+export function withoutPasteMarks(text: string): string {
+  return text.replace(PASTE_OPEN, '').replace(PASTE_CLOSE, '')
+}
+
 // Your message in a rounded outline sized to what you typed, so it stands apart from
 // replies without taking the full width. Images it carried follow below it, drawn by
 // Claude Code. `/skins prompt right` puts it on the right, where the desktop app draws it,

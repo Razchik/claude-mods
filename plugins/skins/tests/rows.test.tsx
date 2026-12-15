@@ -6,7 +6,7 @@ import { DEFAULT_PREFS } from '../hooks/command'
 import { DESIGN_TOOL } from '../hooks/designer'
 import { widthOf } from '../hooks/markdown'
 import { mermaidArt } from '../hooks/mermaid-art'
-import { literal } from '../hooks/rows'
+import { literal, withoutPasteMarks } from '../hooks/rows'
 import { contextPercent } from '../hooks/register'
 import { cardWidth } from '../hooks/svg-kit'
 import gruvbox from '../hooks/themes/gruvbox'
@@ -375,6 +375,25 @@ test('a typed prompt sits in an outline sized to its text, other senders keep th
   const notice = await $.ui.mount(prompt('task-notification'))
   expect(await notice.find({ type: 'Text', text: 'stock row' })).toBeDefined()
   await notice.unmount()
+})
+
+test('a pasted prompt shows its text without Claude Code’s paste marks', async ($, on) => {
+  stubEngine(on)
+
+  expect(withoutPasteMarks('<pasted_content id="a1b2">\nfix the build\n</pasted_content id="a1b2">')).toBe('fix the build')
+  expect(withoutPasteMarks('before <pasted_content id="x">paste</pasted_content> after')).toBe('before paste after')
+  expect(withoutPasteMarks('a <b> tag stays')).toBe('a <b> tag stays')
+
+  const typed = await $.ui.mount({
+    ...SITE,
+    surface: 'terminal',
+    component: 'UserMessage',
+    requestId: 'm1',
+    props: { text: '<pasted_content id="c45e">\nfix the build\n</pasted_content id="c45e">', origin: { kind: 'composer' }, isExpanded: false },
+  })
+  expect(await typed.find({ type: 'Text', text: 'fix the build' })).toBeDefined()
+  expect(await typed.find({ type: 'Text', text: '<pasted_content id="c45e">' })).toBeUndefined()
+  await typed.unmount()
 })
 
 test('the prompt outline follows muted until a skin sets border', async ($, on) => {

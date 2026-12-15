@@ -14,7 +14,7 @@ import { disclosedRow, openedRows } from './detail-rows'
 import { copyOf } from './markdown'
 import { CHART_HINT } from './mermaid'
 import { commandSegments } from './command-output'
-import { askBand, desktopSpinnerRow, diffCard, footerRow, terminalCard, usageBand, groupRow, promptRow, quietResult, replyRows, spinnerRow, toolRow } from './rows'
+import { askBand, desktopSpinnerRow, diffCard, footerRow, terminalCard, usageBand, groupRow, promptRow, quietResult, replyRows, spinnerRow, toolRow, withoutPasteMarks } from './rows'
 import type { Look, SvgElement, Ui } from './rows'
 import { galleryPane } from './gallery'
 import { keepsOwnRow, SHELLS, shellResultOf } from './shell'
@@ -1128,7 +1128,7 @@ export const register: Register = on => {
     const hasImages = await read($, memberOf(imagesAtom, e))
 
     // Claude Code draws the images; the text is already in the outline above them.
-    return promptRow(look, e.props.text, hasImages ? await next({ ...e, props: { ...e.props, text: '' } }) : undefined)
+    return promptRow(look, withoutPasteMarks(e.props.text), hasImages ? await next({ ...e, props: { ...e.props, text: '' } }) : undefined)
   })
 
   // While charts are drawn, the model learns it can answer a "show me" with a Mermaid
